@@ -172,7 +172,7 @@ def test_new_file_leaves_outside_pulls_off(tmp_path):
     path = tmp_path / 'blank.json'
     assert main(['--new', str(path)]) == 0
     document = json.loads(path.read_text(encoding='utf-8'))
-    assert document['physics']['outside_pulls'] is None
+    assert document['worlds'][0]['physics']['outside_pulls'] is None
 
 
 def test_build_with_the_module_off_does_not_claim_an_outside_pull(tmp_path):

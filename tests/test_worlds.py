@@ -1,0 +1,219 @@
+"""Controlled world comparisons, persisted batches, and recorded-only Qt views."""
+import copy
+import json
+import os
+
+import numpy as np
+import pytest
+
+from simulations.star_system.experiment_file import (
+    _decode, build_experiment, empty_experiment, load_experiment, main,
+)
+from simulations.star_system.player import Player, load_playback
+
+
+def document(count=2, dimensions=2):
+    result = empty_experiment()
+    result['dimensions'] = dimensions
+    first = result['worlds'][0]
+    first['bodies']['catalog'] = ['sun', 'earth']
+    result['worlds'] = [dict(copy.deepcopy(first), name=f'World {i + 1}') for i in range(count)]
+    if count > 1:
+        result['worlds'][1]['bodies']['catalog'] = ['jupiter', 'earth', 'sun']
+        result['worlds'][1]['physics']['tides'] = True
+    result['experiment']['fixed_duration'] = {'years': 0.002}
+    result['experiment']['independent_variable'] = dict(parameter='speed', body='earth', start=1., stop=2., step=1.)
+    return result
+
+
+@pytest.mark.parametrize('dimensions', [2, 3])
+def test_world_model_roundtrip_and_unshifted_shared_bodies(tmp_path, dimensions):
+    source = tmp_path / 'worlds.json'
+    source.write_text(json.dumps(document(dimensions=dimensions)))
+    experiment = load_experiment(source)
+    assert _decode(experiment.document()) == experiment
+    assert len(experiment.worlds) == 2
+    assert main(['--build', str(source)]) == 0
+    playback = load_playback(source.with_suffix('.sidereel'))
+    assert playback['schema'] == 'sidereel-playback-v2'
+    assert len(playback['worlds']) == 2
+    for index in range(2):
+        a, b = [world['runs'][index] for world in playback['worlds']]
+        assert a['variable'] == b['variable']
+        assert a['variable']['value'] == index + 1
+        for key in ('earth', 'sun'):
+            left, right = a['samples'][0], b['samples'][0]
+            for field in ('r', 'v'):
+                np.testing.assert_array_equal(left[field][left['ids'].index(key)], right[field][right['ids'].index(key)])
+        assert len(a['samples'][0]['ids']) == 2
+        assert len(b['samples'][0]['ids']) == 3
+    assert playback['worlds'][0]['physics']['tides'] is False
+    assert playback['worlds'][1]['physics']['tides'] is True
+
+
+def test_variable_missing_from_world_names_body_and_world(tmp_path, capsys):
+    value = document()
+    value['experiment']['independent_variable']['body'] = 'jupiter'
+    source = tmp_path / 'bad.json'
+    source.write_text(json.dumps(value))
+    assert main(['--build', str(source)]) == 2
+    error = capsys.readouterr().err
+    assert 'jupiter' in error and 'World 1' in error
+    assert not source.with_suffix('.sidereel').exists()
+
+
+@pytest.mark.parametrize('change', [
+    lambda d: d.update(worlds=[]),
+    lambda d: d.update(worlds={}),
+    lambda d: d['worlds'][1].update(name='World 1'),
+    lambda d: d['worlds'][0].update(name=''),
+    lambda d: d['worlds'][0].update(experiment={}),
+    lambda d: d.update(experiments=[]),
+])
+def test_world_json_rejects_invalid_layout(change):
+    value = document()
+    change(value)
+    with pytest.raises(ValueError):
+        _decode(value)
+
+
+def test_old_experiment_and_old_playback_still_load(tmp_path):
+    value = document(1)
+    world = value.pop('worlds')[0]
+    value.update(bodies=world['bodies'], physics=world['physics'])
+    source = tmp_path / 'legacy.json'
+    source.write_text(json.dumps(value))
+    experiment = load_experiment(source)
+    playback = build_experiment(experiment)
+    assert playback['schema'] == 'sidereel-playback-v1'
+    output = tmp_path / 'legacy.sidereel'
+    output.write_text(json.dumps(playback))
+    assert len(load_playback(output)['runs']) == 2
+    assert Player(load_playback(output)).current['variable']['value'] == 1
+
+
+def test_world_recording_rejects_misaligned_values():
+    playback = build_experiment(_decode(document()))
+    playback['worlds'][1]['runs'][1]['variable']['value'] = 3
+    with pytest.raises(ValueError, match='same variable values'):
+        load_playback(playback)
+
+
+def test_shared_clock_waits_for_longest_world():
+    playback = build_experiment(_decode(document()))
+    playback['worlds'][0]['runs'][0]['time_end'] = 0.0001
+    player = Player(playback)
+    player.advance(0.001)
+    assert player.time == 0.001
+    assert player.run_index == 0
+
+
+def test_world_open_scan_keeps_values_aligned():
+    value = document()
+    value['experiment']['fixed_duration'] = None
+    value['experiment']['watch_for'] = ['escape']
+    value['experiment']['independent_variable'] = dict(parameter='speed', body='earth', start=2.)
+    value['experiment']['open_scan'] = dict(increment=0.1, until='escape', years=0.002, max_runs=3)
+    playback = build_experiment(_decode(value))
+    assert playback['scan']['stopped_because'] == 'condition'
+    assert [len(world['runs']) for world in playback['worlds']] == [1, 1]
+
+
+def test_qt_world_views_navigation_and_shared_selector(tmp_path, monkeypatch):
+    os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+    from PyQt6.QtWidgets import QApplication
+    from simulations.star_system.player_window import PlayerShell
+    playback = build_experiment(_decode(document(6)))
+    playback['worlds'][4]['runs'][0]['events'] = [
+        dict(kind=kind, time=0., bodies=['earth'], message=kind)
+        for kind in ('collision', 'capture', 'merger', 'escape')]
+    path = tmp_path / 'worlds.sidereel'
+    path.write_text(json.dumps(playback))
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError('Playback called the integrator')
+
+    monkeypatch.setattr('simulations.star_system.recording.Calculation.advance', forbidden)
+    monkeypatch.setattr('simulations.star_system.formation.FormationExperiment.integrate', forbidden)
+    app = QApplication.instance() or QApplication([])
+    window = PlayerShell(path)
+    window.timer.stop()
+    window.show()
+    app.processEvents()
+    try:
+        assert window.world_mode == 'panels'
+        assert sum(not panel.isHidden() for panel, _, _ in window.world_canvases) == 4
+        window.run_slider.setValue(1)
+        assert window.player.run_index == 1
+        for _, _, canvas in window.world_canvases:
+            assert '2× catalog' in canvas.figure.axes[0].get_title()
+        window.run_slider.setValue(0)
+        window.world_canvases[1][1].click()
+        assert window.world_mode == 'full' and window.full_world == 1
+        assert sum(not panel.isHidden() for panel, _, _ in window.world_canvases) == 1
+        window.list_button.click()
+        assert window.world_mode == 'list'
+        assert window.world_list.count() == 6
+        assert all(f'{kind}: 1' in window.world_list.item(4).text()
+                   for kind in ('collision', 'capture', 'merger', 'escape'))
+        window.world_list.setCurrentRow(4)
+        window.replace_slot.setCurrentIndex(2)
+        window.assign_world.click()
+        assert window.world_mode == 'panels'
+        assert window.world_slots[2].currentData() == 4
+        window.world_canvases[2][1].click()
+        assert window.full_world == 4
+        window.panels_button.click()
+        window.list_button.click()
+        window.full_button.click()
+        assert window.world_mode == 'full'
+        window.panels_button.click()
+        window.world_slots[3].setCurrentIndex(0)
+        assert sum(not panel.isHidden() for panel, _, _ in window.world_canvases) == 3
+        window.view_combo.setCurrentIndex(1)
+        window._redraw()
+        assert window.player.view == window.view_combo.currentData()
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_qt_world_keeps_branched_comparison_and_exact_sample_inspection(tmp_path, monkeypatch):
+    os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+    from PyQt6.QtWidgets import QApplication
+    from simulations.star_system import player_window
+    playback = build_experiment(_decode(document()))
+    for world in playback['worlds']:
+        for index, run in enumerate(world['runs']):
+            run['variable'] = None
+            run['provenance'] = dict(parent_checkpoint_id='shared-checkpoint', run_id=f'branch-{index}')
+            if index:
+                run['branch_point'] = dict(time=0., body_id='earth', note='changed velocity')
+    path = tmp_path / 'branches.sidereel'
+    path.write_text(json.dumps(playback))
+    app = QApplication.instance() or QApplication([])
+    window = player_window.PlayerShell(path)
+    window.timer.stop()
+    try:
+        window.world_picker.setCurrentIndex(1)
+        window.full_button.click()
+        assert window.player.runs is window.worlds[1]['runs']
+        window.compare_check.setChecked(True)
+        window._tick()
+        assert window.player.comparison().view().left.time == window.player.comparison().view().right.time
+        assert 'shared-checkpoint' in window.inspection.toPlainText()
+        assert 'changed velocity' in window.inspection.toPlainText()
+        window.compare_check.setChecked(False)
+        seen = []
+        original = player_window.render
+
+        def inspect(player, figure):
+            seen.append(player.sample_index)
+            return original(player, figure)
+
+        monkeypatch.setattr(player_window, 'render', inspect)
+        window._scrub_state(0)
+        assert seen[-1] == 0
+    finally:
+        window.close()
+        app.processEvents()

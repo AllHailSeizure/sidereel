@@ -54,6 +54,24 @@ def load_playback(source):
         document = source
     else:
         raise ValueError('Playback must be a .sidereel path or a document.')
+    if document.get('schema') == 'sidereel-playback-v2':
+        worlds = document.get('worlds')
+        if type(worlds) is not list or not worlds:
+            raise ValueError('A world playback needs a nonempty worlds list.')
+        names = set()
+        values = None
+        for world in worlds:
+            if not isinstance(world, dict) or not isinstance(world.get('name'), str) or not world['name'].strip():
+                raise ValueError('Each recorded world needs a name.')
+            if world['name'] in names:
+                raise ValueError('Recorded world names must be unique.')
+            names.add(world['name'])
+            load_playback(dict(document, schema=PLAYBACK_SCHEMA, runs=world.get('runs')))
+            member_values = [run.get('variable') for run in world['runs']]
+            if values is not None and member_values != values:
+                raise ValueError('Worlds must record the same variable values in the same order.')
+            values = member_values
+        return dict(document, runs=worlds[0]['runs'])
     if document.get('schema') != PLAYBACK_SCHEMA:
         raise ValueError(f'Unsupported playback schema. Expected {PLAYBACK_SCHEMA}.')
     runs = document.get('runs')
@@ -167,6 +185,10 @@ class Player:
         if self.comparing:
             comparison = self.comparison()
             return comparison.common_start, comparison.common_end
+        worlds = self.playback.get('worlds')
+        if worlds:
+            members = [world['runs'][self.run_index] for world in worlds]
+            return min(float(run['time_start']) for run in members), max(float(run['time_end']) for run in members)
         return float(self.current['time_start']), float(self.current['time_end'])
 
     def seek(self, time):
@@ -239,7 +261,7 @@ class Player:
         for _ in range(10000):
             if remaining <= 0:
                 return
-            end = float(self.current['time_end'])
+            end = self.interval()[1]
             if self.time < end:
                 self._dwell = 0.0
                 need = (end - self.time) / self.years_per_second
@@ -275,6 +297,8 @@ class Player:
         run = self.current
         start = float(run['time_start'])
         end = float(run['time_end'])
+        if self.playback.get('worlds') and not self.comparing:
+            start, end = self.interval()
         if self.reset_each_run:
             self.time = start
         else:
