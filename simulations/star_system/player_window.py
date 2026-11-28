@@ -11,7 +11,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout,
+    QApplication, QGridLayout, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout,
     QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
     QSlider, QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
 )
@@ -153,7 +153,64 @@ class PlayerShell(QMainWindow):
         layout.setContentsMargins(8, 8, 8, 8)
         self.figure = Figure(figsize=(9.6, 5.4), dpi=100)
         self.canvas = FigureCanvasQTAgg(self.figure)
-        layout.addWidget(self.canvas, 1)
+        self.worlds = []
+        self.world_mode = 'panels'
+        self.full_world = 0
+        self.world_nav = QWidget()
+        nav = QHBoxLayout(self.world_nav)
+        self.world_picker = QComboBox()
+        self.world_picker.setObjectName('world_picker')
+        nav.addWidget(self.world_picker)
+        self.panels_button = QPushButton('World panels')
+        self.full_button = QPushButton('Full screen world')
+        self.list_button = QPushButton('World list')
+        self.panels_button.clicked.connect(lambda: self._world_view('panels'))
+        self.full_button.clicked.connect(lambda: self._world_view('full'))
+        self.list_button.clicked.connect(lambda: self._world_view('list'))
+        for button in (self.panels_button, self.full_button, self.list_button):
+            nav.addWidget(button)
+        self.replace_slot = QComboBox()
+        for index in range(4):
+            self.replace_slot.addItem(f'Panel {index + 1}', index)
+        nav.addWidget(self.replace_slot)
+        self.assign_world = QPushButton('Add / swap world into panel')
+        self.assign_world.clicked.connect(self._assign_world)
+        nav.addWidget(self.assign_world)
+        layout.addWidget(self.world_nav)
+        self.panel_selectors = QWidget()
+        selectors = QHBoxLayout(self.panel_selectors)
+        self.world_slots = []
+        for index in range(4):
+            combo = QComboBox()
+            combo.setObjectName(f'world_slot_{index}')
+            combo.currentIndexChanged.connect(self._redraw)
+            selectors.addWidget(combo)
+            self.world_slots.append(combo)
+        layout.addWidget(self.panel_selectors)
+        self.world_stack = QStackedWidget()
+        self.world_stack.addWidget(self.canvas)
+        self.world_panels = QWidget()
+        self.world_grid = QGridLayout(self.world_panels)
+        self.world_canvases = []
+        for index in range(4):
+            panel = QWidget()
+            box = QVBoxLayout(panel)
+            button = QPushButton('Full screen')
+            button.clicked.connect(lambda _checked=False, slot=index: self._full_slot(slot))
+            box.addWidget(button)
+            canvas = FigureCanvasQTAgg(Figure(figsize=(5, 3), dpi=100))
+            box.addWidget(canvas, 1)
+            self.world_grid.addWidget(panel, index // 2, index % 2)
+            self.world_canvases.append((panel, button, canvas))
+        self.world_stack.addWidget(self.world_panels)
+        self.world_list = QListWidget()
+        self.world_list.setObjectName('world_list')
+        self.world_list.currentRowChanged.connect(self._pick_world)
+        self.world_list.itemDoubleClicked.connect(lambda _item: self._world_view('full'))
+        self.world_stack.addWidget(self.world_list)
+        layout.addWidget(self.world_stack, 1)
+        self.world_nav.hide()
+        self.panel_selectors.hide()
         controls = QHBoxLayout()
         self.view_combo = QComboBox()
         self.view_combo.setObjectName('view_combo')
@@ -276,6 +333,22 @@ class PlayerShell(QMainWindow):
         except ValueError as exc:
             QMessageBox.warning(self, 'Sidereel', str(exc))
             return
+        self.worlds = playback.get('worlds', [])
+        self.world_mode = 'panels'
+        self.full_world = 0
+        self.world_picker.clear()
+        self.world_picker.addItems([world['name'] for world in self.worlds])
+        for index, combo in enumerate(self.world_slots):
+            combo.blockSignals(True)
+            combo.clear()
+            combo.addItem('Empty panel', -1)
+            for i, world in enumerate(self.worlds):
+                combo.addItem(world['name'], i)
+            combo.setCurrentIndex(index + 1 if index < len(self.worlds) else 0)
+            combo.blockSignals(False)
+        self.world_nav.setVisible(bool(self.worlds))
+        self.panel_selectors.setVisible(bool(self.worlds))
+        self.world_stack.setCurrentWidget(self.world_panels if self.worlds else self.canvas)
         self.player = Player(playback)
         self._inspection_run = None
         self.setWindowTitle(f'Sidereel — {Path(path).name}')
@@ -332,7 +405,10 @@ class PlayerShell(QMainWindow):
         if self.player is None:
             return
         try:
-            render(self.player, self.figure)
+            if self.worlds:
+                self._render_worlds()
+            else:
+                render(self.player, self.figure)
         except ValueError as exc:
             self.player.comparing = False
             self.compare_check.setChecked(False)
@@ -343,6 +419,73 @@ class PlayerShell(QMainWindow):
         notes = '  '.join(run_notes(self.player.current))
         self.status.setText(
             f'{run_caption(self.player.current)} · {self.player.current["status"]} · Time {self.player.time:.6g} yr. Playback uses the recording and does not integrate. {notes}'.strip())
+
+    def _assign_world(self):
+        if self.worlds:
+            self.world_slots[self.replace_slot.currentIndex()].setCurrentIndex(self.world_picker.currentIndex() + 1)
+            self._world_view('panels')
+
+    def _pick_world(self, index):
+        if index >= 0:
+            self.world_picker.setCurrentIndex(index)
+
+    def _full_slot(self, slot):
+        index = self.world_slots[slot].currentData()
+        if index is not None and index >= 0:
+            self.world_picker.setCurrentIndex(index)
+            self._world_view('full')
+
+    def _world_view(self, mode):
+        if not self.worlds:
+            return
+        self.world_mode = mode
+        self.full_world = max(0, self.world_picker.currentIndex())
+        world = self.worlds[self.full_world]
+        self.player.runs = world['runs']
+        self.player.playback = dict(self.player.playback, runs=world['runs'], physics=world['physics'])
+        self.player._comparison_key = None
+        self.player.sample_index = None
+        self._inspection_run = None
+        self.panel_selectors.setVisible(mode == 'panels')
+        self.world_stack.setCurrentWidget(self.world_list if mode == 'list' else self.world_panels)
+        self._redraw()
+
+    def _render_worlds(self):
+        from copy import copy
+        if self.world_mode == 'list':
+            self.world_list.blockSignals(True)
+            selected = self.world_list.currentRow()
+            self.world_list.clear()
+            for world in self.worlds:
+                run = world['runs'][self.player.run_index]
+                events = run.get('events', [])
+                counts = ', '.join(f"{kind}: {sum(e['kind'] == kind for e in events)}"
+                                   for kind in ('collision', 'capture', 'merger', 'escape'))
+                self.world_list.addItem(f"{world['name']} · {run_caption(run)} · {run['status']} · {counts}")
+            self.world_list.setCurrentRow(selected)
+            self.world_list.blockSignals(False)
+            return
+        indices = [self.full_world] if self.world_mode == 'full' else [c.currentData() for c in self.world_slots]
+        for slot, (panel, button, canvas) in enumerate(self.world_canvases):
+            index = indices[slot] if slot < len(indices) else -1
+            visible = index is not None and 0 <= index < len(self.worlds)
+            panel.setVisible(visible)
+            if not visible:
+                continue
+            world = self.worlds[index]
+            preview = copy(self.player)
+            preview.runs = world['runs']
+            preview.playback = dict(self.player.playback, physics=world['physics'], runs=preview.runs)
+            preview._comparison_key = None
+            preview._comparison = None
+            preview.time = min(max(self.player.time, preview.current['time_start']), preview.current['time_end'])
+            # A sample ordinal belongs only to its world's recording.
+            preview.sample_index = self.player.sample_index if preview.current is self.player.current else None
+            render(preview, canvas.figure)
+            canvas.figure.suptitle(world['name'], color='#e7eff7')
+            canvas.draw_idle()
+            button.setText(f"Full screen · {world['name']}")
+            button.setVisible(self.world_mode == 'panels')
 
     def _events(self):
         run = self.player.current

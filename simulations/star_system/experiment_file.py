@@ -1,13 +1,13 @@
 """Blank experiment JSON and the playback file ``sidereel --build`` writes.
 
 ``sidereel --new`` writes every section, blank, in the agreed order:
-dimensions, bodies, physics, and the run. Newtonian gravity is what
+dimensions, named worlds (bodies and physics), and one shared experiment. Newtonian gravity is what
 Sidereel uses. A ``gravity_model`` field is refused (see #77).
 Relativistic corrections and stellar mass loss are opt-in keys in the
 physics section and are off until set true.
 ``sidereel --build`` checks that file and integrates it with the existing
-solver. The ``.sidereel`` result is JSON: one run, or several when the file
-sweeps a variable or scans until a watched outcome.
+solver. The ``.sidereel`` result stores every world at every variable value.
+Legacy single-world sources and recordings retain their original interpretation.
 
 Custom bodies and collision mode ``ignore`` are reserved and refused.
 Collision rules, gas-dust drag, and tides, including a 3D state, run
@@ -43,6 +43,7 @@ from .tides import TideEvent
 
 EXPERIMENT_SCHEMA = 'sidereel-experiment-v1'
 PLAYBACK_SCHEMA = 'sidereel-playback-v1'
+WORLD_PLAYBACK_SCHEMA = 'sidereel-playback-v2'
 PLAYBACK_SUFFIX = '.sidereel'
 COLLISION_MODES = ('stop_on_contact', 'perfect_merge', 'speed_angle', 'ignore')
 _FORMATION_COLLISION = ('stop_on_contact', 'perfect_merge', 'speed_angle')
@@ -76,7 +77,7 @@ def is_experiment_command(arguments):
     return any(argument.split('=', 1)[0] in ('--new', '--build') for argument in arguments)
 
 
-def empty_experiment():
+def _empty_single_world():
     """Every section present and blank, in the agreed order."""
     return {
         'schema': EXPERIMENT_SCHEMA,
@@ -98,6 +99,14 @@ def empty_experiment():
             'watch_for': [],
         },
     }
+
+
+def empty_experiment():
+    """A blank world list and exactly one shared experiment."""
+    blank = _empty_single_world()
+    return dict(schema=blank['schema'], dimensions=blank['dimensions'],
+                worlds=[dict(name='World 1', bodies=blank['bodies'], physics=blank['physics'])],
+                experiment=blank['experiment'])
 
 
 @dataclass(frozen=True)
@@ -149,6 +158,7 @@ class Experiment:
     lasting_tides: bool | None
     adaptive: bool = False
     outside: object | None = None
+    worlds: tuple[tuple[str, 'Experiment'], ...] = ()
 
     @property
     def tides_on(self):
@@ -167,6 +177,14 @@ class Experiment:
         return self.stellar_mass_loss is True
 
     def document(self):
+        if self.worlds:
+            return {
+                'schema': EXPERIMENT_SCHEMA,
+                'dimensions': self.dimensions,
+                'worlds': [dict(name=name, bodies=world.document()['bodies'],
+                                physics=world.document()['physics']) for name, world in self.worlds],
+                'experiment': self._experiment_section(),
+            }
         return {
             'schema': EXPERIMENT_SCHEMA,
             'dimensions': self.dimensions,
@@ -223,6 +241,8 @@ def playback_path(source):
 
 def build_experiment(experiment):
     """Integrate a validated experiment and return the playback document."""
+    if experiment.worlds:
+        return _build_worlds(experiment)
     base = _catalog_setup(experiment.catalog, experiment.dimensions)
     if experiment.scan is not None:
         runs, stopped = _open_scan(experiment, base)
@@ -252,6 +272,51 @@ def build_experiment(experiment):
     if experiment.dimensions == 3:
         playback['inclination_rad'] = float(PRESET_INCLINATION)
     return playback
+
+
+def _build_worlds(experiment):
+    # Place each catalog body once with its own star. This removes both the
+    # selection-dependent orbital phase and the barycentre/momentum correction.
+    placements = {}
+    for _, world in experiment.worlds:
+        star = next(key for key in world.catalog if key in STARS)
+        for key in world.catalog:
+            if key == star:
+                continue
+            pair = _catalog_setup((star, key), experiment.dimensions)
+            primary, secondary = pair.bodies
+            placements.setdefault(star, replace(primary, r=(0.,)*experiment.dimensions, v=(0.,)*experiment.dimensions))
+            placements.setdefault(key, replace(secondary,
+                r=tuple(np.asarray(secondary.r)-primary.r),
+                v=tuple(np.asarray(secondary.v)-primary.v)))
+    worlds = []
+    values = (None,) if experiment.variable is None else experiment.variable.values(
+        experiment.scan.max_runs if experiment.scan else _MAX_RUNS)
+    for name, world in experiment.worlds:
+        base = _catalog_setup(world.catalog, world.dimensions)
+        base = replace(base, bodies=tuple(placements[key] for key in world.catalog))
+        worlds.append((name, world, base, []))
+    stopped = None
+    for index, value in enumerate(values):
+        for _, world, base, runs in worlds:
+            watched = replace(world, watch_for=tuple(dict.fromkeys((*world.watch_for, 'collision', 'capture', 'merger', 'escape'))))
+            runs.append(_one_run(watched, base, value, index, world.scan.years if world.scan else world.years))
+        if experiment.scan and any(any(e['kind'] == experiment.scan.until for e in runs[-1]['events'])
+                                   for _, _, _, runs in worlds):
+            stopped = 'condition'
+            break
+    reports = [dict(name=name, physics=_physics_report(world, runs), runs=runs)
+               for name, world, _, runs in worlds]
+    first = reports[0]
+    return dict(schema=WORLD_PLAYBACK_SCHEMA, encoding='json', source_name=None,
+                units={'length': 'AU', 'mass': 'solar_mass', 'time': 'Julian_year', 'velocity': 'AU/Julian_year'},
+                dimensions=experiment.dimensions, gravity_note=_gravity_note(experiment),
+                physics=first['physics'], experiment=experiment.document(),
+                requested_years=experiment.scan.years if experiment.scan else experiment.years,
+                scan={'mode': 'open' if experiment.scan else ('sweep' if experiment.variable else 'fixed'),
+                      'until': experiment.scan.until if experiment.scan else None,
+                      'stopped_because': (stopped or 'max_runs') if experiment.scan else None},
+                worlds=reports, runs=first['runs'])
 
 
 def _gravity_note(experiment):
@@ -331,6 +396,26 @@ def main(argv=None):
 
 
 def _decode(document):
+    if type(document) is dict and 'worlds' in document and 'gravity_model' not in document:
+        _object(document, ('schema', 'dimensions', 'worlds', 'experiment'), 'Experiment')
+        worlds = document['worlds']
+        if type(worlds) is not list or not worlds:
+            raise ValueError('worlds must be a nonempty list.')
+        decoded = []
+        for index, world in enumerate(worlds):
+            _object(world, ('name', 'bodies', 'physics'), f'World {index + 1}')
+            name = world['name']
+            if type(name) is not str or not name.strip():
+                raise ValueError('Each world needs a nonempty name.')
+            if any(name == previous for previous, _ in decoded):
+                raise ValueError(f'Duplicate world name {name!r}.')
+            try:
+                member = _decode(dict(schema=document['schema'], dimensions=document['dimensions'],
+                                      bodies=world['bodies'], physics=world['physics'], experiment=document['experiment']))
+            except ValueError as exc:
+                raise ValueError(f'World {name!r}: {exc}') from exc
+            decoded.append((name, member))
+        return replace(decoded[0][1], worlds=tuple(decoded))
     if type(document) is dict and 'gravity_model' in document:
         raise ValueError(
             'gravity_model is not an experiment field (see #77). '

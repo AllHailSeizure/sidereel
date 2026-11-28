@@ -50,15 +50,15 @@ def test_new_writes_every_section_blank_and_in_order(tmp_path):
     path = tmp_path / 'blank.json'
     assert main(['--new', str(path)]) == 0
     document = json.loads(path.read_text(encoding='utf-8'))
-    assert list(document) == ['schema', 'dimensions', 'bodies', 'physics', 'experiment']
+    assert list(document) == ['schema', 'dimensions', 'worlds', 'experiment']
     assert 'gravity_model' not in document
     assert document['schema'] == 'sidereel-experiment-v1'
     assert document['dimensions'] is None
-    assert list(document['bodies']) == ['catalog', 'new']
-    assert document['bodies'] == {'catalog': [], 'new': None}
-    assert list(document['physics']) == [
+    assert list(document['worlds'][0]['bodies']) == ['catalog', 'new']
+    assert document['worlds'][0]['bodies'] == {'catalog': [], 'new': None}
+    assert list(document['worlds'][0]['physics']) == [
         'collision', 'tides', 'gas_dust_drag', 'relativistic_corrections', 'stellar_mass_loss', 'outside_pulls', 'body_detail', 'lasting_tides']
-    assert document['physics'] == {
+    assert document['worlds'][0]['physics'] == {
         'collision': None, 'tides': None, 'gas_dust_drag': None,
         'relativistic_corrections': None, 'stellar_mass_loss': None, 'outside_pulls': None, 'body_detail': None, 'lasting_tides': None}
     assert list(document['experiment']) == ['independent_variable', 'fixed_duration', 'open_scan', 'watch_for']
@@ -109,9 +109,9 @@ def test_new_omits_gravity_model_and_build_does_not_require_it(tmp_path):
     assert main(['--new', str(path)]) == 0
     document = json.loads(path.read_text(encoding='utf-8'))
     assert 'gravity_model' not in document
-    assert list(document) == ['schema', 'dimensions', 'bodies', 'physics', 'experiment']
+    assert list(document) == ['schema', 'dimensions', 'worlds', 'experiment']
     document['dimensions'] = 2
-    document['bodies'] = {'catalog': ['sun', 'earth'], 'new': None}
+    document['worlds'][0]['bodies'] = {'catalog': ['sun', 'earth'], 'new': None}
     document['experiment']['fixed_duration'] = {'years': 0.005}
     path.write_text(json.dumps(document), encoding='utf-8')
     assert main(['--build', str(path)]) == 0

@@ -33,7 +33,7 @@ pipx install sidereel
 
 `sidereel` opens the player. `sidereel-cli` renders and builds experiment files.
 
-The project is not on PyPI yet. Until the first release, install from git:
+Install from git:
 
 ```bash
 pipx install git+https://github.com/AllHailSeizure/sidereel
@@ -69,7 +69,7 @@ sidereel --build experiment.json
 sidereel --build experiments/heavier-star.json
 ```
 
-`--new` writes a blank experiment: dimensions, catalog bodies, opt-in physics, and the run. Newtonian gravity is what Sidereel uses. Edit that file, then `--build` checks it and writes `experiment.sidereel` beside it. The playback file holds the samples and duration for one run, or for each run of a sweep or an open scan. Preset files use that same `--build` command. `sidereel-cli` still renders a catalog system, and it accepts `--new` and `--build`.
+`--new` writes a blank experiment: dimensions, a list of named worlds (catalog bodies and opt-in physics), and one shared experiment. [Compare worlds](docs/worlds.md) in up to four synced panels, expand any world, or browse event summaries and swap worlds into panels. One output contains every world and variable value. Existing single-world experiment and playback files keep loading. Newtonian gravity is what Sidereel uses. Edit that file, then `--build` checks it and writes `experiment.sidereel` beside it. The playback file holds the samples and duration for one run, or for each run of a sweep or an open scan. Preset files use that same `--build` command. `sidereel-cli` still renders a catalog system, and it accepts `--new` and `--build`.
 
 `physics.relativistic_corrections` adds pairwise 1PN and 2.5PN terms (perihelion precession and gravitational-wave inspiral) and stays off until set true. `physics.stellar_mass_loss` lets each star lose mass in an isotropic wind that leaves the system, and stays off until set true. A top-level gravity-model field is refused.
 
