@@ -7,7 +7,7 @@ from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
 
 from simulations.star_system.export import MovieScene
-from simulations.star_system.panel_visuals import FOOTER, PANEL, binding_state
+from simulations.star_system.panel_visuals import BACKGROUND, FOOTER, ORBIT, PANEL, binding_state
 from simulations.star_system.player import _draw_run, load_playback
 
 
@@ -29,12 +29,14 @@ def test_shared_panel_visuals(movie):
         scene.draw(0)
         axes = scene.figure.axes
         assert FOOTER in [text.get_text() for text in scene.figure.texts]
+        assert scene.figure.get_facecolor() == to_rgba(BACKGROUND)
     else:
         figure = Figure()
         axes = figure.subplots(1, 2)
         for ax, member in zip(axes, runs):
             _draw_run(ax, member, 0, axes_values=False, title='World')
     for ax, drag in zip(axes, [False, True]):
+        assert PANEL == BACKGROUND == '#1E1A17'
         assert ax.get_facecolor() == to_rgba(PANEL)
         collections = {a.get_gid(): a for a in ax.collections}
         np.testing.assert_allclose(collections['body:Visitor'].get_facecolors()[0], to_rgba('#7ed0ff'))
@@ -46,6 +48,8 @@ def test_shared_panel_visuals(movie):
         np.testing.assert_allclose(glow.get_offsets(), [[0, 0]])
         assert ('gas-disk' in [p.get_gid() for p in ax.patches]) == drag
         assert 'jupiter-orbit' in [p.get_gid() for p in ax.patches]
+        orbit = next(patch for patch in ax.patches if patch.get_gid() == 'jupiter-orbit')
+        np.testing.assert_allclose(orbit.get_edgecolor(), to_rgba(ORBIT))
         badge = next(t for t in ax.texts if t.get_gid() == 'binding-state')
         assert badge.get_text() == 'Bound'
         assert badge.get_bbox_patch() is not None

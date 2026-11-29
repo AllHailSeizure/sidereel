@@ -16,6 +16,7 @@ import numpy as np
 from matplotlib.figure import Figure
 
 from .display_names import display_name
+from .panel_visuals import AXIS, BACKGROUND, GRID, TITLE
 
 PLAYBACK_SCHEMA = 'sidereel-playback-v1'
 VIEW_SWEEP = 'sweep'
@@ -35,11 +36,10 @@ OBSERVABLE_LABELS = {
 # The limits stay fixed so one run of a sweep can be compared with another.
 INNER_LIMIT_AU = 2.0
 OUTER_LIMIT_AU = 35.0
-BACKGROUND = '#070d18'
 GOLD = '#e6c36a'
-DURATION = '#d5dde8'
+DURATION = TITLE
 NOTE = '#dfbd80'
-MUTED = '#9eb2c6'
+MUTED = AXIS
 _COLLISION_KINDS = ('collision', 'merger', 'graze', 'fragment', 'absorption', 'unmodeled')
 _PALETTE = ('#8ecae6', '#f4a261', '#e9c46a', '#90be6d', '#f2cc8f', '#bde0fe', '#ffb4a2', '#cdb4db')
 
@@ -374,7 +374,7 @@ def _render(player, figure):
             trail.set_xlim(-limit, limit)
             trail.set_ylim(-limit, limit)
             if getattr(player, 'axes_grid', False):
-                trail.grid(True, color='#31485f', linewidth=0.5)
+                trail.grid(True, color=GRID, linewidth=0.5)
                 trail.set_xlabel('x (AU)', color=MUTED)
                 trail.set_ylabel('y (AU)', color=MUTED)
             else:
@@ -400,7 +400,7 @@ def _render(player, figure):
         axis.set_title('')
         grid = getattr(player, 'axes_grid', False)
         if grid:
-            axis.grid(True, color='#31485f', linewidth=0.5)
+            axis.grid(True, color=GRID, linewidth=0.5)
         else:
             axis.grid(False)
         if grid:
@@ -409,6 +409,8 @@ def _render(player, figure):
         else:
             axis.set_xticks([])
             axis.set_yticks([])
+            axis.set_xlabel('')
+            axis.set_ylabel('')
 
 
 def render(player, figure):
@@ -667,7 +669,7 @@ def _style_dark(axis, *, axes_values):
     axis.set_facecolor(BACKGROUND)
     axis.tick_params(colors=MUTED, labelsize=8)
     for spine in axis.spines.values():
-        spine.set_color('#31485f' if axes_values else BACKGROUND)
+        spine.set_color(GRID if axes_values else BACKGROUND)
 
 
 def _duration_text(run, time):

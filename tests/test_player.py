@@ -322,7 +322,14 @@ def test_decluttered_settings_notes_and_full_screen_scale(tmp_path):
     try:
         assert list(window.menus) == ['File', 'View', 'Help']
         assert window.list_action.shortcut().toString() == 'Ctrl+L'
-        assert not window.grid_check.isChecked()
+        assert window.grid_check.isChecked()
+        assert window.grid_enabled
+        assert window.world_canvases[0][2].figure.axes[0].get_xlabel() == 'x (AU)'
+        window.grid_check.setChecked(False)
+        assert not window.grid_enabled
+        assert window.world_canvases[0][2].figure.axes[0].get_xlabel() == ''
+        window.grid_check.setChecked(True)
+        assert window.grid_check.isChecked()
         assert not hasattr(window, 'default_scale')
         assert window.state_slider.isVisible()
         assert not window.settings.isAncestorOf(window.state_slider)

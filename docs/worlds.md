@@ -126,7 +126,7 @@ All worlds, including those beyond the first four, are available through **⇄**
 **View > World list** (**Ctrl+L**) toggles the event-summary list. Double-click a
 list entry to inspect it full screen. World assignment uses the header swap menu.
 **View > Sweep** (the default) and **Overlay** are mutually exclusive.
-**View > View settings...** contains the opt-in x/y AU axes and grid overlay,
+**View > View settings...** contains the x/y AU axes and grid overlay (on by default, and can be turned off),
 speed/reset settings and the overlay observable. The AU grid applies to all panels.
 Playback progress sits beside Play/Pause and one elapsed/total time display;
 the variable-labelled run slider stays below it. **View > Jump to event** lists

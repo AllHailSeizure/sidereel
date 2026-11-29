@@ -220,12 +220,13 @@ class PlayerShell(QMainWindow):
         self.panel_worlds = [0, 1, 2, 3]
         self.panel_scales = ['fit'] * 4
         self.focused_slot = 0
-        self.grid_enabled = False
+        self.grid_enabled = True
         self.settings = QDialog(self)
         self.settings.setWindowTitle('View settings')
         self.settings.setMinimumWidth(760)
         settings = QFormLayout(self.settings)
         self.grid_check = QCheckBox('AU axes / grid overlay')
+        self.grid_check.setChecked(True)
         self.grid_check.toggled.connect(self._grid_changed)
         settings.addRow(self.grid_check)
         self.world_stack = QStackedWidget()
