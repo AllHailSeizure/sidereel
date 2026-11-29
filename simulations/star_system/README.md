@@ -1431,3 +1431,9 @@ unknown-property text were separated from adjacent controls/preview, and the
 model label was given its own line to preserve the CLI clock. These artifacts
 remain ignored local outputs; no native desktop input or multiwindow validation
 is claimed.
+
+Offline movies: `python -m simulations.star_system --export recording.sidereel
+--output movie.gif --layout 2x2 --fps 24 --years-per-frame 0.01` renders from
+recorded data with linear position interpolation. Use `.mp4` for ffmpeg output.
+The player's **File > Export...** dialog uses this same exporter. See the root
+README for world, shared variable, layout, size, and timing options.

@@ -133,6 +133,38 @@ sidereel-cli --star sun --planet mercury --planet venus --planet earth --years 0
 
 In a checkout, `python -m simulations.star_system` is the same program. `sidereel-cli --help` lists every flag.
 
+### Movie export
+
+Export a finished recording to a smooth movie without calculating physics:
+
+```bash
+python -m simulations.star_system --export flyby.sidereel --output flyby.gif \
+  --layout 2x2 --fps 24 --years-per-frame 0.01
+python -m simulations.star_system --export flyby.sidereel --output flyby.mp4 \
+  --fps 30 --years-per-frame 0.005
+```
+
+GIF uses Pillow; MP4 requires `ffmpeg` on PATH. The output suffix selects the
+format, or set `--format gif` / `--format mp4`. `--fps` controls movie speed;
+`--years-per-frame` controls simulation time between frames. Smaller steps give
+smoother motion between stored samples, but cannot recover unrecorded dynamics.
+The final recorded instant is included. GIF timing is rounded to hundredths of
+a second by the GIF format.
+
+Worlds default to an automatic grid (four worlds use 2×2). Repeat `--world NAME`
+to choose and order panels; use one `--world NAME --layout single` for a full
+screen world, or specify `--layout ROWSxCOLUMNS`. `--variable-value NUMBER` picks
+the same recorded variable value in every world (default: the first value).
+`--width` and `--height` set pixel dimensions (default 960×960; use even dimensions
+for MP4). Both playback formats are supported. Panels use fixed shared x/y AU
+limits and one synchronized clock; shorter recordings hold their final state.
+Positions interpolate linearly for persistent body IDs. New or removed bodies
+switch at their recorded sample; equal-time event states use the last state.
+
+In the player, **File > Export...** opens the same export options, initially
+selecting the current variable/run. Choose an output path and press Save.
+Rendering runs synchronously; the dialog returns when the movie is written.
+
 ## Formation prototype
 
 `simulations.star_system.formation` starts from a star and massive embryos, merges them on contact, and keeps the mass each parcel contributed. Save a checkpoint, change one velocity, and play both runs across the years they share. The bundled embryo radii are inflated, and the run does not include gas or fragmentation. The measured benchmark and the recommended scope are in [docs/formation-feasibility.md](docs/formation-feasibility.md).
@@ -140,3 +172,4 @@ In a checkout, `python -m simulations.star_system` is the same program. `sideree
 ## License
 
 MIT. Copyright 2026 Nate Bosma. See [LICENSE](LICENSE).
+

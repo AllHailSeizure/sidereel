@@ -13,7 +13,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
     QApplication, QGridLayout, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout,
     QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
-    QSlider, QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
+    QSlider, QStackedWidget, QTextEdit, QVBoxLayout, QWidget, QMenuBar,
 )
 from .player import (
     OBSERVABLE_LABELS, OBSERVABLES, VIEW_CHOICES, Player, export_overlay_csv, export_overlay_png,
@@ -90,6 +90,8 @@ class PlayerShell(QMainWindow):
         self.resize(1280, 860)
         self.setMinimumSize(960, 680)
         self.player = None
+        self.playback_path = None
+        self._build_menu_bar()
         self._syncing = False
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
@@ -102,6 +104,22 @@ class PlayerShell(QMainWindow):
         self.timer.timeout.connect(self._tick)
         if path is not None:
             self.open_playback(path)
+
+    def _build_menu_bar(self):
+        menu_bar = QMenuBar(self)
+        self.setMenuBar(menu_bar)
+        # Future View and Help menus can use the same registry.
+        self.menus = {'File': menu_bar.addMenu('File')}
+        self.export_action = self.menus['File'].addAction('Export...')
+        self.export_action.setEnabled(False)
+        self.export_action.triggered.connect(self._export_movie)
+
+    def _export_movie(self):
+        if self.player is None:
+            return
+        from .export_dialog import ExportDialog
+        ExportDialog(self.playback_path, load_playback(self.playback_path), self,
+                     run_index=self.player.run_index).exec()
 
     def _home(self):
         page = QWidget()
@@ -333,6 +351,8 @@ class PlayerShell(QMainWindow):
         except ValueError as exc:
             QMessageBox.warning(self, 'Sidereel', str(exc))
             return
+        self.playback_path = Path(path)
+        self.export_action.setEnabled(True)
         self.worlds = playback.get('worlds', [])
         self.world_mode = 'panels'
         self.full_world = 0
