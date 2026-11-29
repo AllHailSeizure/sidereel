@@ -91,6 +91,7 @@ def test_offscreen_observatory_scrubs_events_removed_history_and_branches(tmp_pa
     path.write_text(json.dumps(dict(schema='sidereel-playback-v1', runs=[left, right])))
     window = PlayerShell(path)
     window.timer.stop()
+    window._full_slot(0)
     window.body_combo.setCurrentIndex(window.body_combo.findData('c'))
     assert 'p: 1' in window.inspection.toPlainText()
     assert 'inflated radii' in window.inspection.toPlainText()
@@ -102,11 +103,13 @@ def test_offscreen_observatory_scrubs_events_removed_history_and_branches(tmp_pa
     window._scrub_history(window.history_combo.count() - 1)
     assert window.player.sample_index == 2
     assert 'absent' in window.history_combo.itemText(window.history_combo.count() - 1)
-    window.compare_check.setChecked(True)
+    window._world_view('panels')
+    window._swap_world(1, len(window.worlds) - 1)
     application.processEvents()
     assert 'checkpoint-1' in window.inspection.toPlainText()
     assert 'kick' in window.inspection.toPlainText()
-    assert len(window.figure.axes) == 2
+    assert all(not any(artist.get_gid() == 'ancestry' for artist in canvas.figure.axes[0].collections)
+               for panel, _, canvas in window.world_canvases if not panel.isHidden())
     window.close()
 
 
@@ -161,3 +164,35 @@ def test_calculated_branches_export_without_further_integration(monkeypatch, tmp
     common = next(body for body in point['common_state']['bodies'] if body['id'] == 'alpha')
     changed = next(body for body in point['changed_state']['bodies'] if body['id'] == 'alpha')
     assert changed['v'][0] - common['v'][0] == pytest.approx(.01)
+
+
+def test_panel_branch_with_later_start_keeps_shared_clock(tmp_path):
+    from PyQt6.QtWidgets import QApplication
+    from simulations.star_system.player_window import PlayerShell
+    app = QApplication.instance() or QApplication([])
+    left, right = formation_run(), formation_run()
+    right['time_start'] += 1
+    right['time_end'] += 1
+    for sample in right['samples']:
+        sample['time'] += 1
+    for event in right['formation_events']:
+        event['time'] += 1
+    path = tmp_path / 'later-branch.sidereel'
+    path.write_text(json.dumps(dict(schema='sidereel-playback-v1', runs=[left, right])))
+    window = PlayerShell(path)
+    window.timer.stop()
+    try:
+        window._focus_slot(1)
+        assert window.player.time == 0
+        assert window.state_slider.value() == 0
+        assert window.shared_time.text() == '0.00 / 3.00 yr'
+        assert window.player.current['time_start'] == 1
+        window.player.seek(3)
+        assert window.player.time == 3
+        window._focus_slot(0)
+        assert window.player.time == 3
+        assert window.state_slider.value() == len(left['samples']) - 1
+        assert window.shared_time.text() == '3.00 / 2.00 yr'
+    finally:
+        window.close()
+        app.processEvents()

@@ -21,7 +21,7 @@ legacy Matplotlib controller or headless export described below.
 
 | Entry | Example | First screen |
 | --- | --- | --- |
-| Player (default) | `sidereel` or `sidereel experiment.sidereel` | Home list of preset sweep files, or **Live view** of that playback |
+| Player (default) | `sidereel` or `sidereel experiment.sidereel` | Home list of preset sweep files, or **Sweep** of that playback |
 | Legacy Matplotlib GUI | `python -m simulations.star_system --star sun --planet earth --planet jupiter` | Overhead scene in **PREP** at t=0; **Menu [M]** toggles the sidebar |
 | Headless PNG | `python -m simulations.star_system --load output/experiment.json --years 0.01 --output output/restored.png` | No window; Agg writes the file |
 
@@ -36,13 +36,13 @@ Event times use the recorded samples, without interpolation; each body logs at
 most one escape per run. An open scan waiting for escape can therefore reach its
 run limit when each run starts unbound.
 
-**Live view** is the default. One top-down plot, no axis values, orbit trails as lines, duration underneath. The field is dark and the run label is gold. A three-dimensional recording uses the same view: the first two components, a top-down projection.
+**Sweep** is the default. Up to four synced top-down world panels with orbit trails and one shared time display. The plots use a dark field. A three-dimensional recording uses the same view: the first two components, a top-down projection.
 
-**Overlay** draws every equal-time run on one plot, colored by swept value, with the observable you choose: heliocentric distance (the default), speed, or trajectories only. A halted, cancelled, or otherwise shorter member stays labeled and is omitted from that overlay. A completed run that recorded a collision stays in the overlay and is marked with when and why. Export PNG, SVG, and CSV.
+**Overlay** draws every equal-time run on one plot, colored by swept value, with the observable you choose: heliocentric distance (the default), speed, or trajectories only. A halted, cancelled, or otherwise shorter member stays labeled and is omitted from that overlay. A completed run that recorded a collision stays in the overlay and is marked with when and why. **File > Export analysis** exports PNG, SVG, and CSV.
 
-**Inner/outer split view (name TBD)** is the true-scale pair. The inner panel is fixed at ±2 AU (Mercury through Mars). The outer panel is fixed at ±35 AU (Jupiter through Neptune). Axis values are in AU and stay put when the run slider moves. Export PNG or GIF.
+Each panel header has a plain world name, **Fit/Inner/Outer** scale (auto-fit / ±2 / ±35 AU), **⇄** world/branch swap and **⛶** full screen (Esc returns). **View > World list** (Ctrl+L) toggles the list. **View > View settings...** contains the opt-in AU grid, speed/reset controls and overlay observable. The read-only **Inspector** shows the focused panel’s assumptions and provenance. Body history and ancestry are available only in full screen. File offers Open, Export and Quit; Help offers About Sidereel.
 
-The control board:
+Play/Pause, the playback progress slider and one elapsed/total time display sit below the panels, followed by the variable-labelled run slider. **View > Jump to event** lists the focused run’s events and times; it is disabled when there are none. Every panel starts on Fit, preserving the old Sweep auto-fit framing of the trajectories. The header cycles Fit → Inner → Outer → Fit independently per panel and keeps its state across run changes. Overlay is unchanged. Secondary controls are in View settings:
 
 | Control | Action |
 | --- | --- |
@@ -51,7 +51,6 @@ The control board:
 | Reset each run | Each run, including one chosen with the slider, starts at its first sample. Clear it and the playhead keeps its timestamp, clamped to that run |
 | Pause | Hold the playhead. The button then reads Play |
 | Run slider | Switch which recorded member is on screen. Hidden when the file has one run. It does not recalculate |
-| Compare | Live view and the inner/outer split show one chosen run on the left and another on the right. The left side follows the slider. Overlay stays a single plot of the equal-time runs |
 
 Preset files in `experiments/` are the current three-dimensional presets as controlled-variable sweeps. `--build` records them. The capture flyby example stays on the planar legacy setup. Where an endpoint was left open, the file is one run at the value that preset already uses. The duration written in those files is a proposal: one year, and half a year for the capture flyby. Capture flyby sweeps approach speed and is an example in the same shape. It is not a menu preset, and it can show a temporary flyby.
 

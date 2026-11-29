@@ -149,33 +149,37 @@ def test_qt_world_views_navigation_and_shared_selector(tmp_path, monkeypatch):
         window.run_slider.setValue(1)
         assert window.player.run_index == 1
         for _, _, canvas in window.world_canvases:
-            assert '2× catalog' in canvas.figure.axes[0].get_title()
+            assert canvas.figure.axes[0].get_title() == ''
         window.run_slider.setValue(0)
         window.world_canvases[1][1].click()
         assert window.world_mode == 'full' and window.full_world == 1
         assert sum(not panel.isHidden() for panel, _, _ in window.world_canvases) == 1
-        window.list_button.click()
+        window.list_action.trigger()
         assert window.world_mode == 'list'
         assert window.world_list.count() == 6
         assert all(f'{kind}: 1' in window.world_list.item(4).text()
                    for kind in ('collision', 'capture', 'merger', 'escape'))
-        window.world_list.setCurrentRow(4)
-        window.replace_slot.setCurrentIndex(2)
-        window.assign_world.click()
-        assert window.world_mode == 'panels'
-        assert window.world_slots[2].currentData() == 4
+        window.list_action.trigger()
+        window._swap_world(2, 4)
+        assert window.panel_worlds[2] == 4
         window.world_canvases[2][1].click()
         assert window.full_world == 4
-        window.panels_button.click()
-        window.list_button.click()
-        window.full_button.click()
-        assert window.world_mode == 'full'
-        window.panels_button.click()
-        window.world_slots[3].setCurrentIndex(0)
-        assert sum(not panel.isHidden() for panel, _, _ in window.world_canvases) == 3
-        window.view_combo.setCurrentIndex(1)
-        window._redraw()
-        assert window.player.view == window.view_combo.currentData()
+        window.escape.activated.emit()
+        assert window.world_mode == 'panels'
+        window._scale_slot(2)
+        assert window.panel_scales == ['fit', 'fit', 'inner', 'fit']
+        window.grid_check.setChecked(True)
+        for slot, (_, _, canvas) in enumerate(window.world_canvases):
+            axis = canvas.figure.axes[0]
+            assert axis.get_xlabel() == 'x (AU)'
+            if slot == 2:
+                assert axis.get_xlim() == (-2., 2.)
+            assert not any(t.get_gid() == 'duration' for t in axis.texts)
+        assert not window.ancestry_controls.isVisible()
+        assert all(label.text() for label in window.world_labels)
+        assert all(button.toolTip() for button in window.swap_buttons)
+        window.view_actions['overlay'].trigger()
+        assert window.player.view == 'overlay'
     finally:
         window.close()
         app.processEvents()
@@ -198,15 +202,15 @@ def test_qt_world_keeps_branched_comparison_and_exact_sample_inspection(tmp_path
     window = player_window.PlayerShell(path)
     window.timer.stop()
     try:
-        window.world_picker.setCurrentIndex(1)
-        window.full_button.click()
-        assert window.player.runs is window.worlds[1]['runs']
-        window.compare_check.setChecked(True)
+        branch = next(i for i, world in enumerate(window.worlds) if world['runs'][0].get('branch_point'))
+        window._swap_world(1, branch)
+        window._focus_slot(1)
         window._tick()
-        assert window.player.comparison().view().left.time == window.player.comparison().view().right.time
         assert 'shared-checkpoint' in window.inspection.toPlainText()
         assert 'changed velocity' in window.inspection.toPlainText()
-        window.compare_check.setChecked(False)
+        assert window.player.selected_body is None
+        window._full_slot(1)
+        assert not window.ancestry_controls.isHidden()
         seen = []
         original = player_window.render
 

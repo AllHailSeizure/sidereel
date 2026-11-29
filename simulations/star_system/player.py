@@ -1,8 +1,8 @@
 """Play a finished ``.sidereel`` recording.
 
-The player selects recorded samples. It does not call the integrator. Live view
+The player selects recorded samples. It does not call the integrator. Sweep
 is the default: one top-down plot, no axis values, orbit trails as lines, and
-the duration underneath. Overlay and the inner/outer split view are optional.
+a shared clock. Overlay is optional.
 A third position component is dropped; that is the top-down projection, not a
 perspective render.
 """
@@ -16,13 +16,12 @@ import numpy as np
 from matplotlib.figure import Figure
 
 PLAYBACK_SCHEMA = 'sidereel-playback-v1'
-VIEW_LIVE = 'live'
+VIEW_SWEEP = 'sweep'
 VIEW_OVERLAY = 'overlay'
 VIEW_INNER_OUTER = 'inner-outer'
 VIEW_CHOICES = (
-    (VIEW_LIVE, 'Live view'),
+    (VIEW_SWEEP, 'Sweep'),
     (VIEW_OVERLAY, 'Overlay'),
-    (VIEW_INNER_OUTER, 'Inner/outer split view (name TBD)'),
 )
 OBSERVABLES = ('trajectory', 'radius', 'speed')
 OBSERVABLE_LABELS = {
@@ -119,7 +118,7 @@ def run_notes(run):
     return tuple(notes)
 
 
-def run_caption(run):
+def run_caption(run, experiment=None):
     """Gold run label, including the swept value when the file has one."""
     variable = run.get('variable') or None
     index = run.get('index', 0)
@@ -129,6 +128,17 @@ def run_caption(run):
     body = str(variable.get('body') or 'body')
     value = variable.get('value')
     unit = variable.get('unit') or ''
+    if experiment and parameter == 'mass':
+        worlds = experiment.get('worlds') or [experiment]
+        definitions = worlds[0].get('bodies', {})
+        if isinstance(definitions, dict):
+            base = next((item.get('mass') for item in definitions.get('new', [])
+                         if item.get('id') == body), None)
+            if base and isinstance(value, (int, float)):
+                return f'{body} {parameter}: {value / base * 100:.6g}% of base'
+    if unit in ('scale', 'factor', 'percentage', '%'):
+        percent = value if unit in ('percentage', '%') else value * 100
+        return f'{body} {parameter}: {percent:.6g}%'
     if parameter == 'mass' and body == 'sun' and isinstance(value, (int, float)) and math.isfinite(value):
         percent = value * 100.0
         text = f'{percent:.0f}%' if abs(percent - round(percent)) < 1e-6 else f'{percent:.4g}%'
@@ -152,7 +162,7 @@ class Player:
     def __init__(self, playback):
         self.playback = load_playback(playback)
         self.runs = self.playback['runs']
-        self.view = VIEW_LIVE
+        self.view = VIEW_SWEEP
         self.observable = 'radius'
         self.run_index = 0
         self.time = float(self.runs[0]['time_start'])
@@ -312,7 +322,7 @@ class Player:
 
 
 def _render(player, figure):
-    """Draw the current view onto ``figure``. Comparison splits Live view or the inner/outer split."""
+    """Draw the current view onto ``figure``. Comparison splits Sweep or the inner/outer split."""
     if player.comparing:
         start, end = player.interval()
         player.time = min(max(player.time, start), end)
@@ -322,19 +332,53 @@ def _render(player, figure):
     if player.comparing and player.view == VIEW_INNER_OUTER:
         _comparison_split(figure, player)
         return
-    if player.comparing and player.view == VIEW_LIVE:
-        _comparison_live(figure, player)
+    if player.comparing and player.view == VIEW_SWEEP:
+        _comparison_sweep(figure, player)
         return
     if player.view == VIEW_OVERLAY:
         _overlay(figure, player)
+        if getattr(player, 'panel_render', False):
+            trail = figure.axes[0]
+            limit = getattr(player, 'axis_limit', None) or OUTER_LIMIT_AU
+            trail.set_aspect('equal', adjustable='box')
+            trail.set_xlim(-limit, limit)
+            trail.set_ylim(-limit, limit)
+            if getattr(player, 'axes_grid', False):
+                trail.grid(True, color='#31485f', linewidth=0.5)
+                trail.set_xlabel('x (AU)', color=MUTED)
+                trail.set_ylabel('y (AU)', color=MUTED)
+            else:
+                trail.set_xticks([])
+                trail.set_yticks([])
+                trail.set_xlabel('')
+                trail.set_ylabel('')
+            figure.subplots_adjust(left=0.12, right=0.96, bottom=0.24)
+            for text in list(figure.texts):
+                if text.get_gid() == 'duration':
+                    text.remove()
         return
     if player.view == VIEW_INNER_OUTER:
         _split(figure, player.current, _shown_time(player.current, player.time))
         return
     figure.subplots_adjust(left=0.04, right=0.98, top=0.9, bottom=0.14)
     axis = figure.add_subplot(1, 1, 1)
-    _draw_run(axis, player.current, _shown_time(player.current, player.time), axes_values=False,
-              title=run_caption(player.current), stamp=True)
+    _draw_run(axis, player.current, _shown_time(player.current, player.time), axes_values=getattr(player, 'axes_grid', False),
+              title=run_caption(player.current), stamp=not getattr(player, 'panel_render', False),
+              limits=getattr(player, 'axis_limit', None))
+    if getattr(player, 'panel_render', False):
+        figure.subplots_adjust(left=0.12, right=0.96, top=0.94, bottom=0.24)
+        axis.set_title('')
+        grid = getattr(player, 'axes_grid', False)
+        if grid:
+            axis.grid(True, color='#31485f', linewidth=0.5)
+        else:
+            axis.grid(False)
+        if grid:
+            axis.set_xlabel('x (AU)', color=MUTED)
+            axis.set_ylabel('y (AU)', color=MUTED)
+        else:
+            axis.set_xticks([])
+            axis.set_yticks([])
 
 
 def render(player, figure):
@@ -454,7 +498,7 @@ def _export_view(player, path, view):
         player.view = saved
 
 
-def _comparison_live(figure, player):
+def _comparison_sweep(figure, player):
     figure.subplots_adjust(left=0.04, right=0.98, top=0.88, bottom=0.14, wspace=0.16)
     left_axis, right_axis = figure.subplots(1, 2)
     left = player.runs[player.left_index]
@@ -491,7 +535,7 @@ def _overlay(figure, player):
     labeled = False
     for index, run in enumerate(player.runs):
         if not equal_time(run):
-            excluded.append(run_caption(run))
+            excluded.append(run_caption(run, player.playback.get('experiment')))
             continue
         color = _run_color(index, total)
         first = True
@@ -502,7 +546,7 @@ def _overlay(figure, player):
                 continue
             kind = (_bodies(run).get(body_id) or {}).get('kind')
             trail_axis.plot(xs, ys, color=color, linewidth=0.45 if kind == 'particle' else 1.25,
-                            label=run_caption(run) if first else None, solid_capstyle='round')
+                            label=run_caption(run, player.playback.get('experiment')) if first else None, solid_capstyle='round')
             first = False
             labeled = True
         if scalar_axis is not None:
@@ -563,7 +607,9 @@ def _draw_run(axis, run, time, *, axes_values, title, limits=None, stamp=False):
             axis.scatter([xs[-1]], [ys[-1]], s=8 if kind == 'particle' else 16, color=color, zorder=3)
     notes = run_notes(run)
     if notes:
-        axis.text(0.02, 0.98, '\n'.join(notes), transform=axis.transAxes, color=NOTE, fontsize=8, va='top')
+        import textwrap
+        summary = textwrap.shorten(' '.join(notes), width=52, placeholder='…')
+        axis.text(0.02, 0.98, textwrap.fill(summary, width=30), transform=axis.transAxes, color=NOTE, fontsize=8, va='top')
     if limits is None:
         axis.margins(0.12)
         if not axes_values:
