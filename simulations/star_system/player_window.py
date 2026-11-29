@@ -5,6 +5,7 @@ chosen. ``sidereel <file.sidereel>`` plays that file. Nothing here builds or
 integrates an experiment.
 """
 import sys
+from time import monotonic
 from html import escape
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from PyQt6.QtWidgets import (
     QSlider, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget, QMenuBar,
     QDialog, QFormLayout, QGroupBox, QMenu, QDialogButtonBox, QSizePolicy,
 )
+from .branding import STYLE, app_icon, apply_branding, create_splash
 from .display_names import display_name
 from .player import (
     INNER_LIMIT_AU, OUTER_LIMIT_AU, OBSERVABLE_LABELS, OBSERVABLES, VIEW_CHOICES, Player, export_overlay_csv, export_overlay_png,
@@ -37,21 +39,6 @@ With no file, the player opens so you can choose one. It does not calculate.
 Default view: Sweep. Recorded top-down orbits with trails.
 View offers Sweep, Overlay, World list, Full screen and View settings.
 Panels share a recorded clock and a run slider; no integration occurs.
-"""
-
-STYLE = """
-QWidget { background: #0d1725; color: #e7eff7; font-family: 'DejaVu Sans'; font-size: 13px; }
-QLabel[role='title'] { font-size: 32px; font-weight: 600; }
-QLabel[role='muted'] { color: #a9bdd0; }
-QPushButton { background: #1a2c40; border: 1px solid #31485f; border-radius: 6px; padding: 7px 12px; }
-QPushButton:hover { background: #28445c; border-color: #80cfcb; }
-QComboBox, QDoubleSpinBox { background: #142437; border: 1px solid #344b62; border-radius: 4px; padding: 4px; }
-QListWidget { background: #111e2e; border: 1px solid #263d52; border-radius: 6px; padding: 4px; }
-QListWidget::item { padding: 8px; }
-QListWidget::item:selected { background: #294e5e; }
-QSlider::groove:horizontal { height: 6px; background: #31485f; border-radius: 3px; }
-QSlider::sub-page:horizontal { background: #80cfcb; border-radius: 3px; }
-QSlider::handle:horizontal { background: #e7eff7; width: 12px; margin: -4px 0; border-radius: 6px; }
 """
 
 
@@ -80,8 +67,15 @@ def launch(arguments):
     application = QApplication.instance() or QApplication([sys.argv[0]])
     application.setApplicationName('Sidereel')
     application.setOrganizationName('Sidereel')
+    apply_branding(application)
+    splash = create_splash()
+    splash.show()
+    application.processEvents()
+    started = monotonic()
     window = PlayerShell(path)
     window.show()
+    QTimer.singleShot(max(0, int(1200 - (monotonic() - started) * 1000)),
+                      lambda: splash.finish(window))
     return application.exec()
 
 
@@ -90,6 +84,7 @@ class PlayerShell(QMainWindow):
 
     def __init__(self, path=None):
         super().__init__()
+        self.setWindowIcon(app_icon())
         self.setStyleSheet(STYLE)
         self.setWindowTitle('Sidereel')
         self.resize(1280, 860)
@@ -585,7 +580,7 @@ class PlayerShell(QMainWindow):
             if self.world_mode != 'full' or index != self.full_world:
                 preview.selected_body = None
             render(preview, canvas.figure)
-            self.world_labels[slot].setStyleSheet('color: #80cfcb;' if scale_slot == self.focused_slot else '')
+            self.world_labels[slot].setStyleSheet('color: #B08D57;' if scale_slot == self.focused_slot else '')
             self.world_labels[slot].setText(world['name'])
             self.world_labels[slot].setToolTip(world['name'])
             self.scale_buttons[slot].setText(self.panel_scales[scale_slot].title())
@@ -660,7 +655,7 @@ class PlayerShell(QMainWindow):
                 for row in section.rows:
                     text = escape(row.text)
                     if row.event_index is not None:
-                        text = f'<a style="color: #80cfcb" href="{row.event_index}">{text}</a>'
+                        text = f'<a style="color: #B08D57" href="{row.event_index}">{text}</a>'
                     content.append(f'<li title="{escape(row.tooltip, quote=True)}">{text}</li>')
                 content.append('</ul>')
             if details:

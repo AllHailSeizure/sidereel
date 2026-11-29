@@ -1,3 +1,5 @@
+![Sidereel](docs/branding/sidereel-logo-splash.svg)
+
 # Sidereel
 
 A Newtonian N-body sandbox. Regular starting experiments integrate in three dimensions, and the overhead view projects that motion onto the plane. Build a system, watch gravity work, keep the picture.
@@ -31,7 +33,7 @@ Python 3.10 or newer.
 pipx install sidereel
 ```
 
-`sidereel` opens the player. `sidereel-cli` renders and builds experiment files.
+`sidereel` opens the player with the full-logo splash and brass/amber theme. The bundled Josefin Sans UI fonts use the SIL Open Font License (included with the fonts); Qt falls back to DejaVu Sans or system sans if they cannot load. `sidereel-cli` renders and builds experiment files.
 
 Install from git:
 

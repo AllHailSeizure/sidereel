@@ -7,13 +7,12 @@ import sys
 import time
 
 import numpy as np
-from matplotlib import get_data_path
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.collections import LineCollection
 from matplotlib.figure import Figure
 from matplotlib.patches import FancyArrowPatch
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QFontDatabase, QKeySequence, QShortcut
+from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QStackedWidget, QVBoxLayout, QHBoxLayout,
     QScrollArea, QListWidget, QListWidgetItem, QTabWidget, QLineEdit,
@@ -21,6 +20,7 @@ from PyQt6.QtWidgets import (
     QComboBox, QProgressBar, QCheckBox,
 )
 
+from .branding import STYLE, app_icon, apply_branding
 from .display_names import display_name
 from .collisions import advance_prepared, mapped_selection
 from .context import selection_context
@@ -86,36 +86,6 @@ def live_draft_body(prepared, spec, world, reference_id, *, circular, velocity, 
     return InitialBody(body_id, spec, tuple(float(component) for component in relative),
                        tuple(float(component) for component in velocity), reference_id)
 
-STYLE = """
-QWidget { background: #0d1725; color: #e7eff7; font-family: 'DejaVu Sans'; font-size: 13px; }
-QLabel[role='title'] { font-size: 42px; font-weight: 600; }
-QLabel[role='heading'] { font-size: 24px; font-weight: 600; }
-QLabel[role='subheading'] { font-size: 17px; font-weight: 600; }
-QLabel[role='muted'] { color: #a9bdd0; }
-QLabel[role='notice'] { color: #dfbd80; padding: 8px; }
-QPushButton { background: #1a2c40; border: 1px solid #31485f; border-radius: 6px; padding: 7px 14px; }
-QPushButton:hover { background: #28445c; border-color: #80cfcb; }
-QPushButton[primary='true'] { background: #83d6cc; color: #10212c; border-color: #83d6cc; font-weight: 600; }
-QPushButton:disabled { color: #6f8192; background: #152131; border-color: #223246; }
-QLineEdit, QComboBox, QDoubleSpinBox, QSpinBox { background: #142437; border: 1px solid #344b62; border-radius: 4px; padding: 7px; }
-QComboBox::drop-down { width: 24px; border: none; }
-QComboBox QAbstractItemView { background: #1a2c40; selection-background-color: #315b69; }
-QListWidget { background: #111e2e; border: 1px solid #263d52; border-radius: 6px; padding: 4px; }
-QListWidget::item { padding: 8px; border-radius: 4px; }
-QListWidget::item:selected { background: #294e5e; color: #dbfffa; }
-QTabWidget::pane { border: 0; }
-QTabBar::tab { background: #142437; padding: 9px 12px; margin-right: 2px; }
-QTabBar::tab:selected { background: #294e5e; color: #b0f1e7; }
-QGroupBox { border: 1px solid #2a4055; border-radius: 6px; margin-top: 14px; padding-top: 12px; }
-QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 4px; color: #b4c8d9; }
-QScrollArea { border: none; }
-QScrollBar:vertical { width: 10px; background: #101c2b; }
-QScrollBar::handle:vertical { background: #355269; min-height: 30px; border-radius: 4px; }
-QWidget#overlaySidebar { background: #101c2c; border-right: 1px solid #31485f; }
-QProgressBar { border: 1px solid #31485f; border-radius: 4px; text-align: center; }
-QProgressBar::chunk { background: #416f75; }
-"""
-
 
 def scrollable(widget):
     scroll = QScrollArea()
@@ -161,10 +131,9 @@ class Observatory(QMainWindow):
         if application is not None:
             application.setApplicationName('Sidereel')
             application.setOrganizationName('Sidereel')
-        # Matplotlib already ships this font, including in the frozen bundle.
-        # Loading it explicitly also supports machines without system fonts.
-        if 'DejaVu Sans' not in QFontDatabase.families():
-            QFontDatabase.addApplicationFont(str(Path(get_data_path())/'fonts/ttf/DejaVuSans.ttf'))
+        if application is not None:
+            apply_branding(application)
+        self.setWindowIcon(app_icon())
         self.setWindowTitle('Sidereel')
         self.resize(1440, 940)
         self.setMinimumSize(960, 680)
