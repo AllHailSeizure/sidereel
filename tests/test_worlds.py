@@ -115,8 +115,11 @@ def test_world_open_scan_keeps_values_aligned():
     value['experiment']['independent_variable'] = dict(parameter='speed', body='earth', start=2.)
     value['experiment']['open_scan'] = dict(increment=0.1, until='escape', years=0.002, max_runs=3)
     playback = build_experiment(_decode(value))
-    assert playback['scan']['stopped_because'] == 'condition'
-    assert [len(world['runs']) for world in playback['worlds']] == [1, 1]
+    assert playback['scan']['stopped_because'] == 'max_runs'
+    assert [len(world['runs']) for world in playback['worlds']] == [3, 3]
+    for world in playback['worlds']:
+        assert [run['variable']['value'] for run in world['runs']] == pytest.approx([2., 2.1, 2.2])
+        assert all(run['events'] == [] for run in world['runs'])
 
 
 def test_qt_world_views_navigation_and_shared_selector(tmp_path, monkeypatch):

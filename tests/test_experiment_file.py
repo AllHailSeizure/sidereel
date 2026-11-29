@@ -260,19 +260,42 @@ def test_build_sweep_keeps_unvaried_bodies_fixed(tmp_path):
     assert np.linalg.norm(relative_second) == pytest.approx(np.linalg.norm(relative_first) * 1.2)
 
 
-def test_build_open_scan_stops_when_escape_is_recorded(tmp_path):
+def test_build_open_scan_does_not_treat_initial_unbound_speed_as_escape(tmp_path):
     playback, _output = _build(
         tmp_path, bodies=('sun', 'earth'), years=None, watch=('escape', 'capture'),
         variable={'parameter': 'speed', 'body': 'earth', 'start': 1},
-        scan={'increment': 0.5, 'until': 'escape', 'years': 0.005, 'max_runs': 6})
-    assert playback['scan'] == {'mode': 'open', 'until': 'escape', 'stopped_because': 'condition'}
-    assert len(playback['runs']) == 2
-    assert playback['runs'][0]['events'] == []
-    event = playback['runs'][1]['events'][0]
-    assert event['kind'] == 'escape'
-    assert event['bodies'] == ['earth']
-    assert event['time'] == pytest.approx(0)
-    assert 'capture' not in {item['kind'] for item in playback['runs'][1]['events']}
+        scan={'increment': 0.5, 'until': 'escape', 'years': 0.005, 'max_runs': 3})
+    assert playback['scan'] == {'mode': 'open', 'until': 'escape', 'stopped_because': 'max_runs'}
+    assert len(playback['runs']) == 3
+    assert all(run['events'] == [] for run in playback['runs'])
+
+
+@pytest.mark.parametrize(('speeds', 'escape_time'), [
+    ((0.5, 0.5, 1, 2), 0.5),
+    ((1, 2, 2, 2), None),
+    ((2, 0.5, 1, 2), 0.5),
+])
+def test_escape_requires_a_bound_to_unbound_transition(speeds, escape_time):
+    from types import SimpleNamespace
+
+    from simulations.star_system.core import G
+    from simulations.star_system.experiment_file import _trajectory_watch
+
+    # At unit separation and total mass 1/G, speed sqrt(2) has zero energy.
+    frames = [SimpleNamespace(
+        time=index * 0.25, body_ids=('sun', 'visitor'),
+        masses=np.array([0.75 / G, 0.25 / G]),
+        r=np.array([[0., 0.], [1., 0.]]),
+        v=np.array([[0., 0.], [speed, speed]]),
+    ) for index, speed in enumerate(speeds)]
+    events = _trajectory_watch(frames, {'escape'}, 'sun')
+    if escape_time is None:
+        assert events == []
+    else:
+        assert events == [{
+            'time': escape_time, 'kind': 'escape', 'bodies': ['visitor'],
+            'message': 'visitor is unbound from sun.',
+        }]
 
 
 def test_build_open_scan_stops_at_max_runs_when_the_condition_is_absent(tmp_path):
