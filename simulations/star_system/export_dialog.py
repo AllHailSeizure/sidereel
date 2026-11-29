@@ -32,7 +32,7 @@ class ExportDialog(QDialog):
         form.addRow('Worlds', self.worlds)
         self.variable = QComboBox()
         for index, run in enumerate(playback['runs']):
-            self.variable.addItem(run_caption(run), index)
+            self.variable.addItem(run_caption(run, playback.get('experiment')), index)
         self.variable.setCurrentIndex(run_index)
         form.addRow('Variable value / run', self.variable)
         self.fps = QDoubleSpinBox()

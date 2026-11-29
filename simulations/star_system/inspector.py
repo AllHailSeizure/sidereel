@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 
 from .display_names import display_name
-from .player import run_caption
+from .player import run_label
 
 
 @dataclass(frozen=True)
@@ -68,15 +68,10 @@ def sections(run, world_name, variable=None, *, experiment=None, scan=None):
         reason = scan['stopped_because']
         status_rows.append(Row('Open scan stopped: ' + {'condition': 'watched condition reached',
                                                        'max_runs': 'maximum run count reached'}.get(reason, label(reason))))
-    names = {body['id']: body for body in run.get('bodies', [])}
-    events = []
-    for index, event in enumerate(recorded_events(run), 1):
-        bodies = event.get('bodies', event.get('parent_ids', [event['body_id']] if event.get('body_id') else []))
-        bodies = ', '.join(display_name(key, names) for key in bodies) or 'No bodies recorded'
-        events.append(Row(f"{event['time']:.6g} yr - {label(event.get('kind', 'event'))} - {bodies} - "
-                          + event.get('message', ''), event_index=index))
     caption_run = dict(run, variable=variable if variable is not None else run.get('variable'))
-    run_rows = [Row('World: ' + world_name), Row(run_caption(caption_run, experiment)),
+    events = [Row(event_line(event, world_name, caption_run, experiment), event_index=index)
+              for index, event in enumerate(recorded_events(run), 1)]
+    run_rows = [Row('World: ' + world_name), Row(run_label(world_name, caption_run, experiment)),
                 Row(f"Samples: {len(run.get('samples', []))} · Time span: {start:.6g}–{end:.6g} yr")]
     run_rows.extend(flatten(run.get('solver', {}), 'Solver'))
     provenance = dict(run.get('provenance') or {})
@@ -91,3 +86,12 @@ def sections(run, world_name, variable=None, *, experiment=None, scan=None):
             Section('Assumptions', tuple(Row(item) for item in run.get('assumptions') or [])
                     or (Row('None recorded for this run'),)),
             Section('Provenance', tuple(flatten(provenance)) or (Row('None recorded for this run'),)))
+
+
+def event_line(event, scenario_name, run, experiment=None):
+    """A category tab already supplies the event kind; show subject, time and run."""
+    names = {body['id']: body for body in run.get('bodies', [])}
+    bodies = event.get('bodies') or event.get('parent_ids') or []
+    subject = event.get('body_id') or (bodies[0] if bodies else None)
+    name = display_name(subject, names) if subject else 'No body recorded'
+    return f"{name} • {event['time']:.6g} yr • {run_label(scenario_name, run, experiment)}"

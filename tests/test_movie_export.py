@@ -234,3 +234,12 @@ def test_footer_deduplicates_name_and_color_and_wraps(size):
         assert bounds.x1 <= scene.figure.bbox.width
         assert (bounds.x0 + bounds.x1) / 2 == pytest.approx(scene.figure.bbox.width / 2)
     scene.figure.clear()
+
+
+def test_movie_titles_use_full_scenario_label_and_authored_base():
+    run = recording()['worlds'][0]['runs'][0]
+    run['variable'] = dict(body='visitor', parameter='mass', value=5e-7)
+    experiment = dict(worlds=[dict(name='+ Tides', bodies=dict(new=[dict(id='visitor', name='Visitor', mass=1e-6)]))])
+    scene = MovieScene([('+ Tides', run)], experiment=experiment)
+    assert scene.figure.axes[0].get_title() == '+ Tides @ 50% Visitor mass'
+    scene.figure.clear()

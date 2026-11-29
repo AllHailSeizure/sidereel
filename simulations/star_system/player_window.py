@@ -24,10 +24,10 @@ from .display_names import display_name
 from .icons import ICON_SIZE, SCALE_ICONS, icon_button_size, panel_icon
 from .player import (
     INNER_LIMIT_AU, OUTER_LIMIT_AU, OBSERVABLE_LABELS, OBSERVABLES, VIEW_CHOICES, Player, export_overlay_csv, export_overlay_png,
-    export_overlay_svg, export_split_gif, export_split_png, load_playback, render, run_caption, run_notes,
+    export_overlay_svg, export_split_gif, export_split_png, load_playback, render, run_caption, run_label, run_notes,
 )
 from .preset_sweeps import PRESETS
-from .inspector import sections, recorded_events, flatten
+from .inspector import sections, recorded_events, flatten, event_line
 
 USAGE = """\
 sidereel [file.sidereel]
@@ -670,7 +670,7 @@ class PlayerShell(QMainWindow):
                 events = run.get('events', [])
                 counts = ', '.join(f"{kind}: {sum(e['kind'] == kind for e in events)}"
                                    for kind in ('collision', 'capture', 'merger', 'escape'))
-                self.world_list.addItem(f"{world['name']} · {run_caption(run, self.player.playback.get('experiment'))} · {run['status']} · {counts}")
+                self.world_list.addItem(f"{run_label(world['name'], run, self.player.playback.get('experiment'))} · {run['status']} · {counts}")
             self.world_list.setCurrentRow(selected)
             self.world_list.blockSignals(False)
             return
@@ -698,8 +698,9 @@ class PlayerShell(QMainWindow):
                 preview.selected_body = None
             render(preview, canvas.figure)
             self.world_labels[slot].setStyleSheet('color: #B08D57;' if scale_slot == self.focused_slot else '')
-            self.world_labels[slot].setText(world['name'])
-            self.world_labels[slot].setToolTip(world['name'])
+            title = run_label(world['name'], preview.current, self.player.playback.get('experiment'))
+            self.world_labels[slot].setText(title)
+            self.world_labels[slot].setToolTip(title)
             self.scale_buttons[slot].setIcon(panel_icon(SCALE_ICONS[self.panel_scales[scale_slot]]))
             self.scale_buttons[slot].setText('')
             panel.setToolTip('\n'.join(run_notes(preview.current)))
@@ -729,7 +730,8 @@ class PlayerShell(QMainWindow):
                 events = self._events()
                 self.event_menu.setEnabled(bool(events))
                 for index, event in enumerate(events):
-                    text = f"{event['time']:.6g} yr · {event['kind']} · {event.get('message', '')}"
+                    text = event_line(event, self.worlds[self.full_world]['name'], self.player.current,
+                                      self.player.playback.get('experiment'))
                     label = self.event_menu.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, 720)
                     action = self.event_menu.addAction(label)
                     action.setToolTip(text)
@@ -772,6 +774,7 @@ class PlayerShell(QMainWindow):
                     # Branch aliases can repeat a run to match the sweep length.
                     if any(member is previous for previous in world['runs'][:run_index]):
                         continue
+                    name = run_label(world['name'], member, self.player.playback.get('experiment'))
                     events = recorded_events(member)
                     for section in sections(member, world['name'], experiment=self.player.playback.get('experiment'),
                                             scan=self.player.playback.get('scan')):
@@ -784,16 +787,16 @@ class PlayerShell(QMainWindow):
                                 self._inspection_page(category)
                                 href = f'event/{world_index}/{run_index}/{row.event_index}'
                                 event_content.setdefault(category, []).append(
-                                    f'<li><a href="{href}">{escape(world["name"])} · {escape(row.text)}</a></li>')
+                                    f'<li><a href="{href}">{escape(row.text)}</a></li>')
                             continue
-                        content.append(f'<h3 style="margin: 6px 0">{escape(world["name"])} · '
+                        content.append(f'<h3 style="margin: 6px 0">{escape(name)} · '
                                        f'{escape(section.title)}</h3><ul>')
                         for row in section.rows:
                             content.append(f'<li title="{escape(row.tooltip, quote=True)}">{escape(row.text)}</li>')
                         content.append('</ul>')
                         if section.title == 'Status' and member.get('status', 'incomplete') not in ('complete', 'running'):
                             event_content['Run errors'].extend(
-                                f'<li>{escape(world["name"])} · {escape(row.text)}</li>' for row in section.rows)
+                                f'<li>{escape(name)} · {escape(row.text)}</li>' for row in section.rows)
             if details:
                 content.append('<h3>Body / comparison</h3><ul>')
                 content.extend(f'<li>{escape(text)}</li>' for text in details)
@@ -822,6 +825,7 @@ class PlayerShell(QMainWindow):
         if browser.property('recorded_html') == html:
             return
         position = browser.verticalScrollBar().value()
+        browser.document().setDefaultStyleSheet("a { color: #e6c36a; text-decoration: none; }")
         browser.setHtml(html)
         browser.setProperty('recorded_html', html)
         browser.verticalScrollBar().setValue(position)

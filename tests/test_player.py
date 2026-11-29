@@ -63,7 +63,7 @@ def test_transport_selects_samples_and_does_not_change_the_recording():
     playback = _playback(_run(0, variable=sun_mass), _run(1, variable=dict(sun_mass, value=1.4)))
     before = json.dumps(playback)
     player = Player(playback)
-    assert run_caption(player.current) == 'Sun mass: 130%'
+    assert run_caption(player.current) == '130% sun mass'
     player.years_per_second = 1
     player.runs_per_second = 2
     player.advance(0.25)
@@ -131,7 +131,7 @@ def test_sweep_is_one_plot_without_axis_values_and_a_duration():
     assert axis.get_xticks().size == 0
     assert axis.get_yticks().size == 0
     assert axis.title.get_color() == GOLD
-    assert axis.title.get_text() == 'Sun mass: 100%'
+    assert axis.title.get_text() == 'Recorded world @ 100% sun mass'
     assert any(text.startswith('Duration') and 'yr' in text for text in _texts(figure))
     assert list(axis.lines[1].get_xdata()) == pytest.approx([1.0, 1.0, 1.0, 1.0, 1.0])
 
@@ -158,7 +158,7 @@ def test_overlay_omits_a_shorter_run_and_exports_it_as_not_equal_time(tmp_path):
     figure = Figure()
     render(player, figure)
     labels = figure.axes[0].get_legend().get_texts()
-    assert [text.get_text() for text in labels] == ['Sun mass: 100%', 'Sun mass: 110%']
+    assert [text.get_text() for text in labels] == ['Recorded world @ 100% sun mass', 'Recorded world @ 110% sun mass']
     assert any('Not an equal-time result' in text and '120%' in text for text in _texts(figure))
     png = tmp_path / 'overlay.png'
     svg = tmp_path / 'overlay.svg'
@@ -289,9 +289,9 @@ def test_player_source_does_not_call_the_integrator():
 
 
 @pytest.mark.parametrize('unit,value,expected', [
-    ('scale', .5, 'visitor speed: 50%'),
-    ('percentage', 75, 'visitor speed: 75%'),
-    ('AU/Julian_year', 2, 'visitor speed: 2 AU/yr'),
+    ('scale', .5, '50% visitor speed'),
+    ('percentage', 75, '75% visitor speed'),
+    ('AU/Julian_year', 2, '2 AU/yr visitor speed'),
 ])
 def test_swept_units_fall_back_to_recorded_units(unit, value, expected):
     run = _run(0, variable=dict(parameter='speed', body='visitor', value=value, unit=unit))
@@ -301,8 +301,8 @@ def test_swept_units_fall_back_to_recorded_units(unit, value, expected):
 def test_custom_mass_sweep_uses_disclosed_base_only():
     run = _run(0, variable=dict(parameter='mass', body='visitor', value=5e-7, unit='solar_mass'))
     experiment = dict(worlds=[dict(bodies=dict(new=[dict(id='visitor', mass=1e-6)]))])
-    assert run_caption(run, experiment) == 'visitor mass: 50% of base'
-    assert run_caption(run) == 'visitor mass: 5e-07 solar masses'
+    assert run_caption(run, experiment) == '50% visitor mass'
+    assert run_caption(run) == '5e-07 solar masses visitor mass'
 
 
 def test_decluttered_settings_notes_and_full_screen_scale(tmp_path):
@@ -375,7 +375,7 @@ def test_main_progress_event_menu_and_scale_override_across_runs(tmp_path):
         assert window.run_slider.isVisible()
         assert window.event_menu.isEnabled()
         action, = window.event_menu.actions()
-        assert action.text() == '0.5 yr · capture · Captured planet'
+        assert action.text() == 'No body recorded • 0.5 yr • Recorded world'
         action.trigger()
         assert window.player.paused
         assert window.player.time == .5
@@ -566,7 +566,7 @@ def test_inspector_event_categories_keep_seek_links(tmp_path):
     try:
         for index, kind in enumerate(kinds):
             browser = window.inspection_pages[event_category(kind)]
-            assert kind.replace('_', ' ').capitalize() in browser.toPlainText()
+            assert f'earth • {(index + 1) / 20:.6g} yr • Recorded world' in browser.toPlainText()
             browser.anchorClicked.emit(QUrl(f'event/0/0/{index + 1}'))
             assert window.player.time == (index + 1) / 20
         assert 'Unresolved calculation' in window.inspection_pages['Run errors'].toPlainText()
