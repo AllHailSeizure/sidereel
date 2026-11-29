@@ -50,10 +50,12 @@ def test_recorded_ancestry_and_exact_pre_post_samples():
     player.selected_body = 'a'
     player.seek_sample(1)
     render(player, figure)
-    assert len(figure.axes[0].collections) == 4  # three bodies plus ancestry ring
+    assert len([artist for artist in figure.axes[0].collections
+                if artist.get_gid() != 'sun-glow']) == 4  # three bodies plus ancestry ring
     player.seek_sample(2)
     render(player, figure)
-    assert len(figure.axes[0].collections) == 2  # removed parents have trails, no live dots
+    assert len([artist for artist in figure.axes[0].collections
+                if artist.get_gid() != 'sun-glow']) == 2  # removed parents have trails, no live dots
     assert run == original
 
 
