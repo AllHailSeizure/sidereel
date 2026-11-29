@@ -1,0 +1,74 @@
+"""Player and movie panels share the reference palette and physics decorations."""
+import copy
+
+import numpy as np
+import pytest
+from matplotlib.colors import to_rgba
+from matplotlib.figure import Figure
+
+from simulations.star_system.export import MovieScene
+from simulations.star_system.panel_visuals import FOOTER, PANEL, binding_state
+from simulations.star_system.player import _draw_run, load_playback
+
+
+def run(drag=False, color='red'):
+    return dict(status='complete', time_start=0, time_end=1, physics={'gas_dust_drag': drag},
+                bodies=[dict(id=key, kind=kind, color=color) for key, kind in
+                        [('SUN', 'star'), ('Jupiter', 'planet'), ('Visitor', 'planet')]],
+                samples=[dict(time=t, ids=['SUN', 'Jupiter', 'Visitor'],
+                              r=[[0, 0], [5.204, 0], [2, 0]],
+                              v=[[0, 0], [0, 2], [0, speed]], mass=[1, .001, .00001])
+                         for t, speed in [(0, 1), (1, 20)]])
+
+
+@pytest.mark.parametrize('movie', [False, True])
+def test_shared_panel_visuals(movie):
+    runs = [run(False, 'red'), run(True, 'tan')]
+    if movie:
+        scene = MovieScene([('Gas in name only', runs[0]), ('Other', runs[1])])
+        scene.draw(0)
+        axes = scene.figure.axes
+        assert FOOTER in [text.get_text() for text in scene.figure.texts]
+    else:
+        figure = Figure()
+        axes = figure.subplots(1, 2)
+        for ax, member in zip(axes, runs):
+            _draw_run(ax, member, 0, axes_values=False, title='World')
+    for ax, drag in zip(axes, [False, True]):
+        assert ax.get_facecolor() == to_rgba(PANEL)
+        collections = {a.get_gid(): a for a in ax.collections}
+        np.testing.assert_allclose(collections['body:Visitor'].get_facecolors()[0], to_rgba('#7ed0ff'))
+        np.testing.assert_allclose(collections['body:SUN'].get_facecolors()[0], to_rgba('#ffd56a'))
+        np.testing.assert_allclose(collections['body:Jupiter'].get_facecolors()[0], to_rgba('#d5aa85'))
+        glow = collections['sun-glow']
+        assert glow.get_alpha() == .18
+        assert glow.get_sizes()[0] > collections['body:SUN'].get_sizes()[0]
+        np.testing.assert_allclose(glow.get_offsets(), [[0, 0]])
+        assert ('gas-disk' in [p.get_gid() for p in ax.patches]) == drag
+        assert 'jupiter-orbit' in [p.get_gid() for p in ax.patches]
+        badge = next(t for t in ax.texts if t.get_gid() == 'binding-state')
+        assert badge.get_text() == 'Bound'
+        assert badge.get_bbox_patch() is not None
+    if movie:
+        scene.draw(1)
+        assert all(next(t for t in ax.texts if t.get_gid() == 'binding-state').get_text() == 'Unbound'
+                   for ax in axes)
+
+
+def test_binding_current_energy_and_merge():
+    member = run()
+    assert binding_state(member, 0) == 'Bound'
+    assert binding_state(member, .9) == 'Unbound'
+    member['samples'][1]['ids'] = ['SUN', 'Jupiter']
+    member['events'] = [dict(time=1, kind='merge', parent_ids=['Visitor', 'Jupiter'])]
+    assert binding_state(member, 1) == 'Merged'
+
+
+def test_world_physics_reaches_rendering_without_name_inference():
+    member = run()
+    doc = dict(schema='sidereel-playback-v2', worlds=[
+        dict(name='Arbitrary', physics={'gas_dust_drag': True}, runs=[member]),
+        dict(name='Gas drag', physics={'gas_dust_drag': False}, runs=[copy.deepcopy(member)])])
+    playback = load_playback(doc)
+    assert playback['worlds'][0]['runs'][0]['physics']['gas_dust_drag']
+    assert not playback['worlds'][1]['runs'][0]['physics']['gas_dust_drag']
