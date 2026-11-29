@@ -429,3 +429,63 @@ def test_panel_fit_preserves_sweep_autofit_and_midrun_trails(grid):
     assert np.ptp(planet[:, 1]) > 0
     assert panel.get_xlim()[0] < planet[0, 0] < panel.get_xlim()[1]
     assert panel.get_ylim()[0] < planet[0, 1] < planet[-1, 1] < panel.get_ylim()[1]
+
+
+@pytest.mark.parametrize('planned,recorded,expected', [(2, .93, 2), (1, 2, 2), (None, 1, 1)])
+def test_shared_interval_covers_plan_and_recording(planned, recorded, expected):
+    playback = _playback(_run(0, end=recorded))
+    playback['experiment'] = {'fixed_duration': {'years': planned} if planned else None,
+                              'open_scan': {'years': 10}}
+    player = Player(playback)
+    assert player.interval() == (0, expected)
+    player.seek(100)
+    assert player.time == expected
+    player.seek(0)
+    player.play()
+    player.advance(expected)
+    assert player.time == expected
+    assert player.paused
+
+
+def test_shared_transport_outlasts_focused_early_world(tmp_path, monkeypatch):
+    from PyQt6.QtWidgets import QApplication
+    import simulations.star_system.player_window as module
+    app = QApplication.instance() or QApplication([])
+    short = _run(0, status='halted', reason='step floor', end=.93)
+    playback = dict(schema='sidereel-playback-v2', experiment={'fixed_duration': {'years': 2}},
+                    worlds=[dict(name='Baseline', physics={}, runs=[_run(0, end=1.5)]),
+                            dict(name='+Tides', physics={}, runs=[short])])
+    path = tmp_path / 'early.sidereel'
+    path.write_text(json.dumps(playback))
+    window = module.PlayerShell(path)
+    window.timer.stop()
+    rendered = []
+    original = module.render
+
+    def capture(player, figure):
+        rendered.append((player.current['time_end'], player.time))
+        original(player, figure)
+
+    monkeypatch.setattr(module, 'render', capture)
+    try:
+        window.player.seek(.85)
+        window._focus_slot(1)
+        assert window.shared_time.text() == '0.85 / 2.00 yr'
+        assert 'Ended early at 0.93 yr' in window.inspection.toPlainText()
+        window.state_slider.setValue(window.state_slider.maximum())
+        assert window.player.time == 2
+        assert window.shared_time.text() == '2.00 / 2.00 yr'
+        assert (.93, .93) in rendered
+        window.player.seek(.85)
+        window.player.play()
+        window.player.advance(1)
+        window._redraw()
+        assert window.player.time == pytest.approx(1.85)
+        assert not window.player.paused
+        assert window.shared_time.text() == '1.85 / 2.00 yr'
+        window.player.advance(.2)
+        assert window.player.time == 2
+        assert window.player.paused
+    finally:
+        window.close()
+        app.processEvents()
