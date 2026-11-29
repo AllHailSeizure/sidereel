@@ -36,7 +36,8 @@ def test_shared_panel_visuals(movie):
         for ax, member in zip(axes, runs):
             _draw_run(ax, member, 0, axes_values=False, title='World')
     for ax, drag in zip(axes, [False, True]):
-        assert PANEL == BACKGROUND == '#1E1A17'
+        assert PANEL == '#0b1422'
+        assert BACKGROUND == '#070d18'
         assert ax.get_facecolor() == to_rgba(PANEL)
         collections = {a.get_gid(): a for a in ax.collections}
         np.testing.assert_allclose(collections['body:Visitor'].get_facecolors()[0], to_rgba('#7ed0ff'))
@@ -47,7 +48,8 @@ def test_shared_panel_visuals(movie):
         assert glow.get_sizes()[0] > collections['body:SUN'].get_sizes()[0]
         np.testing.assert_allclose(glow.get_offsets(), [[0, 0]])
         assert ('gas-disk' in [p.get_gid() for p in ax.patches]) == drag
-        assert 'jupiter-orbit' in [p.get_gid() for p in ax.patches]
+        orbit = next(p for p in ax.patches if p.get_gid() == 'jupiter-orbit')
+        assert orbit.get_edgecolor() == to_rgba('#1e3048')
         orbit = next(patch for patch in ax.patches if patch.get_gid() == 'jupiter-orbit')
         np.testing.assert_allclose(orbit.get_edgecolor(), to_rgba(ORBIT))
         badge = next(t for t in ax.texts if t.get_gid() == 'binding-state')

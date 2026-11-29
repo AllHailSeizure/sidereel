@@ -145,6 +145,9 @@ def test_qt_world_views_navigation_and_shared_selector(tmp_path, monkeypatch):
     app.processEvents()
     try:
         assert window.world_mode == 'panels'
+        for slot, (panel, _, canvas) in enumerate(window.world_canvases):
+            assert window.world_grid.getItemPosition(window.world_grid.indexOf(panel))[:2] == (slot // 2, slot % 2)
+            assert 0.7 < canvas.width() / canvas.height() < 1.6
         assert sum(not panel.isHidden() for panel, _, _ in window.world_canvases) == 4
         window.run_slider.setValue(1)
         assert window.player.run_index == 1
@@ -168,10 +171,10 @@ def test_qt_world_views_navigation_and_shared_selector(tmp_path, monkeypatch):
         assert window.world_mode == 'panels'
         window._scale_slot(2)
         assert window.panel_scales == ['fit', 'fit', 'inner', 'fit']
-        assert window.grid_check.isChecked()
-        window.grid_check.setChecked(False)
+        assert window.distance_actions['labels'].isChecked()
+        window.distance_actions['off'].trigger()
         assert all(canvas.figure.axes[0].get_xlabel() == '' for _, _, canvas in window.world_canvases)
-        window.grid_check.setChecked(True)
+        window.distance_actions['labels'].trigger()
         for slot, (_, _, canvas) in enumerate(window.world_canvases):
             axis = canvas.figure.axes[0]
             assert axis.get_xlabel() == 'x (AU)'

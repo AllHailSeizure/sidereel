@@ -6,13 +6,13 @@ from matplotlib.patches import Circle, Wedge
 
 from .formation import _sample_energy
 
-BACKGROUND = '#1E1A17'
-PANEL = '#1E1A17'
-GRID = '#7A6E62'
-ORBIT = '#8C7B68'
-AXIS = '#C9B89A'
-TITLE = '#F2E6CF'
-FOOTER_INK = '#B8A890'
+BACKGROUND = '#070d18'
+PANEL = '#0b1422'
+GRID = '#31485f'
+ORBIT = '#1e3048'
+AXIS = '#a9bdd0'
+TITLE = '#e7eff7'
+FOOTER_INK = '#8298b0'
 COLORS = {'sun': '#ffd56a', 'jupiter': '#d5aa85', 'visitor': '#7ed0ff'}
 FOOTER = 'Gold Sun · Tan Jupiter · Cyan visitor · Shaded ring is the giant-orbit gas disk'
 
@@ -49,7 +49,7 @@ class PanelVisuals:
                                linewidths=0, zorder=4, gid='sun-glow')
         self.badge = ax.text(.03, .96, '', transform=ax.transAxes, fontsize=9,
                              fontweight='bold', va='top', zorder=10, gid='binding-state',
-                             bbox=dict(boxstyle='round,pad=0.25', facecolor=BACKGROUND,
+                             bbox=dict(boxstyle='round,pad=0.25', facecolor='#1E1A17',
                                        linewidth=.8, alpha=.88))
 
     def update(self, time, positions):
