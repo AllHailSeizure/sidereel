@@ -159,6 +159,8 @@ class Experiment:
     adaptive: bool = False
     outside: object | None = None
     worlds: tuple[tuple[str, 'Experiment'], ...] = ()
+    # Runtime selection shared by worlds; not an input physics module.
+    combined_path: bool = False
 
     @property
     def tides_on(self):
@@ -289,10 +291,13 @@ def _build_worlds(experiment):
             placements.setdefault(key, replace(secondary,
                 r=tuple(np.asarray(secondary.r)-primary.r),
                 v=tuple(np.asarray(secondary.v)-primary.v)))
+    combined = any(_uses_combined_path(world) for _, world in experiment.worlds)
+    shared_adaptive = experiment.adaptive or (len(experiment.worlds) > 1 and combined)
     worlds = []
     values = (None,) if experiment.variable is None else experiment.variable.values(
         experiment.scan.max_runs if experiment.scan else _MAX_RUNS)
     for name, world in experiment.worlds:
+        world = replace(world, combined_path=combined, adaptive=shared_adaptive)
         base = _catalog_setup(world.catalog, world.dimensions)
         base = replace(base, bodies=tuple(placements[key] for key in world.catalog))
         worlds.append((name, world, base, []))
@@ -611,8 +616,8 @@ def _variable(value, keys, increment):
 
 
 def _uses_combined_path(experiment):
-    """Drag, tides with a contact rule or a 3D state, or a 3D body-detail level, uses formation."""
-    if experiment.drag_on:
+    """Use formation when selected for the file or required by this world."""
+    if experiment.combined_path or experiment.drag_on:
         return True
     if experiment.lasting_tides is True or (experiment.body_detail not in (None, 'point_mass') and experiment.dimensions == 3):
         return True
@@ -770,6 +775,11 @@ def _one_run(experiment, base, value, index, years):
             'value': value,
             'unit': PARAMETER_UNITS[experiment.variable.parameter],
         }
+    record['solver'] = {
+        'path': 'formation' if _uses_combined_path(experiment) else 'yoshida',
+        'adaptive': setup.adaptive,
+        'collision_mode': setup.collision_mode,
+    }
     record['index'] = index
     record['variable'] = variable
     return record
