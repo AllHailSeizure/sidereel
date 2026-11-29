@@ -54,4 +54,4 @@ sidereel-cli = "simulations.star_system.__main__:main"
 include = ["simulations*"]
 
 [tool.setuptools.package-data]
-"simulations.star_system" = ["catalog-sources.json"]
+"simulations.star_system" = ["catalog-sources.json", "assets/icons/*.svg"]
