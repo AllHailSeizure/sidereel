@@ -7,7 +7,7 @@ from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
 
 from simulations.star_system.export import MovieScene
-from simulations.star_system.panel_visuals import BACKGROUND, FOOTER, ORBIT, PANEL, binding_state
+from simulations.star_system.panel_visuals import BACKGROUND, ORBIT, PANEL, binding_state
 from simulations.star_system.player import _draw_run, load_playback
 
 
@@ -28,7 +28,8 @@ def test_shared_panel_visuals(movie):
         scene = MovieScene([('Gas in name only', runs[0]), ('Other', runs[1])])
         scene.draw(0)
         axes = scene.figure.axes
-        assert FOOTER in [text.get_text() for text in scene.figure.texts]
+        assert scene.legend.get_gid() == 'panel-legend'
+        assert scene.legend in scene.figure.artists
         assert scene.figure.get_facecolor() == to_rgba(BACKGROUND)
     else:
         figure = Figure()

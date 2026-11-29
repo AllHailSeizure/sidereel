@@ -9,9 +9,13 @@ import numpy as np
 from matplotlib.animation import FFMpegWriter, PillowWriter
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
+from matplotlib.colors import to_rgba
+from matplotlib.offsetbox import AnchoredOffsetbox, DrawingArea, HPacker, TextArea, VPacker
+from matplotlib.patches import Circle
 
+from .display_names import display_name
 from .player import load_playback, run_caption
-from .panel_visuals import AXIS, BACKGROUND, FOOTER, FOOTER_INK, PanelVisuals, TITLE, body_color, body_dot
+from .panel_visuals import AXIS, BACKGROUND, FOOTER_INK, PanelVisuals, TITLE, body_color, body_dot
 
 
 def interpolate_positions(samples, time):
@@ -66,6 +70,42 @@ def select_runs(playback, worlds=None, variable_value=None, run_index=0):
     return [(name, next(w for w in available if w['name'] == name)['runs'][run_index]) for name in names]
 
 
+def footer_legend(figure, entries):
+    """Center wrapped rows of swatches, keeping each swatch with its label."""
+    renderer = figure.canvas.get_renderer()
+
+    def text(value):
+        area = TextArea(value, textprops={'color': FOOTER_INK, 'fontsize': 7})
+        area.set_figure(figure)
+        return area
+
+    separator_width = text(' • ').get_window_extent(renderer).width
+    rows, row, width = [], [], 0
+    for name, color in entries:
+        swatch = DrawingArea(8, 8, 0, 0)
+        swatch.add_artist(Circle((4, 4), 3, facecolor=color, edgecolor='none'))
+        entry = HPacker(children=[swatch, text(name)], align='center', pad=0, sep=3)
+        entry.set_figure(figure)
+        entry_width = entry.get_window_extent(renderer).width
+        if row and width + separator_width + entry_width > figure.bbox.width * .94:
+            rows.append(HPacker(children=row, align='center', pad=0, sep=0))
+            row, width = [], 0
+        if row:
+            row.append(text(' • '))
+            width += separator_width
+        row.append(entry)
+        width += entry_width
+    if row:
+        rows.append(HPacker(children=row, align='center', pad=0, sep=0))
+    content = VPacker(children=rows, align='center', pad=0, sep=3)
+    legend = AnchoredOffsetbox(loc='lower center', child=content, frameon=False,
+                               bbox_to_anchor=(.5, .015), bbox_transform=figure.transFigure,
+                               pad=0, borderpad=0)
+    legend.set_gid('panel-legend')
+    figure.add_artist(legend)
+    return legend
+
+
 class MovieScene:
     """Reusable Agg scene; axes stay fixed throughout the recording."""
 
@@ -77,6 +117,7 @@ class MovieScene:
         axes = list(self.figure.subplots(rows, columns, squeeze=False).flat)
         self.panels = []
         self.visuals = []
+        legend_entries = {}
         points = np.asarray([row[:2] for _, run in selected for sample in run['samples'] for row in sample['r']])
         low, high = points.min(axis=0), points.max(axis=0)
         margin = max(float(max(high - low)) * .06, .1)
@@ -94,6 +135,7 @@ class MovieScene:
             for key in keys:
                 body = metadata.get(key, {})
                 color = body_color(key, body.get('color') or '#80cfcb')
+                legend_entries[display_name(key, metadata), to_rgba(color)] = None
                 trail, = ax.plot([], [], color=color, alpha=.5, linewidth=.9)
                 dot = body_dot(ax, key, body)
                 artists[key] = trail, dot
@@ -101,10 +143,14 @@ class MovieScene:
             self.visuals.append(visuals)
         for ax in axes[len(selected):]:
             ax.set_visible(False)
-        self.figure.text(.5, .025, FOOTER, ha='center', color=FOOTER_INK, fontsize=7,
-                         wrap=True, gid='panel-legend')
+        if any(visuals.disk is not None for visuals in self.visuals):
+            disk = next(visuals.disk for visuals in self.visuals if visuals.disk is not None)
+            legend_entries['gas disk', disk.get_facecolor()] = None
+        self.legend = footer_legend(self.figure, legend_entries)
+        footer_height = self.legend.get_window_extent(self.figure.canvas.get_renderer()).height
+        bottom = min(.85, max(.08, .015 + (footer_height + 45) / size[1]))
         self.clock = self.figure.suptitle('', color=TITLE)
-        self.figure.subplots_adjust(left=.09, right=.97, bottom=.08, top=.90, hspace=.35, wspace=.30)
+        self.figure.subplots_adjust(left=.09, right=.97, bottom=bottom, top=.90, hspace=.35, wspace=.30)
 
     def draw(self, time):
         self.clock.set_text(f'Time {time:.4f} yr')
