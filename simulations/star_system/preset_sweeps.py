@@ -73,6 +73,9 @@ def _catalog_presets():
         Preset('binary-star-merger', 'Binary-star merger',
                'A sweep of one, with no swept variable, over the published head-on window. '
                'The run slider is trivial.', True),
+        Preset('flyby-worlds', 'Four-world flyby example',
+               'Visitor mass from 50% to 150% in four worlds: base, tides, gas drag, and Saturn. '
+               'The visitor radius is a disclosed drag cross-section. Not a menu preset.', False),
         Preset('capture-flyby', 'Capture flyby example',
                'Not a menu preset. The Sun and Jupiter, plus a massless tracer starting 0.15 AU '
                'farther out than Jupiter. Approach speed runs from 0.5 to 2 AU/yr in steps of 0.5. '
@@ -95,6 +98,8 @@ def preset(key):
 def document(key):
     """The experiment file for one preset. Catalog presets use the CLI experiment schema."""
     preset(key)
+    if key == 'flyby-worlds':
+        return _flyby_worlds_document()
     if key == 'solar-system':
         return _experiment(_SOLAR, _variable('mass', 'sun', 1.0, 1.0, 0.1), PROPOSED_YEARS)
     if key == 'heavier-star':
@@ -133,6 +138,28 @@ def document(key):
         'This example stays on the planar legacy setup.',
         dimensions=2,
         )
+
+
+def _flyby_worlds_document():
+    """The authored flyby state, already rotated into the catalog 3D axes."""
+    from .experiment_file import empty_experiment
+    value = empty_experiment()
+    value['dimensions'] = 3
+    physics = value['worlds'][0]['physics']
+    visitor = dict(id='visitor', name='Visitor', mass=1e-6, radius=.05, color='#c9b28d',
+                   r=[7.404, .4943772132704153, .1248646106748358],
+                   v=[-2.8, 2.1539093277063124, .08776027637626287])
+    value['worlds'] = []
+    for name in ('Base flyby', '+ Tides', '+ Gas drag', '+ Saturn'):
+        modules = dict(physics, tides=name == '+ Tides', gas_dust_drag=(
+            dict(enabled=True, disk='giant') if name == '+ Gas drag' else False),
+            relativistic_corrections=False, stellar_mass_loss=False, lasting_tides=False)
+        bodies = ['sun', 'jupiter'] + (['saturn'] if name == '+ Saturn' else []) + [dict(visitor)]
+        value['worlds'].append(dict(name=name, bodies=bodies, physics=modules))
+    value['experiment'].update(
+        independent_variable=_variable('mass', 'visitor', .5e-6, 1.5e-6, .1e-6),
+        fixed_duration=dict(years=2.), watch_for=['collision', 'capture', 'merger', 'escape'])
+    return value
 
 
 def write_document(key, path):

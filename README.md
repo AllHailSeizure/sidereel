@@ -69,7 +69,7 @@ sidereel --build experiment.json
 sidereel --build experiments/heavier-star.json
 ```
 
-`--new` writes a blank experiment: dimensions, a list of named worlds (catalog bodies and opt-in physics), and one shared experiment. [Compare worlds](docs/worlds.md) in up to four synced panels, expand any world, or browse event summaries and swap worlds into panels. One output contains every world and variable value. Existing single-world experiment and playback files keep loading. Newtonian gravity is what Sidereel uses. Edit that file, then `--build` checks it and writes `experiment.sidereel` beside it. The playback file holds the samples and duration for one run, or for each run of a sweep or an open scan. Preset files use that same `--build` command. `sidereel-cli` still renders a catalog system, and it accepts `--new` and `--build`.
+`--new` writes a blank experiment: dimensions, a list of named worlds (catalog or custom bodies and opt-in physics), and one shared experiment. [Compare worlds](docs/worlds.md) in up to four synced panels, expand any world, or browse event summaries and swap worlds into panels. One output contains every world and variable value. Existing single-world experiment and playback files keep loading. Newtonian gravity is what Sidereel uses. Edit that file, then `--build` checks it and writes `experiment.sidereel` beside it. The playback file holds the samples and duration for one run, or for each run of a sweep or an open scan. Preset files use that same `--build` command. `sidereel-cli` still renders a catalog system, and it accepts `--new` and `--build`.
 
 `physics.relativistic_corrections` adds pairwise 1PN and 2.5PN terms (perihelion precession and gravitational-wave inspiral) and stays off until set true. `physics.stellar_mass_loss` lets each star lose mass in an isotropic wind that leaves the system, and stays off until set true. A top-level gravity-model field is refused.
 
@@ -102,6 +102,7 @@ The shipped preset files are one controlled variable each, and they follow the t
 | `experiments/sun-earth-jupiter.json` | Sun mass, one run at the catalog value |
 | `experiments/sun-jupiter-ring.json` | Jupiter mass from 0 (Jupiter removed, the matched control) to the catalog mass, five equal steps; ring fixed |
 | `experiments/binary-star-merger.json` | One run, no swept variable, published head-on window |
+| `experiments/flyby-worlds.json` | Custom visitor mass from 50% to 150%; compare base, tides, gas drag, and Saturn. Non-menu example; [format and frame](docs/worlds.md) |
 | `experiments/capture-flyby.json` | Approach speed from 0.5 to 2 AU per Julian year, step 0.5. An example, not a menu preset. It can show a temporary flyby |
 
 Sun–Jupiter ring places 32 mass-zero rocks evenly around the Sun at 3.2 AU (seed 7). Rotating view keeps the Sun–Jupiter direction fixed. Hollow L4 and L5 marks are geometric guides, not rocks. Select a rock to read its separation from Jupiter and how long the drawn trail is. Matched no-Jupiter run uses the same rock starting vectors. Collision mode is none, and a halt or a shorter run is labeled as incomplete.
