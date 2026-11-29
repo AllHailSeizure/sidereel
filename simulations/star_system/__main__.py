@@ -1,4 +1,4 @@
-"""Default: play a .sidereel file, or open the player. Explicit flags: legacy Matplotlib GUI or headless PNG (--output)."""
+"""Default: play a .sidereel file, or open the player. Explicit flags: offline movie (--export), legacy Matplotlib GUI, or PNG (--output)."""
 import argparse
 import math
 import sys
@@ -17,10 +17,19 @@ def main(argv=None):
         from .desktop import main as desktop_main
         return desktop_main() if not arguments else desktop_main(arguments)
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument('--export', type=Path, help='Export a recorded .sidereel movie (requires --output)')
+    parser.add_argument('--format', choices=('gif', 'mp4'))
+    parser.add_argument('--layout', default='auto', help='auto, single, or ROWSxCOLUMNS')
+    parser.add_argument('--world', action='append', help='World name; repeat to select panels')
+    parser.add_argument('--variable-value', type=float, help='Recorded shared variable value')
+    parser.add_argument('--fps', type=float, default=24)
+    parser.add_argument('--years-per-frame', type=float, default=.01)
+    parser.add_argument('--width', type=int, default=960)
+    parser.add_argument('--height', type=int, default=960)
     parser.add_argument('--star', choices=STARS, default='sun')
     parser.add_argument('--load', type=Path, help='Load a versioned starting setup JSON')
     parser.add_argument('--planet', choices=PLANETS, action='append')
-    parser.add_argument('--output', type=Path, help='Save a still image instead of opening the GUI')
+    parser.add_argument('--output', type=Path, help='Output path for --export, or save a still image instead of opening the GUI')
     parser.add_argument('--years', type=float, default=0., help='With --output: evolve before saving the PNG (nonnegative; default 0)')
     parser.add_argument('--sample-stride', type=int, default=10, help='With --output: recording output stride in physics steps (default 10)')
     parser.add_argument('--max-recording-mib', type=int, default=256, help='With --output: in-memory recording budget (default 256 MiB)')
@@ -31,6 +40,17 @@ def main(argv=None):
     parser.add_argument('--seed', type=int, default=0, help='Nonnegative population seed')
     parser.add_argument('--angles', choices=('random', 'even'), default='random')
     args = parser.parse_args(arguments)
+    if args.export:
+        if not args.output:
+            parser.error('--export requires --output')
+        from .export import export_movie
+        try:
+            export_movie(args.export, args.output, format=args.format, layout=args.layout,
+                         worlds=args.world, variable_value=args.variable_value, fps=args.fps,
+                         years_per_frame=args.years_per_frame, size=(args.width, args.height))
+        except (ValueError, OSError, RuntimeError) as exc:
+            parser.error(str(exc))
+        return 0
     recording_only = ('--sample-stride', '--max-recording-mib')
     if not args.output:
         if args.years:
