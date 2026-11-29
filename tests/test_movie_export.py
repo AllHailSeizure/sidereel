@@ -54,7 +54,7 @@ def test_layout_and_shared_variable_selection():
     scene = MovieScene(selected, size=(400, 400))
     scene.draw(.5)
     assert len(scene.figure.axes) == 2
-    assert len(scene.figure.texts) == 2
+    assert len(scene.figure.texts) == 1
     assert '0.5000' in scene.clock.get_text()
     scene.figure.clear()
 
@@ -154,3 +154,79 @@ def test_clock_includes_endpoint_without_float_duplicate(tmp_path, monkeypatch, 
     monkeypatch.setattr(MovieScene, 'draw', lambda self, time: times.append(time))
     export_movie(doc, tmp_path / 'clock.gif', years_per_frame=.5)
     assert times == pytest.approx(expected)
+
+
+def legend_rows(scene):
+    return scene.legend.get_child().get_children()
+
+
+def legend_entries(scene):
+    """Read actual packed swatch/label pairs, excluding separator text."""
+    from matplotlib.offsetbox import HPacker
+    return [(entry.get_children()[1].get_text(),
+             entry.get_children()[0].get_children()[0])
+            for row in legend_rows(scene) for entry in row.get_children()
+            if isinstance(entry, HPacker)]
+
+
+@pytest.mark.parametrize('drag', [False, True])
+def test_footer_union_colors_and_conditional_disk(drag):
+    from copy import deepcopy
+    from matplotlib.colors import to_rgba
+    from simulations.star_system.display_names import display_name
+
+    first = recording()['worlds'][0]['runs'][0]
+    first['bodies'].extend([{'id': 'Jupiter', 'color': 'red'},
+                            {'id': 'Visitor', 'color': 'red'}])
+    for sample in first['samples']:
+        sample['ids'].extend(['Jupiter', 'Visitor'])
+        sample['r'].extend([[5, 0], [7, 0]])
+    second = deepcopy(first)
+    second['physics'] = {'gas_dust_drag': drag}
+    second['bodies'].append({'id': 'saturn', 'name': 'Ringed Saturn', 'color': '#dec799'})
+    # Appears only in the second world's final sample.
+    second['samples'][-1]['ids'].append('saturn')
+    second['samples'][-1]['r'].append([9, 0])
+    scene = MovieScene([('First', first), ('Second', second)])
+    scene.figure.canvas.draw()
+    entries = legend_entries(scene)
+    names = [name for name, _ in entries]
+    assert names.count(display_name('sun')) == 1
+    assert names == [display_name(key) for key in ('sun', 'old', 'Jupiter', 'Visitor', 'new')] + [
+        'Ringed Saturn'] + (['gas disk'] if drag else [])
+    for key, expected_color in [('sun', '#ffd56a'), ('Jupiter', '#d5aa85'),
+                                 ('Visitor', '#7ed0ff'), ('saturn', '#dec799'), ('old', '#80cfcb')]:
+        label = 'Ringed Saturn' if key == 'saturn' else display_name(key)
+        swatch = next(swatch for name, swatch in entries if name == label)
+        panel = scene.panels[1 if key == 'saturn' else 0][1]
+        np.testing.assert_allclose(swatch.get_facecolor(), panel[key][1].get_facecolors()[0])
+        np.testing.assert_allclose(swatch.get_facecolor(), to_rgba(expected_color))
+    if drag:
+        disk_swatch = next(swatch for name, swatch in entries if name == 'gas disk')
+        np.testing.assert_allclose(disk_swatch.get_facecolor(), scene.visuals[1].disk.get_facecolor())
+    scene.figure.clear()
+
+
+@pytest.mark.parametrize('size', [(300, 500), (100, 100)])
+def test_footer_deduplicates_name_and_color_and_wraps(size):
+    from copy import deepcopy
+    first = recording()['worlds'][0]['runs'][0]
+    first['bodies'].append({'id': 'old', 'name': 'Shared body', 'color': '#ff0000'})
+    second = deepcopy(first)
+    second['bodies'][-1]['color'] = 'red'  # Same plotted RGBA, different spelling.
+    third = deepcopy(first)
+    third['bodies'][-1]['color'] = 'blue'
+    third['bodies'][0]['name'] = 'Authored star'
+    scene = MovieScene([('A', first), ('B', second), ('C', third)], size=size)
+    scene.figure.canvas.draw()
+    entries = legend_entries(scene)
+    assert [name for name, _ in entries].count('Shared body') == 2
+    assert 'Authored star' in [name for name, _ in entries]
+    assert len(legend_rows(scene)) > 1
+    renderer = scene.figure.canvas.get_renderer()
+    for row in legend_rows(scene):
+        bounds = row.get_window_extent(renderer)
+        assert bounds.x0 >= 0
+        assert bounds.x1 <= scene.figure.bbox.width
+        assert (bounds.x0 + bounds.x1) / 2 == pytest.approx(scene.figure.bbox.width / 2)
+    scene.figure.clear()
