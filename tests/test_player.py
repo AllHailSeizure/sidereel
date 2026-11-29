@@ -574,3 +574,77 @@ def test_inspector_event_categories_keep_seek_links(tmp_path):
     finally:
         window.close()
         app.processEvents()
+
+
+def test_body_colors_union_and_shared_rendering():
+    from copy import deepcopy
+    from matplotlib.colors import to_hex
+    from simulations.star_system.panel_visuals import body_color, body_colors
+    from simulations.star_system.export import MovieScene
+    run = _run(0)
+    run['bodies'] = [
+        _body('sun', 'star', '#ffffff'), _body('jupiter', 'planet', '#ffffff'),
+        _body('visitor', 'planet', '#ffffff')]
+    run['samples'] = [dict(sample, ids=['sun', 'visitor']) for sample in run['samples']]
+    other = deepcopy(run)
+    other['bodies'].append(_body('saturn', 'planet', '#123456'))
+    other['bodies'].append(dict(_body('other-visitor', 'planet', '#000000'), name='visitor'))
+    playback = _playback(run)
+    playback['worlds'] = [{'runs': [run]}, {'runs': [other, run]}]
+    defaults = body_colors(playback)
+    assert list(defaults) == ['sun', 'jupiter', 'visitor', 'saturn']
+    assert defaults == dict(sun='#ffd56a', jupiter='#d5aa85', visitor='#7ed0ff', saturn='#123456')
+    overrides = {'visitor': '#ff4ad2'}
+    assert body_color('visitor', '#ffffff', overrides, name='visitor') == '#ff4ad2'
+    assert body_color('sun', '#ffffff', overrides, name='sun') == defaults['sun']
+    before = json.dumps(playback)
+    player = Player(playback)
+    player.body_color_overrides.update(overrides)
+    player.time = 1
+    figure = Figure()
+    render(player, figure)
+    dot = next(a for a in figure.axes[0].collections if a.get_gid() == 'body:visitor')
+    assert to_hex(dot.get_facecolors()[0]) == '#ff4ad2'
+    scene = MovieScene([('World', run)], body_color_overrides=overrides)
+    scene.draw(1)
+    trail, dot = scene.panels[0][1]['visitor']
+    assert to_hex(dot.get_facecolors()[0]) == '#ff4ad2'
+    assert trail.get_color() == '#ff4ad2'
+    assert json.dumps(playback) == before
+
+
+def test_qt_body_color_picker_is_render_only_and_resets(tmp_path, monkeypatch):
+    import os
+    os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+    from PyQt6.QtGui import QColor
+    from PyQt6.QtWidgets import QApplication, QColorDialog
+    from matplotlib.colors import to_hex
+    from simulations.star_system.player_window import PlayerShell
+    app = QApplication.instance() or QApplication([])
+    path = tmp_path / 'colors.sidereel'
+    path.write_text(json.dumps(_playback(_run(0))))
+    window = PlayerShell(path)
+    window.timer.stop()
+    try:
+        window._show_settings()
+        app.processEvents()
+        assert set(window.body_color_buttons) == {'sun', 'earth'}
+        assert all(window.settings.isAncestorOf(b) for b in window.body_color_buttons.values())
+        before = json.dumps(window.player.playback)
+        current = window.player.current
+        samples = current['samples']
+        monkeypatch.setattr(QColorDialog, 'getColor', lambda *a: QColor('#ff4ad2'))
+        window.body_color_buttons['earth'].click()
+        app.processEvents()
+        dot = next(a for a in window.world_canvases[0][2].figure.axes[0].collections
+                   if a.get_gid() == 'body:earth')
+        assert to_hex(dot.get_facecolors()[0]) == '#ff4ad2'
+        assert window.player.current is current
+        assert current['samples'] is samples
+        assert json.dumps(window.player.playback) == before
+        window.open_playback(path)
+        assert window.player.body_color_overrides == {}
+        assert window.body_color_buttons['earth'].text() == '#51a9ef'
+    finally:
+        window.close()
+        app.processEvents()

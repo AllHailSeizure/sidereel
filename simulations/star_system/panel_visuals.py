@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from matplotlib.patches import Circle, Wedge
 
 from .formation import _sample_energy
+from .display_names import display_name
 
 BACKGROUND = '#070d18'
 PANEL = '#0b1422'
@@ -16,16 +17,33 @@ FOOTER_INK = '#8298b0'
 COLORS = {'sun': '#ffd56a', 'jupiter': '#d5aa85', 'visitor': '#7ed0ff'}
 
 
-def body_color(key, stored):
-    return COLORS.get(key.lower(), stored)
+def body_color(key, stored, overrides=None, *, name=None):
+    """Resolve session view colours by display name, preserving recorded defaults."""
+    return (overrides or {}).get(name or display_name(key), COLORS.get(key.lower(), stored))
 
 
-def body_dot(ax, key, body):
+def body_colors(playback):
+    """Ordered union of displayed bodies across all worlds and runs."""
+    from .player import _PALETTE, _bodies, _plot_ids
+    colors = {}
+    for world in playback.get('worlds') or [playback]:
+        for run in world['runs']:
+            bodies = _bodies(run)
+            for number, key in enumerate(_plot_ids(run)):
+                body = bodies.get(key, {})
+                name = display_name(key, bodies)
+                stored = body.get('color') or _PALETTE[number % len(_PALETTE)]
+                colors.setdefault(name, body_color(key, stored))
+    return colors
+
+
+def body_dot(ax, key, body, overrides=None):
     role = key.lower()
     size = {'sun': 120, 'jupiter': 64, 'visitor': 36}.get(
         role, 8 if body.get('kind') == 'particle' else 16)
-    dot = ax.scatter([], [], s=size, color=body_color(key, body.get('color') or '#80cfcb'),
-                     linewidths=.4, zorder=5)
+    color = body_color(key, body.get('color') or '#80cfcb', overrides,
+                       name=display_name(key, {key: body}))
+    dot = ax.scatter([], [], s=size, color=color, linewidths=.4, zorder=5)
     dot.set_gid('body:' + key)
     return dot
 

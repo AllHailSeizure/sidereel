@@ -114,10 +114,13 @@ def test_qt_export_menu_and_dialog(tmp_path, monkeypatch):
     shell.timer.stop()
     assert shell.export_action.isEnabled()
     called = []
-    monkeypatch.setattr(ExportDialog, 'exec', lambda self: called.append(self.worlds.count()))
+    shell.set_body_color(next(iter(shell.body_color_buttons)), '#ff4ad2')
+    monkeypatch.setattr(ExportDialog, 'exec',
+                        lambda self: called.append((self.worlds.count(), self.body_color_overrides)))
     shell.export_action.trigger()
-    assert called == [4]
-    dialog = ExportDialog(source, load_playback(source), shell)
+    assert called == [(4, shell.player.body_color_overrides)]
+    dialog = ExportDialog(source, load_playback(source), shell,
+                          body_color_overrides=shell.player.body_color_overrides)
     assert dialog.variable.count() == 2
     assert dialog.format.count() == 2
     calls = []
@@ -126,6 +129,7 @@ def test_qt_export_menu_and_dialog(tmp_path, monkeypatch):
     dialog._export()
     assert calls[0]['worlds'] == ['A', 'B', 'C', 'D']
     assert calls[0]['years_per_frame'] == .01
+    assert calls[0]['body_color_overrides'] is shell.player.body_color_overrides
     shell.close()
     app.processEvents()
 
