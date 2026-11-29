@@ -14,7 +14,6 @@ AXIS = '#a9bdd0'
 TITLE = '#e7eff7'
 FOOTER_INK = '#8298b0'
 COLORS = {'sun': '#ffd56a', 'jupiter': '#d5aa85', 'visitor': '#7ed0ff'}
-FOOTER = 'Gold Sun · Tan Jupiter · Cyan visitor · Shaded ring is the giant-orbit gas disk'
 
 
 def body_color(key, stored):
