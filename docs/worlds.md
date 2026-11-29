@@ -119,8 +119,9 @@ variable value for all panels; transport and speed controls share one clock.
 A world that ends early holds its last recorded state while the others finish.
 Each compact header centers the world's name, an independent **Fit/Inner/Outer** scale
 (auto-fit / ±2 / ±35 AU), **⇄** to swap any world or recorded branch into that panel,
-and **⛶** to expand it. Press **⛶** again or **Esc** to return. Clicking a header
-focuses that world's assumptions, branch state and provenance in the **Inspector**.
+and **⛶** to expand it. Press **⛶** again or **Esc** to return. Clicking a header focuses that world’s playback controls. The **Inspector** covers
+every world in the loaded playback file, including worlds outside the 2×2 grid;
+event rows are labelled with their world.
 All worlds, including those beyond the first four, are available through **⇄**.
 
 **View > World list** (**Ctrl+L**) toggles the event-summary list. Double-click a
