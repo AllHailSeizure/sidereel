@@ -193,7 +193,7 @@ def test_footer_union_colors_and_conditional_disk(drag):
     names = [name for name, _ in entries]
     assert names.count(display_name('sun')) == 1
     assert names == [display_name(key) for key in ('sun', 'old', 'Jupiter', 'Visitor', 'new')] + [
-        'Ringed Saturn'] + (['gas disk'] if drag else [])
+        'Ringed Saturn'] + (['Gas disk'] if drag else [])
     for key, expected_color in [('sun', '#ffd56a'), ('Jupiter', '#d5aa85'),
                                  ('Visitor', '#7ed0ff'), ('saturn', '#dec799'), ('old', '#80cfcb')]:
         label = 'Ringed Saturn' if key == 'saturn' else display_name(key)
@@ -202,7 +202,7 @@ def test_footer_union_colors_and_conditional_disk(drag):
         np.testing.assert_allclose(swatch.get_facecolor(), panel[key][1].get_facecolors()[0])
         np.testing.assert_allclose(swatch.get_facecolor(), to_rgba(expected_color))
     if drag:
-        disk_swatch = next(swatch for name, swatch in entries if name == 'gas disk')
+        disk_swatch = next(swatch for name, swatch in entries if name == 'Gas disk')
         np.testing.assert_allclose(disk_swatch.get_facecolor(), scene.visuals[1].disk.get_facecolor())
     scene.figure.clear()
 
