@@ -31,6 +31,7 @@ from .core import (
     ADAPTIVE_DT_MIN, ADAPTIVE_GROWTH, G, SOLAR_RADIUS_AU, System, adaptive_floor_reason,
     adaptive_macro_step, kepler_period,
 )
+from .display_names import system_names
 from .data import AU_KM, PLANETS
 from .history import StateFrame
 from .initialization import PreparedSystem, build_system
@@ -1244,7 +1245,7 @@ class FormationExperiment:
             del self.composition[body_id]
             self.events.append(FormationEvent(
                 float(system.time), 'ejection', (body_id,), None, source.contributions, (body_id,), 0., 0., source.r,
-                f'{body_id} crossed the ejection radius with positive star-centric energy and left the active set.'))
+                f'{system_names(self.prepared)[body_id]} crossed the ejection radius with positive star-centric energy and left the active set.'))
         self._drop(set(leaving))
         self._record_current(None, force=True)
 

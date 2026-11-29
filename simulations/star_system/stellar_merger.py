@@ -218,15 +218,15 @@ def _merge(prepared, contact):
     radius = estimated_remnant_radius(total)
     key = _remnant_id(prepared, ids)
     names = [prepared.body_specs[prepared.body_ids.index(body_id)].name for body_id in ids]
+    spec = BodySpec('Solar-type merger remnant', 'star', total, radius, color='#fff0d9',
+                    provenance=_REMNANT_PROVENANCE)
     message = (
         f'Modeled stellar merger at {system.time:.8g} yr: '
-        f'{names[0]} [{ids[0]}] and {names[1]} [{ids[1]}] -> {key}. '
+        f'{names[0]} and {names[1]} -> {spec.name}. '
         f'Outcome: one star; mass is the sum; '
         f'radius is R_sun*(M/M_sun)^{REMNANT_RADIUS_EXPONENT:g}; '
         f'temperature, composition, mass loss, and spin are omitted. '
         f'Scenario {MODEL_ID}.')
-    spec = BodySpec('Solar-type merger remnant', 'star', total, radius, color='#fff0d9',
-                    provenance=_REMNANT_PROVENANCE)
     keep = [i for i, body_id in enumerate(prepared.body_ids) if body_id not in ids]
     references = tuple(prepared.reference_ids[i] for i in keep) + (None,)
     event = CollisionEvent(system.time, 'stellar_merger', ids, key, ids, lost, spin, message)

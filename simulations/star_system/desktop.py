@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
     QComboBox, QProgressBar, QCheckBox,
 )
 
+from .display_names import display_name
 from .collisions import advance_prepared, mapped_selection
 from .context import selection_context
 from .core import System
@@ -962,7 +963,8 @@ class Observatory(QMainWindow):
         if relative is None:
             return 'Parent: none. This moon is not assigned to a planet and is not held in place.'
         if relative.missing:
-            return (f'Parent {relative.reference_id}: missing or removed. '
+            names = {body.id: body.spec for body in self.setup.bodies} if self.setup else {}
+            return (f'Parent {display_name(relative.reference_id, names)}: missing or removed. '
                     'No other body is substituted, and the moon is not held in place.')
         parent = self.prepared.body_ids.index(relative.reference_id)
         position = self.prepared.system.r[parent]

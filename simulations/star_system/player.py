@@ -15,6 +15,8 @@ from pathlib import Path
 import numpy as np
 from matplotlib.figure import Figure
 
+from .display_names import display_name
+
 PLAYBACK_SCHEMA = 'sidereel-playback-v1'
 VIEW_SWEEP = 'sweep'
 VIEW_OVERLAY = 'overlay'
@@ -135,19 +137,23 @@ def run_caption(run, experiment=None):
         return f'Run {int(index) + 1}'
     parameter = variable.get('parameter') or 'value'
     body = str(variable.get('body') or 'body')
+    names = {item['id']: item for item in run.get('bodies', [])}
+    name = display_name(body, names)
     value = variable.get('value')
     unit = variable.get('unit') or ''
     if experiment and parameter == 'mass':
         worlds = experiment.get('worlds') or [experiment]
         definitions = worlds[0].get('bodies', {})
         if isinstance(definitions, dict):
+            names.update({item['id']: item for item in definitions.get('new', [])})
+            name = display_name(body, names)
             base = next((item.get('mass') for item in definitions.get('new', [])
                          if item.get('id') == body), None)
             if base and isinstance(value, (int, float)):
-                return f'{body} {parameter}: {value / base * 100:.6g}% of base'
+                return f'{name} {parameter}: {value / base * 100:.6g}% of base'
     if unit in ('scale', 'factor', 'percentage', '%'):
         percent = value if unit in ('percentage', '%') else value * 100
-        return f'{body} {parameter}: {percent:.6g}%'
+        return f'{name} {parameter}: {percent:.6g}%'
     if parameter == 'mass' and body == 'sun' and isinstance(value, (int, float)) and math.isfinite(value):
         percent = value * 100.0
         text = f'{percent:.0f}%' if abs(percent - round(percent)) < 1e-6 else f'{percent:.4g}%'
@@ -162,7 +168,7 @@ def run_caption(run, experiment=None):
         shown = f'{float(value):.4g}× catalog'
     else:
         shown = f'{float(value):.6g} {unit}'.strip()
-    return f'{body} {parameter}: {shown}'
+    return f'{name} {parameter}: {shown}'
 
 
 class Player:

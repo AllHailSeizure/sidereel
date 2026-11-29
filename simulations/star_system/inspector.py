@@ -1,6 +1,7 @@
 """Readable, Qt-independent sections built only from recorded run data."""
 from dataclasses import dataclass
 
+from .display_names import display_name
 from .player import run_caption
 
 
@@ -67,11 +68,11 @@ def sections(run, world_name, variable=None, *, experiment=None, scan=None):
         reason = scan['stopped_because']
         status_rows.append(Row('Open scan stopped: ' + {'condition': 'watched condition reached',
                                                        'max_runs': 'maximum run count reached'}.get(reason, label(reason))))
-    names = {body['id']: body.get('name', body['id']) for body in run.get('bodies', [])}
+    names = {body['id']: body for body in run.get('bodies', [])}
     events = []
     for index, event in enumerate(recorded_events(run), 1):
         bodies = event.get('bodies', event.get('parent_ids', [event['body_id']] if event.get('body_id') else []))
-        bodies = ', '.join(names.get(key, key) for key in bodies) or 'No bodies recorded'
+        bodies = ', '.join(display_name(key, names) for key in bodies) or 'No bodies recorded'
         events.append(Row(f"{event['time']:.6g} yr - {label(event.get('kind', 'event'))} - {bodies} - "
                           + event.get('message', ''), event_index=index))
     caption_run = dict(run, variable=variable if variable is not None else run.get('variable'))

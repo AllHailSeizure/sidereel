@@ -28,6 +28,15 @@ def _style_axes(ax):
 
 
 class App:
+    def _body_name(self, body_id):
+        from .display_names import display_name
+        bodies = {body.id: body.spec for body in self.initial_setup.bodies}
+        for frame in self.history:
+            if hasattr(frame, 'body_specs'):
+                bodies.update(zip(frame.body_ids, frame.body_specs))
+        bodies.update(zip(self.prepared.body_ids, self.prepared.body_specs))
+        return display_name(body_id, bodies)
+
     def __init__(self, star='sun', planets=('earth', 'jupiter'), population=None, setup=None):
         if population is not None and population.reference != 0:
             raise ValueError('The legacy population argument is star-relative; use InitialSetup for general references.')
@@ -472,7 +481,7 @@ class App:
             self.sidebar._sync()
         self.status.set_text(f'{run.status.upper()}: {run.reason or "Calculation finished."}')
         if selected is not None and self.selected_id != selected:
-            self.status.set_text(self.status.get_text()+f' Following explicit merge mapping: {selected} -> {self.selected_id}.')
+            self.status.set_text(self.status.get_text()+f' Following explicit merge mapping: {self._body_name(selected)} -> {self._body_name(self.selected_id)}.')
         from textwrap import fill
         self.scene.result_info.set_text(f'RECORDED / {run.status.upper()} / sample {self.playback.index+1:,}/{len(run.frames):,}\n'
             f'Source: {run.source_name} [{run.setup_digest[:12]}]\n'
@@ -605,7 +614,7 @@ class App:
         index = self.selected_index
         missing = self.selected_id not in self.prepared.body_ids
         if missing:
-            details = f"{self.selected_id}: missing / removed\nSee recorded events; no replacement assigned."
+            details = f"{self._body_name(self.selected_id)}: missing / removed\nSee recorded events; no replacement assigned."
             if self.prepared.events:
                 details += "\n" + str(self.prepared.events[-1].message)
         else:
@@ -616,7 +625,7 @@ class App:
                 distance = np.linalg.norm(self.system.r[index]-self.scene.origin)
                 speed = np.linalg.norm(self.system.v[index]-self.system.v[self.prepared.body_ids.index(self.scene.origin_id)])
                 origin_name = self.prepared.body_specs[self.prepared.body_ids.index(self.scene.origin_id)].name
-                details = f'Test particle {self.selected_id}\n{distance:.4g} AU from {origin_name}\n{speed:.4g} AU / yr relative to {origin_name}'
+                details = f'{body.name}\nID: {self.selected_id}\n{distance:.4g} AU from {origin_name}\n{speed:.4g} AU / yr relative to {origin_name}'
                 from .frames import reference_id
                 try:
                     jupiter = self.prepared.body_ids.index(reference_id(self.prepared, 'jupiter'))
@@ -636,7 +645,7 @@ class App:
                 collision = next((event for event in reversed(self.prepared.events)
                     if isinstance(event, CollisionEvent) and event.remnant_id == self.selected_id), None)
                 if collision is not None:
-                    details += (f'\nParents: {", ".join(collision.parent_ids)}'
+                    details += (f'\nParents: {", ".join(self._body_name(key) for key in collision.parent_ids)}'
                                 f'\nKE loss [M_sun AU²/yr²]: {collision.lost_relative_kinetic:.5g}'
                                 f'\nSpin [M_sun AU²/yr]: {collision.unmodeled_spin:.5g} (unmodeled)')
                 if body.kind == 'moon':
@@ -644,7 +653,7 @@ class App:
                     if relative is None:
                         details += '\nParent: no initial association'
                     elif relative.missing:
-                        details += f'\nParent {relative.reference_id}: missing / removed\nSee state events; no replacement assigned.'
+                        details += f'\nParent {self._body_name(relative.reference_id)}: missing / removed\nSee state events; no replacement assigned.'
                     else:
                         details += f'\nParent: {relative.reference_name} [{relative.reference_id}]\nCurrent separation: {relative.separation*AU_KM:,.7g} km\n{relative.separation:.8g} AU'
             r, v = self.system.r[index], self.system.v[index]
@@ -715,7 +724,7 @@ class App:
             self.selected_id = mapped_selection(selected, self.prepared.events[old_events:])
             if self.prepared.events[old_events:]:
                 self.status.set_text(self.prepared.events[-1].message +
-                    (f' Following explicit merge mapping: {selected} -> {self.selected_id}.' if self.selected_id != selected else ''))
+                    (f' Following explicit merge mapping: {self._body_name(selected)} -> {self._body_name(self.selected_id)}.' if self.selected_id != selected else ''))
             if outcome.event_frames:
                 self.history.extend(outcome.event_frames)
                 self.scene.update(self.prepared, self.history)

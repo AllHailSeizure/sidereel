@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+from .display_names import system_names
 from .core import G
 from .data import CATALOG
 from .initialization import build_system
@@ -220,7 +221,7 @@ def dissipate_close_passes(prepared, start_r, start_v):
             continue
         events.append(TideEvent(
             system.time, KIND, pair, distance, removed, unmodeled,
-            f'{policy.version}: {pair[0]} and {pair[1]} lost {removed:.6g} '
+            f'{policy.version}: {system_names(prepared)[pair[0]]} and {system_names(prepared)[pair[1]]} lost {removed:.6g} '
             f'at estimated pericenter {distance:.6g} AU. '
             f'Linear momentum kept. Orbital angular-momentum change {unmodeled:.6g} is not stored as spin.'))
     if not events:
@@ -272,7 +273,7 @@ def dissipate_surviving_passes(prepared, start_state, contacted_ids):
             continue
         events.append(TideEvent(
             system.time, KIND, pair, distance, removed, unmodeled,
-            f'{policy.version}: {pair[0]} and {pair[1]} lost {removed:.6g} '
+            f'{policy.version}: {system_names(prepared)[pair[0]]} and {system_names(prepared)[pair[1]]} lost {removed:.6g} '
             f'at estimated pericenter {distance:.6g} AU. '
             f'Linear momentum kept. Orbital angular-momentum change {unmodeled:.6g} is not stored as spin.'))
     if not events:
