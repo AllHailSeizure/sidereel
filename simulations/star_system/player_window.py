@@ -10,7 +10,7 @@ from pathlib import Path
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import Qt, QTimer, QSize
 from PyQt6.QtGui import QActionGroup, QShortcut, QKeySequence
 from PyQt6.QtWidgets import (
     QApplication, QGridLayout, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout,
@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
     QDialog, QFormLayout, QGroupBox, QMenu, QDialogButtonBox, QSizePolicy,
 )
 from .display_names import display_name
+from .icons import ICON_SIZE, SCALE_ICONS, icon_button_size, panel_icon
 from .player import (
     INNER_LIMIT_AU, OUTER_LIMIT_AU, OBSERVABLE_LABELS, OBSERVABLES, VIEW_CHOICES, Player, export_overlay_csv, export_overlay_png,
     export_overlay_svg, export_split_gif, export_split_png, load_playback, render, run_caption, run_notes,
@@ -53,6 +54,26 @@ QSlider::groove:horizontal { height: 6px; background: #31485f; border-radius: 3p
 QSlider::sub-page:horizontal { background: #80cfcb; border-radius: 3px; }
 QSlider::handle:horizontal { background: #e7eff7; width: 12px; margin: -4px 0; border-radius: 6px; }
 """
+
+
+HEADER_ICON_STYLE = (
+    'QPushButton { background: transparent; border: none; padding: 0px; }'
+    'QPushButton:hover { background: transparent; border: none; }'
+    'QPushButton:pressed { background: transparent; border: none; }'
+)
+
+
+def _header_icon_button(name, tooltip):
+    """A 24 px panel-header button that shows a shipped SVG instead of text."""
+    button = QPushButton()
+    button.setIcon(panel_icon(name))
+    button.setIconSize(icon_button_size())
+    button.setFixedSize(QSize(ICON_SIZE, ICON_SIZE))
+    button.setFlat(True)
+    button.setStyleSheet(HEADER_ICON_STYLE)
+    button.setToolTip(tooltip)
+    button.setText('')
+    return button
 
 
 def launch(arguments):
@@ -257,17 +278,15 @@ class PlayerShell(QMainWindow):
             name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             name.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             row.addWidget(name, 1)
-            scale = QPushButton('Fit')
-            scale.setToolTip('Cycle this panel: Fit (auto-fit trajectories), Inner (±2 AU), Outer (±35 AU)')
+            scale = _header_icon_button(
+                'scale-fit',
+                'Cycle this panel: Fit (auto-fit trajectories), Inner (±2 AU), Outer (±35 AU)')
             scale.clicked.connect(lambda checked=False, slot=index: self._scale_slot(slot))
-            swap = QPushButton('⇄')
-            swap.setToolTip('Swap world in this panel')
+            swap = _header_icon_button('swap', 'Swap world in this panel')
             swap.clicked.connect(lambda checked=False, slot=index: self._swap_menu(slot))
-            button = QPushButton('⛶')
-            button.setToolTip('Full screen / return to panels (Esc)')
+            button = _header_icon_button('full-screen', 'Full screen / return to panels (Esc)')
             button.clicked.connect(lambda checked=False, slot=index: self._full_slot(slot))
             for control in (scale, swap, button):
-                control.setStyleSheet('padding: 2px 6px;')
                 row.addWidget(control)
             box.addWidget(header)
             canvas = FigureCanvasQTAgg(Figure(figsize=(5, 3), dpi=100))
@@ -588,7 +607,8 @@ class PlayerShell(QMainWindow):
             self.world_labels[slot].setStyleSheet('color: #80cfcb;' if scale_slot == self.focused_slot else '')
             self.world_labels[slot].setText(world['name'])
             self.world_labels[slot].setToolTip(world['name'])
-            self.scale_buttons[slot].setText(self.panel_scales[scale_slot].title())
+            self.scale_buttons[slot].setIcon(panel_icon(SCALE_ICONS[self.panel_scales[scale_slot]]))
+            self.scale_buttons[slot].setText('')
             panel.setToolTip('\n'.join(run_notes(preview.current)))
             canvas.draw_idle()
 
