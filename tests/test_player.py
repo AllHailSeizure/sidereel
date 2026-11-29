@@ -322,14 +322,14 @@ def test_decluttered_settings_notes_and_full_screen_scale(tmp_path):
     try:
         assert list(window.menus) == ['File', 'View', 'Help']
         assert window.list_action.shortcut().toString() == 'Ctrl+L'
-        assert window.grid_check.isChecked()
-        assert window.grid_enabled
+        assert window.distance_actions['labels'].isChecked()
+        assert window.distance_mode == 'labels'
         assert window.world_canvases[0][2].figure.axes[0].get_xlabel() == 'x (AU)'
-        window.grid_check.setChecked(False)
-        assert not window.grid_enabled
+        window.distance_actions['off'].trigger()
+        assert window.distance_mode == 'off'
         assert window.world_canvases[0][2].figure.axes[0].get_xlabel() == ''
-        window.grid_check.setChecked(True)
-        assert window.grid_check.isChecked()
+        window.distance_actions['labels'].trigger()
+        assert window.distance_actions['labels'].isChecked()
         assert not hasattr(window, 'default_scale')
         assert window.state_slider.isVisible()
         assert not window.settings.isAncestorOf(window.state_slider)
@@ -339,7 +339,7 @@ def test_decluttered_settings_notes_and_full_screen_scale(tmp_path):
         assert window.settings.isHidden()
         assert isinstance(window.world_labels[0], QLabel)
         assert window.world_labels[0].textFormat() == Qt.TextFormat.PlainText
-        assert any(group.title() == 'Inspector' for group in window.findChildren(QGroupBox))
+        assert not any(group.title() == 'Inspector' for group in window.findChildren(QGroupBox))
         for old in ('world_picker', 'world_slots', 'replace_slot', 'assign_world', 'compare_check', 'view_combo'):
             assert not hasattr(window, old)
         assert run['reason'].strip() in window.world_canvases[0][0].toolTip()
@@ -352,7 +352,7 @@ def test_decluttered_settings_notes_and_full_screen_scale(tmp_path):
         assert window.panel_scales[0] == 'inner'
         window._show_settings()
         app.processEvents()
-        assert window.grid_check.isVisible()
+        assert not hasattr(window, 'grid_check')
         assert not window.ancestry_controls.isVisible()
     finally:
         window.close()
@@ -493,6 +493,84 @@ def test_shared_transport_outlasts_focused_early_world(tmp_path, monkeypatch):
         window.player.advance(.2)
         assert window.player.time == 2
         assert window.player.paused
+    finally:
+        window.close()
+        app.processEvents()
+
+
+@pytest.mark.parametrize('view', ['sweep', 'overlay'])
+def test_distance_modes_and_side_inspector(tmp_path, view):
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtWidgets import QApplication
+    from simulations.star_system.player_window import PlayerShell
+    app = QApplication.instance() or QApplication([])
+    path = tmp_path / 'distance.sidereel'
+    path.write_text(json.dumps(_playback(_run(0))))
+    window = PlayerShell(path)
+    window.timer.stop()
+    window.show()
+    app.processEvents()
+    try:
+        assert window.distance_mode == 'labels'
+        assert not hasattr(window, 'grid_check')
+        assert '#2E2722' in window.inspector_tabs.styleSheet()
+        assert [window.inspector_tabs.tabText(i) for i in range(window.inspector_tabs.count())] == [
+            'Status', 'Captures', 'Collisions', 'Close encounters', 'Escapes', 'Run errors']
+        inspector_left = window.inspector_tabs.mapTo(window.board, window.inspector_tabs.rect().topLeft()).x()
+        assert window.world_stack.mapTo(window.board, window.world_stack.rect().topRight()).x() < inspector_left
+        assert window.state_slider.mapTo(window.board, window.state_slider.rect().topRight()).x() < inspector_left
+        window._set_view(view)
+        for mode in ('graph', 'off', 'labels'):
+            window.distance_actions[mode].trigger()
+            app.processEvents()
+            assert sum(action.isChecked() for action in window.distance_actions.values()) == 1
+            _, _, canvas = window.world_canvases[0]
+            axis = canvas.figure.axes[0]
+            assert axis.get_xlabel() == ('' if mode == 'off' else 'x (AU)')
+            assert axis.get_ylabel() == ('' if mode == 'off' else 'y (AU)')
+            if mode != 'off':
+                from matplotlib.colors import to_rgba
+                assert all(spine.get_edgecolor() == to_rgba('#31485f') for spine in axis.spines.values())
+            assert bool(len(axis.get_xticks())) == (mode != 'off')
+            assert bool(len(axis.get_yticks())) == (mode != 'off')
+            assert any(line.get_visible() for line in axis.get_xgridlines()) == (mode == 'graph')
+            assert any(line.get_visible() for line in axis.get_ygridlines()) == (mode == 'graph')
+        header = window.panel_headers[0]
+        label = window.world_labels[0]
+        assert label.alignment() == Qt.AlignmentFlag.AlignCenter
+        bounds = canvas.figure.axes[0].get_position()
+        assert abs(header.contentsRect().right() - canvas.width() * bounds.x1) <= 2
+        assert abs(label.geometry().center().x() - canvas.width() * (bounds.x0 + bounds.x1) / 2) <= 2
+        for title in ('Status', 'Run', 'Assumptions', 'Provenance'):
+            assert title in window.inspection.toPlainText()
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_inspector_event_categories_keep_seek_links(tmp_path):
+    from PyQt6.QtCore import QUrl
+    from PyQt6.QtWidgets import QApplication
+    from simulations.star_system.player_window import PlayerShell, event_category
+    app = QApplication.instance() or QApplication([])
+    kinds = ['capture', 'collision', 'merger', 'merge', 'graze', 'fragment', 'absorption',
+             'unmodeled', 'close_encounter', 'escape', 'stop', 'branch', 'orbital_change']
+    assert all(event_category(kind) == 'Collisions' for kind in kinds[1:8])
+    run = _run(0, status='halted', reason='Unresolved calculation', events=[
+        {'kind': kind, 'time': (index + 1) / 20, 'bodies': ['earth'], 'message': kind}
+        for index, kind in enumerate(kinds)])
+    path = tmp_path / 'events.sidereel'
+    path.write_text(json.dumps(_playback(run)))
+    window = PlayerShell(path)
+    window.timer.stop()
+    try:
+        for index, kind in enumerate(kinds):
+            browser = window.inspection_pages[event_category(kind)]
+            assert kind.replace('_', ' ').capitalize() in browser.toPlainText()
+            browser.anchorClicked.emit(QUrl(str(index + 1)))
+            assert window.player.time == (index + 1) / 20
+        assert 'Unresolved calculation' in window.inspection_pages['Run errors'].toPlainText()
+        assert 'Close encounter' not in window.inspection_pages['Run errors'].toPlainText()
     finally:
         window.close()
         app.processEvents()

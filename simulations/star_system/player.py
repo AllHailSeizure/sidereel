@@ -16,7 +16,7 @@ import numpy as np
 from matplotlib.figure import Figure
 
 from .display_names import display_name
-from .panel_visuals import AXIS, BACKGROUND, GRID, TITLE
+from .panel_visuals import BACKGROUND, GRID
 
 PLAYBACK_SCHEMA = 'sidereel-playback-v1'
 VIEW_SWEEP = 'sweep'
@@ -37,9 +37,9 @@ OBSERVABLE_LABELS = {
 INNER_LIMIT_AU = 2.0
 OUTER_LIMIT_AU = 35.0
 GOLD = '#e6c36a'
-DURATION = TITLE
+DURATION = '#d5dde8'
 NOTE = '#dfbd80'
-MUTED = AXIS
+MUTED = '#9eb2c6'
 _COLLISION_KINDS = ('collision', 'merger', 'graze', 'fragment', 'absorption', 'unmodeled')
 _PALETTE = ('#8ecae6', '#f4a261', '#e9c46a', '#90be6d', '#f2cc8f', '#bde0fe', '#ffb4a2', '#cdb4db')
 
@@ -351,6 +351,10 @@ class Player:
         (self.run_index, self.time, self.view, self.paused, self._dwell, self.left_index, self.comparing) = snapshot
 
 
+def _distance_mode(player):
+    return getattr(player, 'distance_mode', 'graph' if getattr(player, 'axes_grid', False) else 'off')
+
+
 def _render(player, figure):
     """Draw the current view onto ``figure``. Comparison splits Sweep or the inner/outer split."""
     if player.comparing:
@@ -373,8 +377,10 @@ def _render(player, figure):
             trail.set_aspect('equal', adjustable='box')
             trail.set_xlim(-limit, limit)
             trail.set_ylim(-limit, limit)
-            if getattr(player, 'axes_grid', False):
-                trail.grid(True, color=GRID, linewidth=0.5)
+            if _distance_mode(player) != 'off':
+                trail.grid(False)
+                if _distance_mode(player) == 'graph':
+                    trail.grid(True, color=GRID, linewidth=0.5)
                 trail.set_xlabel('x (AU)', color=MUTED)
                 trail.set_ylabel('y (AU)', color=MUTED)
             else:
@@ -392,15 +398,17 @@ def _render(player, figure):
         return
     figure.subplots_adjust(left=0.04, right=0.98, top=0.9, bottom=0.14)
     axis = figure.add_subplot(1, 1, 1)
-    _draw_run(axis, player.current, _shown_time(player.current, player.time), axes_values=getattr(player, 'axes_grid', False),
+    _draw_run(axis, player.current, _shown_time(player.current, player.time), axes_values=_distance_mode(player) != 'off',
               title=run_caption(player.current), stamp=not getattr(player, 'panel_render', False),
               limits=getattr(player, 'axis_limit', None))
     if getattr(player, 'panel_render', False):
         figure.subplots_adjust(left=0.12, right=0.96, top=0.94, bottom=0.24)
         axis.set_title('')
-        grid = getattr(player, 'axes_grid', False)
+        grid = _distance_mode(player) != 'off'
         if grid:
-            axis.grid(True, color=GRID, linewidth=0.5)
+            axis.grid(False)
+            if _distance_mode(player) == 'graph':
+                axis.grid(True, color=GRID, linewidth=0.5)
         else:
             axis.grid(False)
         if grid:

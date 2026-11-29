@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (
     QApplication, QGridLayout, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout,
     QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
     QSlider, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget, QMenuBar,
-    QDialog, QFormLayout, QGroupBox, QMenu, QDialogButtonBox, QSizePolicy,
+    QDialog, QFormLayout, QTabWidget, QMenu, QDialogButtonBox, QSizePolicy,
 )
 from .branding import STYLE, app_icon, apply_branding, create_splash
 from .display_names import display_name
@@ -48,6 +48,15 @@ HEADER_ICON_STYLE = (
     'QPushButton:hover { background: transparent; border: none; }'
     'QPushButton:pressed { background: transparent; border: none; }'
 )
+
+
+def event_category(kind):
+    if kind in ('collision', 'merger', 'merge', 'graze', 'fragment', 'absorption', 'unmodeled'):
+        return 'Collisions'
+    return {'capture': 'Captures', 'close_encounter': 'Close encounters',
+            'escape': 'Escapes', 'ejection': 'Escapes', 'stop': 'Run errors',
+            'unresolved': 'Run errors', 'error': 'Run errors'}.get(
+                kind, kind.replace('_', ' ').capitalize())
 
 
 def _header_icon_button(name, tooltip):
@@ -160,6 +169,17 @@ class PlayerShell(QMainWindow):
         self.event_menu = view.addMenu('Jump to event')
         self.event_menu.setEnabled(False)
         self.event_menu.setToolTipsVisible(True)
+        distance = view.addMenu('Distance')
+        self.distance_group = QActionGroup(self)
+        self.distance_group.setExclusive(True)
+        self.distance_actions = {}
+        for mode in ('graph', 'labels', 'off'):
+            action = distance.addAction(mode.capitalize())
+            action.setCheckable(True)
+            action.setChecked(mode == 'labels')
+            self.distance_group.addAction(action)
+            action.triggered.connect(lambda checked, value=mode: self._distance_changed(value))
+            self.distance_actions[mode] = action
         view.addAction('View settings...', self._show_settings)
         self.menus['Help'].addAction('About Sidereel', lambda: QMessageBox.about(
             self, 'About Sidereel', 'Sidereel replays recorded orbital experiments without calculating them.'))
@@ -231,7 +251,10 @@ class PlayerShell(QMainWindow):
 
     def _board(self):
         page = QWidget()
-        layout = QVBoxLayout(page)
+        outer = QHBoxLayout(page)
+        panels = QWidget()
+        layout = QVBoxLayout(panels)
+        outer.addWidget(panels, 3)
         layout.setContentsMargins(8, 8, 8, 8)
         self.figure = Figure(figsize=(9.6, 5.4), dpi=100)
         self.canvas = FigureCanvasQTAgg(self.figure)
@@ -241,15 +264,11 @@ class PlayerShell(QMainWindow):
         self.panel_worlds = [0, 1, 2, 3]
         self.panel_scales = ['fit'] * 4
         self.focused_slot = 0
-        self.grid_enabled = True
+        self.distance_mode = 'labels'
         self.settings = QDialog(self)
         self.settings.setWindowTitle('View settings')
         self.settings.setMinimumWidth(760)
         settings = QFormLayout(self.settings)
-        self.grid_check = QCheckBox('AU axes / grid overlay')
-        self.grid_check.setChecked(True)
-        self.grid_check.toggled.connect(self._grid_changed)
-        settings.addRow(self.grid_check)
         self.world_stack = QStackedWidget()
         self.world_stack.addWidget(self.canvas)
         self.world_panels = QWidget()
@@ -266,14 +285,16 @@ class PlayerShell(QMainWindow):
             header = QWidget()
             header.setObjectName(f'panel_header_{index}')
             header.mousePressEvent = lambda event, slot=index: self._focus_slot(slot)
-            row = QHBoxLayout(header)
-            row.setContentsMargins(4, 0, 4, 0)
+            row = QGridLayout(header)
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setColumnStretch(1, 1)
             name = QLabel('')
+            name.setAlignment(Qt.AlignmentFlag.AlignCenter)
             name.setTextFormat(Qt.TextFormat.PlainText)
             name.setMinimumWidth(0)
             name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             name.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            row.addWidget(name, 1)
+            row.addWidget(name, 0, 1)
             scale = _header_icon_button(
                 'scale-fit',
                 'Cycle this panel: Fit (auto-fit trajectories), Inner (±2 AU), Outer (±35 AU)')
@@ -282,10 +303,18 @@ class PlayerShell(QMainWindow):
             swap.clicked.connect(lambda checked=False, slot=index: self._swap_menu(slot))
             button = _header_icon_button('full-screen', 'Full screen / return to panels (Esc)')
             button.clicked.connect(lambda checked=False, slot=index: self._full_slot(slot))
+            controls = QWidget()
+            controls_row = QHBoxLayout(controls)
+            controls_row.setContentsMargins(0, 0, 0, 0)
             for control in (scale, swap, button):
-                row.addWidget(control)
+                controls_row.addWidget(control)
+            row.addWidget(controls, 0, 2)
+            balance = QWidget()
+            balance.setFixedWidth(controls.sizeHint().width())
+            row.addWidget(balance, 0, 0)
             box.addWidget(header)
             canvas = FigureCanvasQTAgg(Figure(figsize=(5, 3), dpi=100))
+            canvas.mpl_connect('draw_event', lambda event, slot=index: self._align_header(slot))
             canvas.mpl_connect('button_press_event', lambda event, slot=index: self._focus_slot(slot))
             box.addWidget(canvas, 1)
             self.world_grid.addWidget(panel, index // 2, index % 2)
@@ -362,20 +391,41 @@ class PlayerShell(QMainWindow):
         self.ancestry_controls = QWidget()
         self.ancestry_controls.setLayout(ancestry)
         settings.addRow(self.ancestry_controls)
-        self.inspection = QTextBrowser()
-        self.inspection.setOpenLinks(False)
-        self.inspection.anchorClicked.connect(lambda url: self._scrub_event(int(url.path())))
-        self.inspection.setReadOnly(True)
-        self.inspection.setMaximumHeight(220)
-        inspector = QGroupBox('Inspector')
-        inspector_layout = QVBoxLayout(inspector)
-        inspector_layout.addWidget(self.inspection)
-        layout.addWidget(inspector)
+        self.inspector_tabs = QTabWidget()
+        self.inspector_tabs.setObjectName('inspector')
+        self.inspector_tabs.setTabPosition(QTabWidget.TabPosition.East)
+        self.inspector_tabs.setMinimumWidth(280)
+        self.inspector_tabs.setMaximumWidth(360)
+        self.inspector_tabs.setStyleSheet(
+            'QTabWidget#inspector, QTabWidget#inspector::pane, '
+            'QTabWidget#inspector QTextBrowser { background: #2E2722; }')
+        self.inspection_pages = {}
+        for title in ('Status', 'Captures', 'Collisions', 'Close encounters', 'Escapes', 'Run errors'):
+            self._inspection_page(title)
+        self.inspection = self.inspection_pages['Status']
+        outer.addWidget(self.inspector_tabs, 1)
         self._inspection_run = None
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.settings.hide)
         settings.addRow(close)
         return page
+
+    def _align_header(self, slot):
+        _, _, canvas = self.world_canvases[slot]
+        if canvas.figure.axes:
+            bounds = canvas.figure.axes[0].get_position()
+            self.panel_headers[slot].setContentsMargins(
+                round(canvas.width() * bounds.x0), 0,
+                round(canvas.width() * (1 - bounds.x1)), 0)
+
+    def _inspection_page(self, title):
+        if title not in self.inspection_pages:
+            browser = QTextBrowser()
+            browser.setOpenLinks(False)
+            browser.anchorClicked.connect(lambda url: self._scrub_event(int(url.path())))
+            self.inspection_pages[title] = browser
+            self.inspector_tabs.addTab(browser, title)
+        return self.inspection_pages[title]
 
     def _speed_box(self, value, suffix):
         box = QDoubleSpinBox()
@@ -491,8 +541,8 @@ class PlayerShell(QMainWindow):
         variable = self.player.current.get('variable') or {}
         self.run_caption.setText(run_caption(self.player.current, self.player.playback.get('experiment')))
         self.run_caption.setToolTip(f"Swept variable: {variable.get('parameter', 'Run')}")
-    def _grid_changed(self, checked):
-        self.grid_enabled = checked
+    def _distance_changed(self, mode):
+        self.distance_mode = mode
         self._redraw()
 
     def _scale_slot(self, slot):
@@ -595,7 +645,7 @@ class PlayerShell(QMainWindow):
             preview.sample_index = self.player.sample_index if preview.current is self.player.current else None
             scale_slot = self.focused_slot if self.world_mode == 'full' else slot
             preview.axis_limit = {'fit': None, 'inner': INNER_LIMIT_AU, 'outer': OUTER_LIMIT_AU}[self.panel_scales[scale_slot]]
-            preview.axes_grid = self.grid_enabled
+            preview.distance_mode = self.distance_mode
             preview.panel_render = True
             if self.world_mode != 'full' or index != self.full_world:
                 preview.selected_body = None
@@ -669,9 +719,24 @@ class PlayerShell(QMainWindow):
                                + (str(parent) if common else 'not recorded / different checkpoints'))
                 details.extend(row.text for row in flatten([member['samples'][0] for member in (left, right)], 'Starting states'))
             content = []
+            status_rows = []
+            event_content = {title: [] for title in self.inspection_pages if title != 'Status'}
             world = self.worlds[self.full_world]
             for section in sections(run, world['name'], experiment=self.player.playback.get('experiment'),
                                     scan=self.player.playback.get('scan')):
+                if section.title == 'Status':
+                    status_rows = [f'<li>{escape(row.text)}</li>' for row in section.rows]
+                if section.title == 'Events':
+                    for row in section.rows:
+                        if row.event_index is None:
+                            continue
+                        event = self._events()[row.event_index - 1]
+                        kind = event.get('kind', 'event')
+                        category = event_category(kind)
+                        self._inspection_page(category)
+                        event_content.setdefault(category, []).append(
+                            f'<li><a href="{row.event_index}">{escape(row.text)}</a></li>')
+                    continue
                 content.append(f'<h3 style="margin: 6px 0">{escape(section.title)}</h3><ul>')
                 for row in section.rows:
                     text = escape(row.text)
@@ -683,6 +748,13 @@ class PlayerShell(QMainWindow):
                 content.append('<h3>Body / comparison</h3><ul>')
                 content.extend(f'<li>{escape(text)}</li>' for text in details)
                 content.append('</ul>')
+            if run.get('status', 'incomplete') not in ('complete', 'running'):
+                event_content['Run errors'].extend(status_rows)
+            for title, rows in event_content.items():
+                browser = self.inspection_pages[title]
+                position = 0 if run_changed else browser.verticalScrollBar().value()
+                browser.setHtml('<ul>' + ''.join(rows) + '</ul>' if rows else 'None recorded')
+                browser.verticalScrollBar().setValue(position)
             scroll = 0 if run_changed else self.inspection.verticalScrollBar().value()
             self.inspection.setHtml(''.join(content))
             self.inspection.verticalScrollBar().setValue(scroll)

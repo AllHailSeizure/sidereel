@@ -69,14 +69,14 @@ def test_qt_focused_panel_updates_inspector_and_event_link(tmp_path):
         window._focus_slot(1)
         assert 'World: Halted world' in window.inspection.toPlainText()
         assert 'Ended early at 0.5 yr' in window.inspection.toPlainText()
-        assert '<near>' in window.inspection.toPlainText()
+        assert '<near>' in window.inspection_pages['Flyby'].toPlainText()
         cursor = window.inspection.document().find('Setup digest: ' + 'd' * 12)
         assert cursor.charFormat().toolTip() == 'Setup digest: ' + 'd' * 64
         window.inspection.verticalScrollBar().setValue(window.inspection.verticalScrollBar().maximum())
         window._focus_slot(0)
         assert window.inspection.verticalScrollBar().value() == 0
         window._focus_slot(1)
-        window.inspection.anchorClicked.emit(QUrl('1'))
+        window.inspection_pages['Flyby'].anchorClicked.emit(QUrl('1'))
         assert window.player.time == .25
     finally:
         window.close()

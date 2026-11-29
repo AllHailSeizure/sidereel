@@ -117,7 +117,7 @@ modules and recorded trajectory checks.
 The player opens a grid of up to four worlds. The run slider chooses one
 variable value for all panels; transport and speed controls share one clock.
 A world that ends early holds its last recorded state while the others finish.
-Each compact header shows the world's name, an independent **Fit/Inner/Outer** scale
+Each compact header centers the world's name, an independent **Fit/Inner/Outer** scale
 (auto-fit / ±2 / ±35 AU), **⇄** to swap any world or recorded branch into that panel,
 and **⛶** to expand it. Press **⛶** again or **Esc** to return. Clicking a header
 focuses that world's assumptions, branch state and provenance in the **Inspector**.
@@ -126,8 +126,10 @@ All worlds, including those beyond the first four, are available through **⇄**
 **View > World list** (**Ctrl+L**) toggles the event-summary list. Double-click a
 list entry to inspect it full screen. World assignment uses the header swap menu.
 **View > Sweep** (the default) and **Overlay** are mutually exclusive.
-**View > View settings...** contains the x/y AU axes and grid overlay (on by default, and can be turned off),
-speed/reset settings and the overlay observable. The AU grid applies to all panels.
+**View > Distance** applies to all panels: **Graph** shows AU gridlines and labelled
+axes; **Labels** (default) shows AU ticks and `x (AU)` / `y (AU)` labels without
+gridlines; **Off** hides grid, ticks and axis labels. **View > View settings...**
+contains speed/reset settings and the overlay observable.
 Playback progress sits beside Play/Pause and one elapsed/total time display;
 the variable-labelled run slider stays below it. **View > Jump to event** lists
 the focused run’s events with times and is disabled when none are recorded.
@@ -150,3 +152,11 @@ containing each world's `name`, physics report, and runs. Each world's runs have
 the same variable sequence. The top-level `runs` and physics report mirror the
 first world for existing single-world inspection helpers. Readers accept both
 playback layouts.
+
+World panels form a near-square 2×2 grid with transport and run controls below.
+Plot faces are space navy (`#0b1422`, surrounded by `#070d18`), also in movies.
+The window remains `#1E1A17`. A separate camera-brown (`#2E2722`) Inspector
+column on the right has no title. Tabs cover Captures, Collisions, Close
+encounters, Escapes, Run errors and other recorded event categories. Status
+keeps the status summary, Run, Assumptions and Provenance; event links seek
+the shared playback clock.
