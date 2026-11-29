@@ -1,6 +1,6 @@
 # Compare worlds in one experiment
 
-A world contains a named set of catalog bodies and physics modules. One experiment
+A world contains named catalog or custom bodies and physics modules. One experiment
 controls every world. Create the layout with `sidereel --new experiment.json`,
 edit it, then run `sidereel --build experiment.json` and open
 `sidereel experiment.sidereel`.
@@ -33,8 +33,7 @@ edit it, then run `sidereel --build experiment.json` and open
 ```
 
 World names must be nonempty and unique. Dimensions apply to every world. Bodies
-and modules retain the existing catalog and physics validation; custom bodies
-remain reserved. The variable body must exist in every world. A failed build
+and modules retain the existing catalog and physics validation. The variable body must exist in every world. A failed build
 names the missing body and the world. Exactly one `experiment` object belongs
 outside `worlds`; a world cannot override it.
 
@@ -45,6 +44,57 @@ star at rest at the origin. For a catalog body shared by worlds with different
 stars, its first world's placement is used throughout. Three-dimensional states
 use the existing preset inclination. Adding a body never recenters the other
 bodies or corrects their momentum.
+
+A `bodies` list can mix catalog keys and custom objects:
+
+```json
+"bodies": [
+  "sun", "jupiter",
+  {
+    "id": "visitor", "name": "Visitor", "kind": "planet",
+    "mass": 0.000001, "radius": 0.05, "color": "#c9b28d",
+    "r": [7.404, 0.4943772132704153, 0.1248646106748358],
+    "v": [-2.8, 2.1539093277063124, 0.08776027637626287]
+  }
+]
+```
+
+Custom objects require `id`, `name`, `mass` (solar masses), `radius` (AU),
+`r` (position in AU), and `v` (velocity in AU per Julian year). Both vectors
+must contain exactly `dimensions` finite numbers. Mass and radius must be
+finite and positive. IDs and names must be nonempty strings; IDs must be unique
+within a world and cannot use any catalog key. Unknown and missing fields are
+errors. Optional `kind` defaults to `planet` and accepts `star`, `planet`,
+`moon`, `asteroid`, or `particle`. Optional `color` is a matplotlib color string
+or null. Each world still requires one placed catalog star. Custom stars can be
+companions with explicit states. A catalog star with only custom companions is
+also supported.
+
+The existing object form, `"bodies": {"catalog": ["sun"], "new": [...]}`,
+accepts the same custom objects in `new`; null continues to mean none. Saved
+experiment metadata uses this object form.
+
+Custom states use the catalog star-relative frame: the primary is at rest at
+the origin. In 3D the catalog orbits have the preset inclination; custom `r` and
+`v` are already in those axes and receive no extra rotation. Adding a custom
+body never recenters or changes another body's momentum. Single-world files
+with custom bodies also place their catalog primary at rest at the origin;
+legacy single-world files without custom bodies keep their original placement.
+A custom ID shared by worlds must have an identical definition (including name,
+kind, radius, color, and state) wherever it appears. It may be absent from other
+worlds unless it is the independent variable's target. A variable target must
+exist in every world. Mass sweeps keep its vectors fixed; distance and speed
+use the existing star-relative distance and velocity scaling.
+
+Build the four-world example with
+`sidereel --build experiments/flyby-worlds.json`. It sweeps Visitor mass from
+50% to 150% in 10% steps for two years, comparing Base flyby, + Tides,
++ Gas drag, and + Saturn. The visitor radius of 0.05 AU is a disclosed drag
+cross-section, not a rocky surface. The drag world uses
+`"gas_dust_drag": {"enabled": true, "disk": "giant"}` to select the existing
+Jupiter-orbit disk. Boolean/null drag settings keep the default `annular` disk;
+`disk` accepts `annular` or `giant`. This file is registered as an example,
+excluded from the preset menu. The home catalog lists it alongside other files.
 
 Solver selection applies to the whole file. If any world needs the formation
 path (drag, supported close-pass tides, or body detail), every world uses it.

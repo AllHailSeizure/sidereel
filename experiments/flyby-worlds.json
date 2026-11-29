@@ -1,0 +1,165 @@
+{
+  "schema": "sidereel-experiment-v1",
+  "dimensions": 3,
+  "worlds": [
+    {
+      "name": "Base flyby",
+      "bodies": [
+        "sun",
+        "jupiter",
+        {
+          "id": "visitor",
+          "name": "Visitor",
+          "mass": 1e-06,
+          "radius": 0.05,
+          "color": "#c9b28d",
+          "r": [
+            7.404,
+            0.4943772132704153,
+            0.1248646106748358
+          ],
+          "v": [
+            -2.8,
+            2.1539093277063124,
+            0.08776027637626287
+          ]
+        }
+      ],
+      "physics": {
+        "collision": null,
+        "tides": false,
+        "gas_dust_drag": false,
+        "relativistic_corrections": false,
+        "stellar_mass_loss": false,
+        "outside_pulls": null,
+        "body_detail": null,
+        "lasting_tides": false
+      }
+    },
+    {
+      "name": "+ Tides",
+      "bodies": [
+        "sun",
+        "jupiter",
+        {
+          "id": "visitor",
+          "name": "Visitor",
+          "mass": 1e-06,
+          "radius": 0.05,
+          "color": "#c9b28d",
+          "r": [
+            7.404,
+            0.4943772132704153,
+            0.1248646106748358
+          ],
+          "v": [
+            -2.8,
+            2.1539093277063124,
+            0.08776027637626287
+          ]
+        }
+      ],
+      "physics": {
+        "collision": null,
+        "tides": true,
+        "gas_dust_drag": false,
+        "relativistic_corrections": false,
+        "stellar_mass_loss": false,
+        "outside_pulls": null,
+        "body_detail": null,
+        "lasting_tides": false
+      }
+    },
+    {
+      "name": "+ Gas drag",
+      "bodies": [
+        "sun",
+        "jupiter",
+        {
+          "id": "visitor",
+          "name": "Visitor",
+          "mass": 1e-06,
+          "radius": 0.05,
+          "color": "#c9b28d",
+          "r": [
+            7.404,
+            0.4943772132704153,
+            0.1248646106748358
+          ],
+          "v": [
+            -2.8,
+            2.1539093277063124,
+            0.08776027637626287
+          ]
+        }
+      ],
+      "physics": {
+        "collision": null,
+        "tides": false,
+        "gas_dust_drag": {
+          "enabled": true,
+          "disk": "giant"
+        },
+        "relativistic_corrections": false,
+        "stellar_mass_loss": false,
+        "outside_pulls": null,
+        "body_detail": null,
+        "lasting_tides": false
+      }
+    },
+    {
+      "name": "+ Saturn",
+      "bodies": [
+        "sun",
+        "jupiter",
+        "saturn",
+        {
+          "id": "visitor",
+          "name": "Visitor",
+          "mass": 1e-06,
+          "radius": 0.05,
+          "color": "#c9b28d",
+          "r": [
+            7.404,
+            0.4943772132704153,
+            0.1248646106748358
+          ],
+          "v": [
+            -2.8,
+            2.1539093277063124,
+            0.08776027637626287
+          ]
+        }
+      ],
+      "physics": {
+        "collision": null,
+        "tides": false,
+        "gas_dust_drag": false,
+        "relativistic_corrections": false,
+        "stellar_mass_loss": false,
+        "outside_pulls": null,
+        "body_detail": null,
+        "lasting_tides": false
+      }
+    }
+  ],
+  "experiment": {
+    "independent_variable": {
+      "parameter": "mass",
+      "body": "visitor",
+      "start": 5e-07,
+      "stop": 1.5e-06,
+      "step": 1e-07
+    },
+    "fixed_duration": {
+      "years": 2.0
+    },
+    "open_scan": null,
+    "watch_for": [
+      "collision",
+      "capture",
+      "merger",
+      "escape"
+    ]
+  }
+}
