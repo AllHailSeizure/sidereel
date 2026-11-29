@@ -339,8 +339,9 @@ def collect_watch_events(frames, watch, *, status, reason, user_collision, prima
     """Watch-for rows from one finished run, in time order.
 
     Engine collision and tide events keep their own times. Escape is the first
-    sample on which a body is unbound from the primary. Capture is a later
-    sample on which a body is bound to a mass it was unbound from at first sight.
+    sample on which a previously bound body becomes unbound from the primary.
+    Capture is a later sample on which a body is bound to a mass it was unbound
+    from at first sight.
     """
     wanted = set(watch)
     found = []
@@ -1045,6 +1046,7 @@ def _trajectory_watch(frames, wanted, primary_id):
         return []
     found = []
     escaped = set()
+    previous_bound = {}
     baseline = {}
     captured = set()
     for frame in frames:
@@ -1057,7 +1059,12 @@ def _trajectory_watch(frames, wanted, primary_id):
                 continue
             if 'escape' in wanted and body_id not in escaped:
                 energy = _specific_energy(frame, primary, index)
-                if energy is not None and energy >= 0:
+                # Escape requires a sampled bound-to-unbound transition, so an
+                # incoming unbound visitor is not an escape at first sight.
+                was_bound = previous_bound.get(body_id, False)
+                if energy is not None:
+                    previous_bound[body_id] = energy < 0
+                if energy is not None and was_bound and energy >= 0:
                     escaped.add(body_id)
                     found.append({
                         'time': float(frame.time),
