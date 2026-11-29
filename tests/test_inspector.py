@@ -73,11 +73,47 @@ def test_qt_focused_panel_updates_inspector_and_event_link(tmp_path):
         cursor = window.inspection.document().find('Setup digest: ' + 'd' * 12)
         assert cursor.charFormat().toolTip() == 'Setup digest: ' + 'd' * 64
         window.inspection.verticalScrollBar().setValue(window.inspection.verticalScrollBar().maximum())
+        revision = window.inspection.document().revision()
         window._focus_slot(0)
-        assert window.inspection.verticalScrollBar().value() == 0
+        assert window.inspection.document().revision() == revision
+        assert window.inspection.verticalScrollBar().value() == window.inspection.verticalScrollBar().maximum()
+        assert 'World: Halted world' in window.inspection.toPlainText()
+        assert '<near>' in window.inspection_pages['Flyby'].toPlainText()
         window._focus_slot(1)
-        window.inspection_pages['Flyby'].anchorClicked.emit(QUrl('1'))
+        window.inspection_pages['Flyby'].anchorClicked.emit(QUrl('event/1/0/1'))
         assert window.player.time == .25
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_qt_inspector_includes_offscreen_world_and_all_runs(tmp_path):
+    from PyQt6.QtCore import QUrl
+    from PyQt6.QtWidgets import QApplication
+    from simulations.star_system.player_window import PlayerShell
+    app = QApplication.instance() or QApplication([])
+    worlds = [dict(name=f'World {i + 1}', physics={}, runs=[_run(0), _run(1)]) for i in range(5)]
+    worlds[4]['runs'][1] = _run(1, status='halted', reason='Fifth world stopped early', end=.5,
+                               events=[dict(time=.25, kind='escape', bodies=['mars'], message='Left fifth world')])
+    path = tmp_path / 'five.sidereel'
+    path.write_text(json.dumps(dict(schema='sidereel-playback-v1', runs=worlds[0]['runs'], worlds=worlds)))
+    window = PlayerShell(path)
+    window.timer.stop()
+    try:
+        assert window.panel_worlds == [0, 1, 2, 3]
+        browser = window.inspection_pages['Escapes']
+        assert 'World 5 · 0.25 yr - Escape - Mars - Left fifth world' in browser.toPlainText()
+        assert 'World 5 · Fifth world stopped early' in window.inspection_pages['Run errors'].toPlainText()
+        assert 'Fifth world stopped early' in window.inspection.toPlainText()
+        browser.anchorClicked.emit(QUrl('event/4/1/1'))
+        assert window.player.time == .25
+        assert window.player.run_index == 1
+        assert window.full_world == 4
+        assert window.panel_worlds[window.focused_slot] == 4
+        # Recorded content can change without changing the focused run.
+        window.worlds[4]['runs'][1]['reason'] = 'Updated stop reason'
+        window._refresh_inspection()
+        assert 'Updated stop reason' in window.inspection_pages['Run errors'].toPlainText()
     finally:
         window.close()
         app.processEvents()
