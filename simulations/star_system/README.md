@@ -30,10 +30,10 @@ legacy Matplotlib controller or headless export described below.
 `sidereel experiment.sidereel` opens the player on a finished recording. The player reads the samples in the file. It does not call the integrator. `sidereel` with no file opens a home screen: the preset sweep files under `experiments/`, the `sidereel --build` command for the one you select, and **Open playback file**. A source `.json` is refused until `--build` has written the `.sidereel` file beside it.
 
 Capture watch events record each initially unbound two-body pair once when it
-becomes bound. The message is `{captured} captured by {host}`, and the event's
-body IDs are ordered captured first, host second. The lighter body is captured;
-for equal masses, the lexicographically smaller body ID is captured. Messages
-use the existing body IDs.
+becomes bound. The message is `{captured} captured by {host}` with display
+names, and the event's body IDs are ordered captured first, host second. The
+lighter body is captured; for equal masses, the lexicographically smaller body
+ID is captured.
 
 Escape watch events mark the first sampled transition from negative to nonnegative
 specific orbital energy relative to the primary. A visitor that starts unbound
@@ -1449,3 +1449,5 @@ Offline movies: `python -m simulations.star_system --export recording.sidereel
 recorded data with linear position interpolation. Use `.mp4` for ffmpeg output.
 The player's **File > Export...** dialog uses this same exporter. See the root
 README for world, shared variable, layout, size, and timing options.
+
+Event messages, stop reasons, and playback captions use catalog or authored body display names (for example, Sun and Visitor). Body IDs in recordings, event body lists, and experiment files remain unchanged.

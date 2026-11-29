@@ -31,6 +31,7 @@ import numpy as np
 
 from .collisions import CollisionEvent
 from .core import ADAPTIVE_DT_MIN, ADAPTIVE_GROWTH, G, SOLAR_RADIUS_AU, make_system
+from .display_names import system_names
 from .data import CATALOG, PLANETS, STARS
 from .initialization import PRESET_INCLINATION, build_system, with_preset_inclination
 from .model import (
@@ -797,7 +798,7 @@ def _apply_variable(setup, parameter, body_id, value):
         relative = np.asarray(original.v, dtype=float) - np.asarray(star.v, dtype=float)
         updated = replace(original, v=tuple(float(component) for component in (np.asarray(star.v) + value * relative)))
     bodies = tuple(updated if body.id == body_id else body for body in setup.bodies)
-    label = f'{setup.name} / {body_id} {parameter} {value:.8g}'
+    label = f'{setup.name} / {original.spec.name} {parameter} {value:.8g}'
     return replace(setup, name=label, bodies=bodies)
 
 
@@ -1161,7 +1162,7 @@ def _trajectory_watch(frames, wanted, primary_id):
                         'time': float(frame.time),
                         'kind': 'escape',
                         'bodies': [body_id],
-                        'message': f'{body_id} is unbound from {primary_id}.',
+                        'message': f'{system_names(frame)[body_id]} is unbound from {system_names(frame)[primary_id]}.',
                     })
             if 'capture' not in wanted:
                 continue
@@ -1187,7 +1188,7 @@ def _trajectory_watch(frames, wanted, primary_id):
                         'time': float(frame.time),
                         'kind': 'capture',
                         'bodies': [captured_id, host_id],
-                        'message': f'{captured_id} captured by {host_id}',
+                        'message': f'{system_names(frame)[captured_id]} captured by {system_names(frame)[host_id]}',
                     })
     return found
 

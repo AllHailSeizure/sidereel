@@ -451,7 +451,7 @@ class Scene:
         if particle:
             self.selected_trail_times, self.selected_trail_vertices = self._set_trail(self.selected_trail, body_id, ACCENT)
             times = self.selected_trail_times
-            self.trail_info.set_text((f'Selected {body_id}: {times[0]:.6g}–{times[-1]:.6g} yr / '
+            self.trail_info.set_text((f'Selected {self.prepared.body_specs[index].name} [{body_id}]: {times[0]:.6g}–{times[-1]:.6g} yr / '
                 f'{times[-1]-times[0]:.6g} yr duration\n{len(times)} retained samples → '
                 f'{self.selected_trail_vertices} display vertices (max {MAX_TRAIL_VERTICES})'
                 + (' / earlier history truncated' if self.history and hasattr(self.history[0], 'time')

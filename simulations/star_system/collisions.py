@@ -17,6 +17,7 @@ from collections.abc import Mapping
 
 import numpy as np
 
+from .display_names import system_names
 from .core import G
 from .model import BodySpec
 from .initialization import PreparedSystem
@@ -165,7 +166,8 @@ def _merge_group(prepared, ids):
     # Keep unaffected rows in their original relative order, append the new ID.
     keep = [i for i, body_id in enumerate(prepared.body_ids) if body_id not in ids]
     references = tuple(key if prepared.reference_ids[i] in ids else prepared.reference_ids[i] for i in keep)+(None,)
-    message = (f'Merge ({rule}): {", ".join(ids)} -> {key}. '
+    names = system_names(prepared)
+    message = (f'Merge ({rule}): {", ".join(names[key] for key in ids)} -> {spec.name}. '
                'One remnant keeps the mass and the linear momentum.')
     if rule == 'perfect_merge':
         message += ' Perfect merge is a disclosed option, not a general collision law.'
@@ -378,7 +380,8 @@ def _unmodeled_star(prepared, contact):
     if ids in prepared.open_passages:
         return prepared
     origin = .5*(system.r[i]+system.r[j])
-    message = (f'Unmodeled stellar contact ({rule}): {", ".join(ids)}. '
+    names = system_names(prepared)
+    message = (f'Unmodeled stellar contact ({rule}): {", ".join(names[key] for key in ids)}. '
                'This rule does not merge a star and does not build a nonstellar remnant. '
                'The bodies keep their masses and velocities. While their surfaces stay in contact, '
                'that pair\'s gravity is evaluated at the contact separation so the run can finish. '
@@ -415,7 +418,8 @@ def _graze_pair(prepared, first_id, second_id, speed, impact_parameter):
     origin = (mass_i*system.r[i]+mass_j*system.r[j])/total
     spin = _spin_about(origin, masses, system.r, system.v, (i, j))-_spin_about(origin, masses, positions, velocities, (i, j))
     ids = tuple(sorted((first_id, second_id)))
-    message = (f'Graze ({rule}): {", ".join(ids)}. Impact speed {speed:.6g} AU/yr exceeds mutual escape '
+    names = system_names(prepared)
+    message = (f'Graze ({rule}): {", ".join(names[key] for key in ids)}. Impact speed {speed:.6g} AU/yr exceeds mutual escape '
                f'and the impact parameter is {impact_parameter:.6g}. Both bodies keep their mass. '
                'The normal relative velocity is reversed and the tangential velocity is unchanged. '
                'No fragment body is created.')
@@ -483,10 +487,11 @@ def _fragment_pair(prepared, first_id, second_id, speed, impact_parameter, escap
     child_velocities = np.vstack(rows_v)
     child_masses = np.array(row_masses)
     child_spin = _spin_about(origin, child_masses, child_positions, child_velocities, range(3))
-    message = (f'Fragment ({rule}): {", ".join(ids)} -> {", ".join(keys)}. '
+    names = system_names(prepared)
+    message = (f'Fragment ({rule}): {", ".join(names[key] for key in ids)} -> {", ".join(spec.name for spec in specs)}. '
                f'Impact speed {speed:.6g} AU/yr, mutual escape {escape:.6g} AU/yr, '
                f'impact parameter {impact_parameter:.6g}. '
-               f'Largest remnant {keys[0]} holds {largest_mass:.6g} solar masses. '
+               f'Largest remnant {specs[0].name} holds {largest_mass:.6g} solar masses. '
                f'Two fragment bodies continue. Lost mass {lost_mass:.6g} solar masses is recorded '
                'and is not a body; it leaves at the parents\' center-of-mass velocity. '
                'Parcel ancestry is shared by the tracked descendants.')
@@ -522,8 +527,9 @@ def _absorb_tracers(prepared, absorbed, target_map):
     for particle in sorted(absorbed):
         system = prepared.system
         target = target_map.get(min(absorbed[particle]), min(absorbed[particle]))
+        names = system_names(prepared)
         event = CollisionEvent(system.time, 'absorption', (particle,), None, (particle,), 0., 0.,
-            f'Point tracer {particle} absorbed by {target}; tracer removed with zero mass/momentum feedback; no remnant selection.',
+            f'Point tracer {names[particle]} absorbed by {names[target]}; tracer removed with zero mass/momentum feedback; no remnant selection.',
             target, rule=rule, outcome='absorption', descendant_ids=())
         keep = [i for i, key in enumerate(prepared.body_ids) if key != particle]
         prepared = replace(prepared, system=system.with_state(system.r[keep], system.v[keep], system.time,
@@ -549,7 +555,8 @@ def _ignore_contacts(prepared, contacts):
         passages.append(ids)
         i, j, _direction, distance, _speed, _parameter = _impact_geometry(prepared, ids[0], ids[1])
         origin = .5*(system.r[i]+system.r[j])
-        message = (f'Ignored contact ({_rule_name(prepared)}): {ids[0]} and {ids[1]} overlap at '
+        names = system_names(prepared)
+        message = (f'Ignored contact ({_rule_name(prepared)}): {names[ids[0]]} and {names[ids[1]]} overlap at '
                    f'{distance:.6g} AU. Masses and velocities are unchanged and the run continues.')
         events.append(CollisionEvent(float(system.time), 'ignored', ids, None, ids, 0., 0., message,
                                      rule=_rule_name(prepared), outcome='ignored', descendant_ids=ids,
@@ -568,7 +575,8 @@ def _stop_contact(prepared, contacts):
     system = prepared.system
     ids = tuple(sorted((first_id, second_id)))
     origin = .5*(system.r[i]+system.r[j])
-    message = (f'Stop on contact: {ids[0]} and {ids[1]} met at {float(distance):.6g} AU. '
+    names = system_names(prepared)
+    message = (f'Stop on contact: {names[ids[0]]} and {names[ids[1]]} met at {float(distance):.6g} AU. '
                'The run ends at this contact. No remnant is built.')
     event = CollisionEvent(float(system.time), 'stop', ids, None, ids, 0., 0., message,
                            rule='stop_on_contact', outcome='stop', descendant_ids=ids,
@@ -748,7 +756,8 @@ def _append_passage_logs(prepared, start_state, approaches, resolved):
         end = float(np.linalg.norm(prepared.system.r[prepared.body_ids.index(key[0])]-prepared.system.r[prepared.body_ids.index(key[1])]))
         if not ((start > limit and distance <= limit) or (distance < start*(1-1e-6) and distance < end*(1-1e-6))):
             continue
-        message = (f'Close encounter ({rule}): {key[0]}, {key[1]}. '
+        names = system_names(prepared)
+        message = (f'Close encounter ({rule}): {names[key[0]]}, {names[key[1]]}. '
                    f'Closest approach {distance:.6g} AU at {time:.6g} yr, inside {limit:.6g} AU. No contact.')
         encounter_events.append(CollisionEvent(time, 'close_encounter', key, None, key, 0., 0., message,
                                                rule=rule, outcome='close_encounter', descendant_ids=key,
@@ -776,7 +785,8 @@ def _append_passage_logs(prepared, start_state, approaches, resolved):
                 after = _kepler_elements(prepared.system.r[index]-pr, prepared.system.v[index]-pv, mu)
                 if not _orbit_changed(before, after):
                     continue
-                message = (f'Orbital change ({rule}): {body_id} after encountering {other_id}. '
+                names = system_names(prepared)
+                message = (f'Orbital change ({rule}): {names[body_id]} after encountering {names[other_id]}. '
                            f'semi-major {before[0]:.6g} -> {after[0]:.6g} AU, '
                            f'eccentricity {before[1]:.6g} -> {after[1]:.6g}.')
                 orbital.append(CollisionEvent(float(prepared.system.time), 'orbital_change', (body_id, other_id), None,

@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QSlider, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget, QMenuBar,
     QDialog, QFormLayout, QGroupBox, QMenu, QDialogButtonBox, QSizePolicy,
 )
+from .display_names import display_name
 from .player import (
     INNER_LIMIT_AU, OUTER_LIMIT_AU, OBSERVABLE_LABELS, OBSERVABLES, VIEW_CHOICES, Player, export_overlay_csv, export_overlay_png,
     export_overlay_svg, export_split_gif, export_split_png, load_playback, render, run_caption, run_notes,
@@ -605,12 +606,13 @@ class PlayerShell(QMainWindow):
                 self.state_slider.setMaximum(len(run['samples']) - 1)
                 self.body_combo.clear()
                 self.body_combo.addItem('Choose a body', None)
-                names = {body['id']: body.get('name', body['id']) for body in run.get('bodies', [])}
+                bodies = {body['id']: body for body in run.get('bodies', [])}
+                names = {key: display_name(key, bodies) for key in bodies}
                 for sample in run['samples']:
                     for key in sample['ids']:
-                        names.setdefault(key, key)
+                        names.setdefault(key, display_name(key, bodies))
                 for key, name in names.items():
-                    self.body_combo.addItem(f'{name} ({key})', key)
+                    self.body_combo.addItem(name, key)
                 self.event_menu.clear()
                 events = self._events()
                 self.event_menu.setEnabled(bool(events))

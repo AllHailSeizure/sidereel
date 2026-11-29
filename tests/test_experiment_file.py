@@ -284,6 +284,7 @@ def test_escape_requires_a_bound_to_unbound_transition(speeds, escape_time):
     # At unit separation and total mass 1/G, speed sqrt(2) has zero energy.
     frames = [SimpleNamespace(
         time=index * 0.25, body_ids=('sun', 'visitor'),
+        body_specs=(SimpleNamespace(name='Sun'), SimpleNamespace(name='Visitor')),
         masses=np.array([0.75 / G, 0.25 / G]),
         r=np.array([[0., 0.], [1., 0.]]),
         v=np.array([[0., 0.], [speed, speed]]),
@@ -294,7 +295,7 @@ def test_escape_requires_a_bound_to_unbound_transition(speeds, escape_time):
     else:
         assert events == [{
             'time': escape_time, 'kind': 'escape', 'bodies': ['visitor'],
-            'message': 'visitor is unbound from sun.',
+            'message': 'Visitor is unbound from Sun.',
         }]
 
 
@@ -312,8 +313,10 @@ def test_capture_records_one_unbound_to_bound_pair(pair_ids, masses, captured, h
 
     # Both non-primary bodies are visited by the scan. At unit separation and
     # total mass 1/G, speed 2 is unbound and speed 0.5 is bound.
+    names = {'sun': 'Sun', 'jupiter': 'Jupiter', 'visitor': 'Visitor'}
     frames = [SimpleNamespace(
         time=index * 0.25, body_ids=('sun', *pair_ids),
+        body_specs=tuple(SimpleNamespace(name=names[key]) for key in ('sun', *pair_ids)),
         masses=np.array([0., *masses]) / G,
         r=np.array([[100., 0.], [0., 0.], [1., 0.]]),
         v=np.array([[0., 0.], [0., 0.], [speed, 0.]]), events=(),
@@ -322,7 +325,7 @@ def test_capture_records_one_unbound_to_bound_pair(pair_ids, masses, captured, h
     assert _trajectory_watch(frames[2:3], {'capture'}, 'sun') == []
     expected = [{
         'time': 0.5, 'kind': 'capture', 'bodies': [captured, host],
-        'message': f'{captured} captured by {host}',
+        'message': f'{names[captured]} captured by {names[host]}',
     }]
     assert _trajectory_watch(frames, {'capture'}, 'sun') == expected
     assert collect_watch_events(

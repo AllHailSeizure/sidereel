@@ -8,6 +8,7 @@ from dataclasses import replace
 
 import numpy as np
 
+from .display_names import display_name
 from .history import StateFrame
 from .scenarios import compare_recordings, get_scenario, make_jupiter_comparison
 
@@ -44,8 +45,9 @@ def assumptions_text(setup):
     population = setup.population
     if population is not None:
         settings = population.settings
+        names = {body.id: body.spec for body in setup.bodies}
         lines.append(
-            f'Population {population.id} about {population.reference_id}: {settings.kind}, '
+            f'Population {population.id} about {display_name(population.reference_id, names)}: {settings.kind}, '
             f'count {settings.count}, radius {settings.inner:g}–{settings.outer:g} AU, '
             f'angles {settings.angles}, seed {settings.seed}.')
         lines.append('Rock velocities start as prograde circular two-body guesses about the Sun.')
