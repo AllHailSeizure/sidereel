@@ -145,7 +145,7 @@ class MovieScene:
             ax.set_visible(False)
         if any(visuals.disk is not None for visuals in self.visuals):
             disk = next(visuals.disk for visuals in self.visuals if visuals.disk is not None)
-            legend_entries['gas disk', disk.get_facecolor()] = None
+            legend_entries['Gas disk', disk.get_facecolor()] = None
         self.legend = footer_legend(self.figure, legend_entries)
         footer_height = self.legend.get_window_extent(self.figure.canvas.get_renderer()).height
         bottom = min(.85, max(.08, .015 + (footer_height + 45) / size[1]))
