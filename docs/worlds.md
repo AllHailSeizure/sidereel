@@ -44,8 +44,18 @@ frame, with each planet on its catalog circular orbit's initial ray and each
 star at rest at the origin. For a catalog body shared by worlds with different
 stars, its first world's placement is used throughout. Three-dimensional states
 use the existing preset inclination. Adding a body never recenters the other
-bodies or corrects their momentum. Each world's existing solver and physics
-modules then evolve that world's state independently.
+bodies or corrects their momentum.
+
+Solver selection applies to the whole file. If any world needs the formation
+path (drag, supported close-pass tides, or body detail), every world uses it.
+Multi-world formation builds use adaptive stepping, including when the shared
+`adaptive` setting is false. Otherwise every world uses the Yoshida path and
+the shared step setting. The selected path applies the same contact handling
+to every world; declared collision modules still select their contact outcome.
+With no collision module, formation stops on contact. Physics modules remain
+opt-in per world. Single-world files retain their original solver and step
+settings. Each run's `solver` record discloses `path`, `adaptive`, and
+`collision_mode`; each world's physics report also describes the effective settings.
 
 The output holds every world and every variable value together. An open scan
 stops when any world reaches the requested condition, or the shared run limit

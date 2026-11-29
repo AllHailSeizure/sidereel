@@ -159,6 +159,8 @@ class Experiment:
     adaptive: bool = False
     outside: object | None = None
     worlds: tuple[tuple[str, 'Experiment'], ...] = ()
+    # Runtime selection shared by worlds; not an input physics module.
+    combined_path: bool = False
 
     @property
     def tides_on(self):
@@ -289,10 +291,13 @@ def _build_worlds(experiment):
             placements.setdefault(key, replace(secondary,
                 r=tuple(np.asarray(secondary.r)-primary.r),
                 v=tuple(np.asarray(secondary.v)-primary.v)))
+    combined = any(_uses_combined_path(world) for _, world in experiment.worlds)
+    shared_adaptive = experiment.adaptive or (len(experiment.worlds) > 1 and combined)
     worlds = []
     values = (None,) if experiment.variable is None else experiment.variable.values(
         experiment.scan.max_runs if experiment.scan else _MAX_RUNS)
     for name, world in experiment.worlds:
+        world = replace(world, combined_path=combined, adaptive=shared_adaptive)
         base = _catalog_setup(world.catalog, world.dimensions)
         base = replace(base, bodies=tuple(placements[key] for key in world.catalog))
         worlds.append((name, world, base, []))
@@ -339,8 +344,9 @@ def collect_watch_events(frames, watch, *, status, reason, user_collision, prima
     """Watch-for rows from one finished run, in time order.
 
     Engine collision and tide events keep their own times. Escape is the first
-    sample on which a body is unbound from the primary. Capture is a later
-    sample on which a body is bound to a mass it was unbound from at first sight.
+    sample on which a previously bound body becomes unbound from the primary.
+    Capture is a later sample on which a body is bound to a mass it was unbound
+    from at first sight.
     """
     wanted = set(watch)
     found = []
@@ -610,8 +616,8 @@ def _variable(value, keys, increment):
 
 
 def _uses_combined_path(experiment):
-    """Drag, tides with a contact rule or a 3D state, or a 3D body-detail level, uses formation."""
-    if experiment.drag_on:
+    """Use formation when selected for the file or required by this world."""
+    if experiment.combined_path or experiment.drag_on:
         return True
     if experiment.lasting_tides is True or (experiment.body_detail not in (None, 'point_mass') and experiment.dimensions == 3):
         return True
@@ -769,6 +775,11 @@ def _one_run(experiment, base, value, index, years):
             'value': value,
             'unit': PARAMETER_UNITS[experiment.variable.parameter],
         }
+    record['solver'] = {
+        'path': 'formation' if _uses_combined_path(experiment) else 'yoshida',
+        'adaptive': setup.adaptive,
+        'collision_mode': setup.collision_mode,
+    }
     record['index'] = index
     record['variable'] = variable
     return record
@@ -1045,6 +1056,7 @@ def _trajectory_watch(frames, wanted, primary_id):
         return []
     found = []
     escaped = set()
+    previous_bound = {}
     baseline = {}
     captured = set()
     for frame in frames:
@@ -1057,7 +1069,12 @@ def _trajectory_watch(frames, wanted, primary_id):
                 continue
             if 'escape' in wanted and body_id not in escaped:
                 energy = _specific_energy(frame, primary, index)
-                if energy is not None and energy >= 0:
+                # Escape requires a sampled bound-to-unbound transition, so an
+                # incoming unbound visitor is not an escape at first sight.
+                was_bound = previous_bound.get(body_id, False)
+                if energy is not None:
+                    previous_bound[body_id] = energy < 0
+                if energy is not None and was_bound and energy >= 0:
                     escaped.add(body_id)
                     found.append({
                         'time': float(frame.time),

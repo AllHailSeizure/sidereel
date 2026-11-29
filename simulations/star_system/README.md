@@ -29,6 +29,13 @@ legacy Matplotlib controller or headless export described below.
 
 `sidereel experiment.sidereel` opens the player on a finished recording. The player reads the samples in the file. It does not call the integrator. `sidereel` with no file opens a home screen: the preset sweep files under `experiments/`, the `sidereel --build` command for the one you select, and **Open playback file**. A source `.json` is refused until `--build` has written the `.sidereel` file beside it.
 
+Escape watch events mark the first sampled transition from negative to nonnegative
+specific orbital energy relative to the primary. A visitor that starts unbound
+has no escape event unless it first becomes bound and then becomes unbound again.
+Event times use the recorded samples, without interpolation; each body logs at
+most one escape per run. An open scan waiting for escape can therefore reach its
+run limit when each run starts unbound.
+
 **Sweep** is the default. Up to four synced top-down world panels with orbit trails and one shared time display. The plots use a dark field. A three-dimensional recording uses the same view: the first two components, a top-down projection.
 
 **Overlay** draws every equal-time run on one plot, colored by swept value, with the observable you choose: heliocentric distance (the default), speed, or trajectories only. A halted, cancelled, or otherwise shorter member stays labeled and is omitted from that overlay. A completed run that recorded a collision stays in the overlay and is marked with when and why. **File > Export analysis** exports PNG, SVG, and CSV.

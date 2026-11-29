@@ -115,8 +115,11 @@ def test_world_open_scan_keeps_values_aligned():
     value['experiment']['independent_variable'] = dict(parameter='speed', body='earth', start=2.)
     value['experiment']['open_scan'] = dict(increment=0.1, until='escape', years=0.002, max_runs=3)
     playback = build_experiment(_decode(value))
-    assert playback['scan']['stopped_because'] == 'condition'
-    assert [len(world['runs']) for world in playback['worlds']] == [1, 1]
+    assert playback['scan']['stopped_because'] == 'max_runs'
+    assert [len(world['runs']) for world in playback['worlds']] == [3, 3]
+    for world in playback['worlds']:
+        assert [run['variable']['value'] for run in world['runs']] == pytest.approx([2., 2.1, 2.2])
+        assert all(run['events'] == [] for run in world['runs'])
 
 
 def test_qt_world_views_navigation_and_shared_selector(tmp_path, monkeypatch):
@@ -221,3 +224,39 @@ def test_qt_world_keeps_branched_comparison_and_exact_sample_inspection(tmp_path
     finally:
         window.close()
         app.processEvents()
+
+
+@pytest.mark.parametrize('module', ['none', 'tides', 'gas_dust_drag', 'body_detail'])
+@pytest.mark.parametrize('scan', [False, True])
+def test_build_selects_one_solver_for_every_world(module, scan):
+    value = document(dimensions=3)
+    physics = value['worlds'][1]['physics']
+    physics['tides'] = False
+    if module != 'none':
+        physics[module] = 'spin' if module == 'body_detail' else True
+    if scan:
+        value['experiment']['watch_for'] = ['escape']
+        value['experiment']['fixed_duration'] = None
+        value['experiment']['independent_variable'] = dict(parameter='speed', body='earth', start=1.)
+        value['experiment']['open_scan'] = dict(increment=0.01, until='escape', years=0.002, max_runs=2)
+    playback = build_experiment(_decode(value))
+    expected = dict(path='yoshida', adaptive=False, collision_mode='none') if module == 'none' else dict(
+        path='formation', adaptive=True, collision_mode='stop_on_contact')
+    for world in playback['worlds']:
+        assert world['physics']['path'] == expected['path']
+        assert world['physics']['adaptive'] == expected['adaptive']
+        assert world['physics']['engine_collision_mode'] == expected['collision_mode']
+        assert len(world['runs']) == 2
+        for run in world['runs']:
+            assert run['solver'] == expected
+            assert run['status'] == 'complete'
+
+
+@pytest.mark.parametrize('module', [False, True])
+def test_single_world_retains_solver_and_step_control(module):
+    value = document(1, dimensions=3)
+    value['worlds'][0]['physics']['gas_dust_drag'] = module
+    playback = build_experiment(_decode(value))
+    assert playback['runs'][0]['solver'] == dict(
+        path='formation' if module else 'yoshida', adaptive=False,
+        collision_mode='stop_on_contact' if module else 'none')
