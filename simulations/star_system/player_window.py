@@ -422,7 +422,7 @@ class PlayerShell(QMainWindow):
         if title not in self.inspection_pages:
             browser = QTextBrowser()
             browser.setOpenLinks(False)
-            browser.anchorClicked.connect(lambda url: self._scrub_event(int(url.path())))
+            browser.anchorClicked.connect(lambda url: self._scrub_event(url.path()))
             self.inspection_pages[title] = browser
             self.inspector_tabs.addTab(browser, title)
         return self.inspection_pages[title]
@@ -719,45 +719,42 @@ class PlayerShell(QMainWindow):
                                + (str(parent) if common else 'not recorded / different checkpoints'))
                 details.extend(row.text for row in flatten([member['samples'][0] for member in (left, right)], 'Starting states'))
             content = []
-            status_rows = []
             event_content = {title: [] for title in self.inspection_pages if title != 'Status'}
-            world = self.worlds[self.full_world]
-            for section in sections(run, world['name'], experiment=self.player.playback.get('experiment'),
-                                    scan=self.player.playback.get('scan')):
-                if section.title == 'Status':
-                    status_rows = [f'<li>{escape(row.text)}</li>' for row in section.rows]
-                if section.title == 'Events':
-                    for row in section.rows:
-                        if row.event_index is None:
+            for world_index, world in enumerate(self.worlds):
+                for run_index, member in enumerate(world['runs']):
+                    # Branch aliases can repeat a run to match the sweep length.
+                    if any(member is previous for previous in world['runs'][:run_index]):
+                        continue
+                    events = recorded_events(member)
+                    for section in sections(member, world['name'], experiment=self.player.playback.get('experiment'),
+                                            scan=self.player.playback.get('scan')):
+                        if section.title == 'Events':
+                            for row in section.rows:
+                                if row.event_index is None:
+                                    continue
+                                event = events[row.event_index - 1]
+                                category = event_category(event.get('kind', 'event'))
+                                self._inspection_page(category)
+                                href = f'event/{world_index}/{run_index}/{row.event_index}'
+                                event_content.setdefault(category, []).append(
+                                    f'<li><a href="{href}">{escape(world["name"])} · {escape(row.text)}</a></li>')
                             continue
-                        event = self._events()[row.event_index - 1]
-                        kind = event.get('kind', 'event')
-                        category = event_category(kind)
-                        self._inspection_page(category)
-                        event_content.setdefault(category, []).append(
-                            f'<li><a href="{row.event_index}">{escape(row.text)}</a></li>')
-                    continue
-                content.append(f'<h3 style="margin: 6px 0">{escape(section.title)}</h3><ul>')
-                for row in section.rows:
-                    text = escape(row.text)
-                    if row.event_index is not None:
-                        text = f'<a style="color: #B08D57" href="{row.event_index}">{text}</a>'
-                    content.append(f'<li title="{escape(row.tooltip, quote=True)}">{text}</li>')
-                content.append('</ul>')
+                        content.append(f'<h3 style="margin: 6px 0">{escape(world["name"])} · '
+                                       f'{escape(section.title)}</h3><ul>')
+                        for row in section.rows:
+                            content.append(f'<li title="{escape(row.tooltip, quote=True)}">{escape(row.text)}</li>')
+                        content.append('</ul>')
+                        if section.title == 'Status' and member.get('status', 'incomplete') not in ('complete', 'running'):
+                            event_content['Run errors'].extend(
+                                f'<li>{escape(world["name"])} · {escape(row.text)}</li>' for row in section.rows)
             if details:
                 content.append('<h3>Body / comparison</h3><ul>')
                 content.extend(f'<li>{escape(text)}</li>' for text in details)
                 content.append('</ul>')
-            if run.get('status', 'incomplete') not in ('complete', 'running'):
-                event_content['Run errors'].extend(status_rows)
             for title, rows in event_content.items():
-                browser = self.inspection_pages[title]
-                position = 0 if run_changed else browser.verticalScrollBar().value()
-                browser.setHtml('<ul>' + ''.join(rows) + '</ul>' if rows else 'None recorded')
-                browser.verticalScrollBar().setValue(position)
-            scroll = 0 if run_changed else self.inspection.verticalScrollBar().value()
-            self.inspection.setHtml(''.join(content))
-            self.inspection.verticalScrollBar().setValue(scroll)
+                self._set_inspection_html(self.inspection_pages[title],
+                                          '<ul>' + ''.join(rows) + '</ul>' if rows else 'None recorded')
+            self._set_inspection_html(self.inspection, ''.join(content))
 
         finally:
             self._syncing = False
@@ -772,10 +769,34 @@ class PlayerShell(QMainWindow):
         self._sync_transport()
         self._redraw()
 
-    def _scrub_event(self, index):
-        if index <= 0:
+    @staticmethod
+    def _set_inspection_html(browser, html):
+        # Focus and clock changes must not replace the document or reset scrolling.
+        if browser.property('recorded_html') == html:
             return
-        self.player.seek(float(self._events()[index - 1]['time']))
+        position = browser.verticalScrollBar().value()
+        browser.setHtml(html)
+        browser.setProperty('recorded_html', html)
+        browser.verticalScrollBar().setValue(position)
+
+    def _scrub_event(self, index):
+        if isinstance(index, str) and index.startswith('event/'):
+            _, world_index, run_index, event_index = index.split('/')
+            world_index, run_index, event_index = int(world_index), int(run_index), int(event_index)
+            slot = next((slot for slot, world in enumerate(self.panel_worlds) if world == world_index),
+                        self.focused_slot)
+            self.full_world = world_index
+            self.panel_worlds[slot] = world_index
+            self._focus_slot(slot)
+            self.player.comparing = False
+            self.player.set_run(run_index)
+            event = recorded_events(self.player.current)[event_index - 1]
+        else:
+            index = int(index)
+            if index <= 0:
+                return
+            event = self._events()[index - 1]
+        self.player.seek(float(event['time']))
         self._sync_transport()
         self._redraw()
 

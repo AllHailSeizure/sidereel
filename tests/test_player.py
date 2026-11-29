@@ -567,7 +567,7 @@ def test_inspector_event_categories_keep_seek_links(tmp_path):
         for index, kind in enumerate(kinds):
             browser = window.inspection_pages[event_category(kind)]
             assert kind.replace('_', ' ').capitalize() in browser.toPlainText()
-            browser.anchorClicked.emit(QUrl(str(index + 1)))
+            browser.anchorClicked.emit(QUrl(f'event/0/0/{index + 1}'))
             assert window.player.time == (index + 1) / 20
         assert 'Unresolved calculation' in window.inspection_pages['Run errors'].toPlainText()
         assert 'Close encounter' not in window.inspection_pages['Run errors'].toPlainText()
