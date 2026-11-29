@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (
     QApplication, QGridLayout, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout,
     QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
     QSlider, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget, QMenuBar,
-    QColorDialog, QGroupBox, QScrollArea, QDialog, QFormLayout, QTabWidget, QMenu, QDialogButtonBox, QSizePolicy,
+    QColorDialog, QScrollArea, QDialog, QFormLayout, QTabWidget, QMenu, QDialogButtonBox, QSizePolicy,
 )
 from .branding import STYLE, app_icon, apply_branding, create_splash
 from .display_names import display_name
@@ -399,26 +399,24 @@ class PlayerShell(QMainWindow):
         self.inspector_tabs.setMaximumWidth(360)
         self.inspector_tabs.setStyleSheet(
             'QTabWidget#inspector, QTabWidget#inspector::pane, '
-            'QTabWidget#inspector QTextBrowser { background: #2E2722; }')
+            'QTabWidget#inspector QTextBrowser, QWidget#body_colors_page, '
+            'QWidget#body_colors_content { background: #2E2722; }')
         self.inspection_pages = {}
         for title in ('Status', 'Captures', 'Collisions', 'Close encounters', 'Escapes', 'Run errors'):
             self._inspection_page(title)
         self.inspection = self.inspection_pages['Status']
         outer.addWidget(self.inspector_tabs, 1)
         self._inspection_run = None
-        self.body_colors_group = QGroupBox('Body colors')
+        self.body_colors_page = QScrollArea()
+        self.body_colors_page.setObjectName('body_colors_page')
+        self.body_colors_page.setWidgetResizable(True)
         self.body_colors_form = QFormLayout()
         content = QWidget()
+        content.setObjectName('body_colors_content')
         content.setLayout(self.body_colors_form)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(content)
-        scroll.setMaximumHeight(260)
-        group_layout = QVBoxLayout(self.body_colors_group)
-        group_layout.addWidget(scroll)
+        self.body_colors_page.setWidget(content)
+        self.inspector_tabs.addTab(self.body_colors_page, 'Color')
         self.body_color_buttons = {}
-        self.body_colors_group.hide()
-        settings.addRow(self.body_colors_group)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.settings.hide)
         settings.addRow(close)
@@ -437,7 +435,6 @@ class PlayerShell(QMainWindow):
             self.body_colors_form.addRow(name, button)
             self.body_color_buttons[name] = button
             self._style_body_color(name, color)
-        self.body_colors_group.setVisible(bool(self.body_color_buttons))
 
     def _style_body_color(self, name, color):
         button = self.body_color_buttons[name]

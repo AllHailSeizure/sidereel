@@ -515,7 +515,7 @@ def test_distance_modes_and_side_inspector(tmp_path, view):
         assert not hasattr(window, 'grid_check')
         assert '#2E2722' in window.inspector_tabs.styleSheet()
         assert [window.inspector_tabs.tabText(i) for i in range(window.inspector_tabs.count())] == [
-            'Status', 'Captures', 'Collisions', 'Close encounters', 'Escapes', 'Run errors']
+            'Status', 'Captures', 'Collisions', 'Close encounters', 'Escapes', 'Run errors', 'Color']
         inspector_left = window.inspector_tabs.mapTo(window.board, window.inspector_tabs.rect().topLeft()).x()
         assert window.world_stack.mapTo(window.board, window.world_stack.rect().topRight()).x() < inspector_left
         assert window.state_slider.mapTo(window.board, window.state_slider.rect().topRight()).x() < inspector_left
@@ -622,14 +622,32 @@ def test_qt_body_color_picker_is_render_only_and_resets(tmp_path, monkeypatch):
     from simulations.star_system.player_window import PlayerShell
     app = QApplication.instance() or QApplication([])
     path = tmp_path / 'colors.sidereel'
-    path.write_text(json.dumps(_playback(_run(0))))
+    from copy import deepcopy
+    run = _run(0)
+    other = deepcopy(run)
+    other['bodies'].append(_body('mars', 'planet', '#cc5533'))
+    playback = _playback(run)
+    playback['worlds'] = [
+        dict(name='Visible', runs=[run], physics={}),
+        dict(name='Other', runs=[other], physics={}),
+    ]
+    path.write_text(json.dumps(playback))
     window = PlayerShell(path)
     window.timer.stop()
     try:
-        window._show_settings()
+        window.panel_worlds = [0, -1, -1, -1]
+        window._redraw()
+        window.show()
+        window.inspector_tabs.setCurrentWidget(window.body_colors_page)
         app.processEvents()
-        assert set(window.body_color_buttons) == {'sun', 'earth'}
-        assert all(window.settings.isAncestorOf(b) for b in window.body_color_buttons.values())
+        assert set(window.body_color_buttons) == {'sun', 'earth', 'mars'}
+        assert 'Color' not in window.inspection_pages
+        assert all(window.body_colors_page.isAncestorOf(b) for b in window.body_color_buttons.values())
+        assert all(not window.settings.isAncestorOf(b) for b in window.body_color_buttons.values())
+        assert window.body_color_buttons['mars'].isVisible()
+        window._swap_world(0, 1)
+        window._swap_world(0, 0)
+        assert set(window.body_color_buttons) == {'sun', 'earth', 'mars'}
         before = json.dumps(window.player.playback)
         current = window.player.current
         samples = current['samples']
