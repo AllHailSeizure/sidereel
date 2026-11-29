@@ -11,7 +11,7 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
 from .player import load_playback, run_caption
-from .panel_visuals import BACKGROUND, FOOTER, PanelVisuals, body_color, body_dot
+from .panel_visuals import AXIS, BACKGROUND, FOOTER, FOOTER_INK, PanelVisuals, TITLE, body_color, body_dot
 
 
 def interpolate_positions(samples, time):
@@ -84,10 +84,10 @@ class MovieScene:
             visuals = PanelVisuals(ax, run)
             ax.set(xlim=(low[0] - margin, high[0] + margin), ylim=(low[1] - margin, high[1] + margin),
                    xlabel='x (AU)', ylabel='y (AU)', aspect='equal')
-            ax.set_title(f'{name} · {run_caption(run)}', color='#e7eff7', fontsize=10)
-            ax.tick_params(colors='#a9bdd0', labelsize=7)
-            ax.xaxis.label.set_color('#a9bdd0')
-            ax.yaxis.label.set_color('#a9bdd0')
+            ax.set_title(f'{name} · {run_caption(run)}', color=TITLE, fontsize=10)
+            ax.tick_params(colors=AXIS, labelsize=7)
+            ax.xaxis.label.set_color(AXIS)
+            ax.yaxis.label.set_color(AXIS)
             metadata = {body['id']: body for body in run.get('bodies', [])}
             keys = dict.fromkeys(key for sample in run['samples'] for key in sample['ids'])
             artists = {}
@@ -101,9 +101,9 @@ class MovieScene:
             self.visuals.append(visuals)
         for ax in axes[len(selected):]:
             ax.set_visible(False)
-        self.figure.text(.5, .025, FOOTER, ha='center', color='#8298b0', fontsize=7,
+        self.figure.text(.5, .025, FOOTER, ha='center', color=FOOTER_INK, fontsize=7,
                          wrap=True, gid='panel-legend')
-        self.clock = self.figure.suptitle('', color='#e7eff7')
+        self.clock = self.figure.suptitle('', color=TITLE)
         self.figure.subplots_adjust(left=.09, right=.97, bottom=.08, top=.90, hspace=.35, wspace=.30)
 
     def draw(self, time):

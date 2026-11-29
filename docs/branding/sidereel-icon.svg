@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="136.03093mm"
+   height="67.235855mm"
+   viewBox="0 0 136.03093 67.235855"
+   version="1.1"
+   id="svg1"
+   inkscape:version="1.4.2 (f4327f4, 2025-05-13)"
+   sodipodi:docname="Sidereel.svg"
+   inkscape:export-batch-path="D:\Libraries\science"
+   inkscape:export-batch-name="Sidereel"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     inkscape:zoom="1.4803312"
+     inkscape:cx="409.36784"
+     inkscape:cy="581.28883"
+     inkscape:current-layer="layer1"
+     inkscape:export-bgcolor="#ffffff00" />
+  <defs
+     id="defs1" />
+  <g
+     inkscape:groupmode="layer"
+     id="layer4"
+     inkscape:label="App Icon"
+     style="display:inline"
+     transform="translate(-34.965331,-215.11588)">
+    <g
+       id="g20-0"
+       style="stroke:none"
+       transform="translate(-9.2588209,118.05375)">
+      <rect
+         style="opacity:1;fill:#2e2722;fill-opacity:1;stroke:none;stroke-width:1.14295;stroke-linecap:round;stroke-dasharray:none;stroke-opacity:1"
+         id="rect2-9"
+         width="24.390141"
+         height="27.11429"
+         x="114.98312"
+         y="117.12286" />
+      <rect
+         style="opacity:1;fill:#372e29;fill-opacity:1;stroke:none;stroke-width:1;stroke-linecap:round;stroke-opacity:1"
+         id="rect1-0"
+         width="87.051849"
+         height="67.235756"
+         x="44.224152"
+         y="97.062126"
+         rx="12.7"
+         ry="12.7" />
+      <path
+         d="m 56.924174,97.062292 c -7.0358,0 -12.7,5.664198 -12.7,12.699998 v 41.83569 c 0,7.0358 5.6642,12.7 12.7,12.7 h 61.652046 c 6.40667,0 11.67605,-4.69639 12.5672,-10.84843 -36.582484,-1.57436 -56.644901,-6.19669 -70.374519,-56.387258 z"
+         style="opacity:1;fill:#2e2722;stroke-linecap:round"
+         id="path8-0" />
+      <path
+         d="m 172.56098,97.062292 -33.18764,20.060788 v 27.11411 l 33.18764,20.06079 z"
+         style="opacity:1;fill:#b08d57;fill-opacity:1;stroke:none;stroke-width:1;stroke-linejoin:bevel;stroke-dasharray:none;stop-color:#000000;stop-opacity:1"
+         id="path9-6"
+         sodipodi:nodetypes="ccccc" />
+      <path
+         d="m 172.56098,97.062292 v 67.235688 h 7.6941 V 97.062292 Z"
+         style="opacity:1;fill:#372e29;fill-opacity:1;stroke:none;stroke-width:1;stroke-dasharray:none;stop-color:#000000;stop-opacity:1"
+         id="path10-1" />
+      <g
+         id="g1-3"
+         transform="translate(0,-0.23397191)">
+        <rect
+           style="opacity:1;fill:#b08d57;fill-opacity:1;stroke:none;stroke-width:1.54339;stroke-linecap:round;stroke-linejoin:bevel;stroke-dasharray:none;stroke-opacity:1"
+           id="rect23-8"
+           width="73.054344"
+           height="16.177021"
+           x="51.222904"
+           y="105.36296" />
+      </g>
+      <circle
+         style="fill:#b08d57;fill-opacity:1;fill-rule:evenodd;stroke:none;stroke-width:0.252467"
+         id="path3-4"
+         cx="54.111916"
+         cy="148.67873"
+         r="5.5"
+         transform="translate(6.8791668)" />
+    </g>
+  </g>
+</svg>

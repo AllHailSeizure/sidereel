@@ -6,8 +6,13 @@ from matplotlib.patches import Circle, Wedge
 
 from .formation import _sample_energy
 
-BACKGROUND = '#070d18'
-PANEL = '#0b1422'
+BACKGROUND = '#1E1A17'
+PANEL = '#1E1A17'
+GRID = '#7A6E62'
+ORBIT = '#8C7B68'
+AXIS = '#C9B89A'
+TITLE = '#F2E6CF'
+FOOTER_INK = '#B8A890'
 COLORS = {'sun': '#ffd56a', 'jupiter': '#d5aa85', 'visitor': '#7ed0ff'}
 FOOTER = 'Gold Sun · Tan Jupiter · Cyan visitor · Shaded ring is the giant-orbit gas disk'
 
@@ -33,7 +38,7 @@ class PanelVisuals:
         self.run = run
         ax.set_facecolor(PANEL)
         self.orbit = Circle((0, 0), 5.204, fill=False, linestyle=':', linewidth=.7,
-                            edgecolor='#1e3048', zorder=1, gid='jupiter-orbit')
+                            edgecolor=ORBIT, zorder=1, gid='jupiter-orbit')
         ax.add_patch(self.orbit)
         self.disk = None
         if run.get('physics', {}).get('gas_dust_drag', False):
