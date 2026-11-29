@@ -298,6 +298,38 @@ def test_escape_requires_a_bound_to_unbound_transition(speeds, escape_time):
         }]
 
 
+@pytest.mark.parametrize(('pair_ids', 'masses', 'captured', 'host'), [
+    (('jupiter', 'visitor'), (0.75, 0.25), 'visitor', 'jupiter'),
+    (('visitor', 'jupiter'), (0.25, 0.75), 'visitor', 'jupiter'),
+    (('visitor', 'jupiter'), (0.5, 0.5), 'jupiter', 'visitor'),
+    (('jupiter', 'visitor'), (0.5, 0.5), 'jupiter', 'visitor'),
+])
+def test_capture_records_one_unbound_to_bound_pair(pair_ids, masses, captured, host):
+    from types import SimpleNamespace
+
+    from simulations.star_system.core import G
+    from simulations.star_system.experiment_file import _trajectory_watch, collect_watch_events
+
+    # Both non-primary bodies are visited by the scan. At unit separation and
+    # total mass 1/G, speed 2 is unbound and speed 0.5 is bound.
+    frames = [SimpleNamespace(
+        time=index * 0.25, body_ids=('sun', *pair_ids),
+        masses=np.array([0., *masses]) / G,
+        r=np.array([[100., 0.], [0., 0.], [1., 0.]]),
+        v=np.array([[0., 0.], [0., 0.], [speed, 0.]]), events=(),
+    ) for index, speed in enumerate((2, 2, 0.5, 2, 0.5))]
+    assert _trajectory_watch(frames[:2], {'capture'}, 'sun') == []
+    assert _trajectory_watch(frames[2:3], {'capture'}, 'sun') == []
+    expected = [{
+        'time': 0.5, 'kind': 'capture', 'bodies': [captured, host],
+        'message': f'{captured} captured by {host}',
+    }]
+    assert _trajectory_watch(frames, {'capture'}, 'sun') == expected
+    assert collect_watch_events(
+        frames, ('capture',), status='complete', reason='',
+        user_collision='none', primary_id='sun') == expected
+
+
 def test_build_open_scan_stops_at_max_runs_when_the_condition_is_absent(tmp_path):
     playback, _output = _build(
         tmp_path, bodies=('sun', 'earth'), watch=('escape',),
