@@ -176,6 +176,7 @@ class Player:
 
     def __init__(self, playback):
         self.playback = load_playback(playback)
+        self.body_color_overrides = {}
         self.runs = self.playback['runs']
         self.view = VIEW_SWEEP
         self.observable = 'radius'
@@ -394,13 +395,13 @@ def _render(player, figure):
                     text.remove()
         return
     if player.view == VIEW_INNER_OUTER:
-        _split(figure, player.current, _shown_time(player.current, player.time))
+        _split(figure, player.current, _shown_time(player.current, player.time), player.body_color_overrides)
         return
     figure.subplots_adjust(left=0.04, right=0.98, top=0.9, bottom=0.14)
     axis = figure.add_subplot(1, 1, 1)
     _draw_run(axis, player.current, _shown_time(player.current, player.time), axes_values=_distance_mode(player) != 'off',
               title=run_caption(player.current), stamp=not getattr(player, 'panel_render', False),
-              limits=getattr(player, 'axis_limit', None))
+              limits=getattr(player, 'axis_limit', None), overrides=player.body_color_overrides)
     if getattr(player, 'panel_render', False):
         figure.subplots_adjust(left=0.12, right=0.96, top=0.94, bottom=0.24)
         axis.set_title('')
@@ -544,9 +545,9 @@ def _comparison_sweep(figure, player):
     left = player.runs[player.left_index]
     right = player.runs[player.right_index]
     _draw_run(left_axis, left, _shown_time(left, player.time), axes_values=False,
-              title='Left · ' + run_caption(left), stamp=True)
+              title='Left · ' + run_caption(left), stamp=True, overrides=player.body_color_overrides)
     _draw_run(right_axis, right, _shown_time(right, player.time), axes_values=False,
-              title='Right · ' + run_caption(right), stamp=True)
+              title='Right · ' + run_caption(right), stamp=True, overrides=player.body_color_overrides)
 
 
 def _comparison_split(figure, player):
@@ -554,11 +555,12 @@ def _comparison_split(figure, player):
     axes = figure.subplots(2, 2)
     left = player.runs[player.left_index]
     right = player.runs[player.right_index]
-    _draw_pair(axes[:, 0], left, _shown_time(left, player.time), 'Left · ' + run_caption(left))
-    _draw_pair(axes[:, 1], right, _shown_time(right, player.time), 'Right · ' + run_caption(right))
+    _draw_pair(axes[:, 0], left, _shown_time(left, player.time), 'Left · ' + run_caption(left), player.body_color_overrides)
+    _draw_pair(axes[:, 1], right, _shown_time(right, player.time), 'Right · ' + run_caption(right), player.body_color_overrides)
 
 
 def _overlay(figure, player):
+    from .panel_visuals import body_color
     if player.observable == 'trajectory':
         figure.subplots_adjust(left=0.08, right=0.98, top=0.88, bottom=0.14)
         trail_axis = figure.add_subplot(1, 1, 1)
@@ -584,8 +586,12 @@ def _overlay(figure, player):
             xs, ys, _times = _series(run, when, body_id)
             if len(xs) < 1:
                 continue
-            kind = (_bodies(run).get(body_id) or {}).get('kind')
-            trail_axis.plot(xs, ys, color=color, linewidth=0.45 if kind == 'particle' else 1.25,
+            bodies = _bodies(run)
+            kind = (bodies.get(body_id) or {}).get('kind')
+            name = display_name(body_id, bodies)
+            chosen = (body_color(body_id, color, player.body_color_overrides, name=name)
+                      if name in player.body_color_overrides else color)
+            trail_axis.plot(xs, ys, color=chosen, linewidth=0.45 if kind == 'particle' else 1.25,
                             label=run_caption(run, player.playback.get('experiment')) if first else None, solid_capstyle='round')
             first = False
             labeled = True
@@ -593,7 +599,10 @@ def _overlay(figure, player):
             for body_id in _observable_ids(run):
                 times, values = _scalar(run, when, body_id, player.observable)
                 if times:
-                    scalar_axis.plot(times, values, color=color, linewidth=1.15)
+                    name = display_name(body_id, _bodies(run))
+                    chosen = (body_color(body_id, color, player.body_color_overrides, name=name)
+                              if name in player.body_color_overrides else color)
+                    scalar_axis.plot(times, values, color=chosen, linewidth=1.15)
     if labeled:
         legend = trail_axis.legend(frameon=False, fontsize=8)
         for text in legend.get_texts():
@@ -612,18 +621,18 @@ def _overlay(figure, player):
                     color=DURATION, fontsize=11, gid='duration')
 
 
-def _split(figure, run, time):
+def _split(figure, run, time, overrides=None):
     figure.subplots_adjust(left=0.07, right=0.98, top=0.84, bottom=0.14, wspace=0.22)
     inner, outer = figure.subplots(1, 2)
-    _draw_pair((inner, outer), run, time, '')
+    _draw_pair((inner, outer), run, time, '', overrides)
     figure.suptitle(run_caption(run), color=GOLD, fontsize=14)
     figure.text(0.5, 0.02, _duration_text(run, time), ha='center', va='bottom', color=DURATION, fontsize=11, gid='duration')
 
 
-def _draw_pair(axes, run, time, caption):
+def _draw_pair(axes, run, time, caption, overrides=None):
     inner, outer = axes
-    _draw_run(inner, run, time, axes_values=True, title='Inner solar system', limits=INNER_LIMIT_AU, stamp=False)
-    _draw_run(outer, run, time, axes_values=True, title='Outer solar system', limits=OUTER_LIMIT_AU, stamp=False)
+    _draw_run(inner, run, time, axes_values=True, title='Inner solar system', limits=INNER_LIMIT_AU, stamp=False, overrides=overrides)
+    _draw_run(outer, run, time, axes_values=True, title='Outer solar system', limits=OUTER_LIMIT_AU, stamp=False, overrides=overrides)
     inner.set_title('Inner solar system', color=DURATION, fontsize=11)
     outer.set_title('Outer solar system', color=DURATION, fontsize=11)
     if caption:
@@ -631,7 +640,7 @@ def _draw_pair(axes, run, time, caption):
                    color=GOLD, fontsize=12, clip_on=False)
 
 
-def _draw_run(axis, run, time, *, axes_values, title, limits=None, stamp=False):
+def _draw_run(axis, run, time, *, axes_values, title, limits=None, stamp=False, overrides=None):
     _style_dark(axis, axes_values=axes_values)
     axis.set_aspect('equal', adjustable='box' if limits is not None else 'datalim')
     from .panel_visuals import PanelVisuals, body_color, body_dot
@@ -644,12 +653,12 @@ def _draw_run(axis, run, time, *, axes_values, title, limits=None, stamp=False):
             continue
         body = bodies.get(body_id) or {}
         color = body.get('color') if isinstance(body.get('color'), str) and body.get('color') else _PALETTE[number % len(_PALETTE)]
-        color = body_color(body_id, color)
+        color = body_color(body_id, color, overrides, name=display_name(body_id, bodies))
         kind = body.get('kind')
         axis.plot(xs, ys, color=color, linewidth=0.55 if kind == 'particle' else 1.35, solid_capstyle='round')
         if body_id in _samples_until(run, time)[-1]['ids']:
             positions[body_id] = (xs[-1], ys[-1])
-            body_dot(axis, body_id, dict(body, color=color)).set_offsets([positions[body_id]])
+            body_dot(axis, body_id, dict(body, color=color), overrides).set_offsets([positions[body_id]])
     visuals.update(time, positions)
     notes = run_notes(run)
     if notes:

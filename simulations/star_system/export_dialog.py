@@ -12,9 +12,10 @@ from .player import run_caption
 
 
 class ExportDialog(QDialog):
-    def __init__(self, source, playback, parent=None, run_index=0):
+    def __init__(self, source, playback, parent=None, run_index=0, body_color_overrides=None):
         super().__init__(parent)
         self.source = source
+        self.body_color_overrides = body_color_overrides
         self.setWindowTitle('Export movie')
         form = QFormLayout(self)
         self.format = QComboBox()
@@ -76,6 +77,7 @@ class ExportDialog(QDialog):
             export_movie(self.source, self.output.text(), format=self.format.currentText(),
                          layout=self.layout_choice.currentText(), worlds=worlds,
                          run_index=self.variable.currentData(), fps=self.fps.value(),
+                         body_color_overrides=self.body_color_overrides,
                          years_per_frame=self.step.value(), size=(self.width_box.value(), self.height_box.value()))
         except (ValueError, OSError, RuntimeError) as exc:
             QMessageBox.warning(self, 'Export movie', str(exc))

@@ -109,7 +109,7 @@ def footer_legend(figure, entries):
 class MovieScene:
     """Reusable Agg scene; axes stay fixed throughout the recording."""
 
-    def __init__(self, selected, layout='auto', size=(960, 960)):
+    def __init__(self, selected, layout='auto', size=(960, 960), body_color_overrides=None):
         self.selected = selected
         self.figure = Figure(figsize=(size[0] / 100, size[1] / 100), dpi=100, facecolor=BACKGROUND)
         FigureCanvasAgg(self.figure)
@@ -134,10 +134,11 @@ class MovieScene:
             artists = {}
             for key in keys:
                 body = metadata.get(key, {})
-                color = body_color(key, body.get('color') or '#80cfcb')
+                color = body_color(key, body.get('color') or '#80cfcb', body_color_overrides,
+                                   name=display_name(key, metadata))
                 legend_entries[display_name(key, metadata), to_rgba(color)] = None
                 trail, = ax.plot([], [], color=color, alpha=.5, linewidth=.9)
-                dot = body_dot(ax, key, body)
+                dot = body_dot(ax, key, body, body_color_overrides)
                 artists[key] = trail, dot
             self.panels.append((run, artists))
             self.visuals.append(visuals)
@@ -171,7 +172,7 @@ class MovieScene:
 
 
 def export_movie(source, output, *, format=None, layout='auto', worlds=None, variable_value=None,
-                 run_index=0, fps=24, years_per_frame=.01, size=(960, 960)):
+                 run_index=0, fps=24, years_per_frame=.01, size=(960, 960), body_color_overrides=None):
     """Write a GIF (Pillow) or MP4 (ffmpeg), without running any physics."""
     output = Path(output)
     format = (format or output.suffix.lstrip('.')).lower()
@@ -186,7 +187,7 @@ def export_movie(source, output, *, format=None, layout='auto', worlds=None, var
     if format == 'mp4' and not shutil.which('ffmpeg'):
         raise ValueError('MP4 export requires ffmpeg on PATH. Install ffmpeg or choose GIF.')
     selected = select_runs(load_playback(source), worlds, variable_value, run_index)
-    scene = MovieScene(selected, layout, size)
+    scene = MovieScene(selected, layout, size, body_color_overrides)
     start = min(run['samples'][0]['time'] for _, run in selected)
     end = max(run['samples'][-1]['time'] for _, run in selected)
     intervals = (end - start) / years_per_frame

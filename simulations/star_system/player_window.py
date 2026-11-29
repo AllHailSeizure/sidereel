@@ -12,12 +12,12 @@ from pathlib import Path
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 from PyQt6.QtCore import Qt, QTimer, QSize
-from PyQt6.QtGui import QActionGroup, QShortcut, QKeySequence
+from PyQt6.QtGui import QActionGroup, QShortcut, QKeySequence, QColor
 from PyQt6.QtWidgets import (
     QApplication, QGridLayout, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout,
     QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
     QSlider, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget, QMenuBar,
-    QDialog, QFormLayout, QTabWidget, QMenu, QDialogButtonBox, QSizePolicy,
+    QColorDialog, QScrollArea, QDialog, QFormLayout, QTabWidget, QMenu, QDialogButtonBox, QSizePolicy,
 )
 from .branding import STYLE, app_icon, apply_branding, create_splash
 from .display_names import display_name
@@ -203,7 +203,8 @@ class PlayerShell(QMainWindow):
             return
         from .export_dialog import ExportDialog
         ExportDialog(self.playback_path, load_playback(self.playback_path), self,
-                     run_index=self.player.run_index).exec()
+                     run_index=self.player.run_index,
+                     body_color_overrides=self.player.body_color_overrides).exec()
 
     def _home(self):
         page = QWidget()
@@ -398,17 +399,62 @@ class PlayerShell(QMainWindow):
         self.inspector_tabs.setMaximumWidth(360)
         self.inspector_tabs.setStyleSheet(
             'QTabWidget#inspector, QTabWidget#inspector::pane, '
-            'QTabWidget#inspector QTextBrowser { background: #2E2722; }')
+            'QTabWidget#inspector QTextBrowser, QWidget#body_colors_page, '
+            'QWidget#body_colors_content { background: #2E2722; }')
         self.inspection_pages = {}
         for title in ('Status', 'Captures', 'Collisions', 'Close encounters', 'Escapes', 'Run errors'):
             self._inspection_page(title)
         self.inspection = self.inspection_pages['Status']
         outer.addWidget(self.inspector_tabs, 1)
         self._inspection_run = None
+        self.body_colors_page = QScrollArea()
+        self.body_colors_page.setObjectName('body_colors_page')
+        self.body_colors_page.setWidgetResizable(True)
+        self.body_colors_form = QFormLayout()
+        content = QWidget()
+        content.setObjectName('body_colors_content')
+        content.setLayout(self.body_colors_form)
+        self.body_colors_page.setWidget(content)
+        self.inspector_tabs.addTab(self.body_colors_page, 'Color')
+        self.body_color_buttons = {}
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.settings.hide)
         settings.addRow(close)
         return page
+
+    def _rebuild_body_colors(self):
+        from .panel_visuals import body_colors
+        while self.body_colors_form.rowCount():
+            self.body_colors_form.removeRow(0)
+        self.body_color_buttons = {}
+        self.body_color_defaults = body_colors(self.player.playback)
+        for name, color in self.body_color_defaults.items():
+            button = QPushButton(color)
+            button.setObjectName('body_color:' + name)
+            button.clicked.connect(lambda checked=False, name=name: self._pick_body_color(name))
+            self.body_colors_form.addRow(name, button)
+            self.body_color_buttons[name] = button
+            self._style_body_color(name, color)
+
+    def _style_body_color(self, name, color):
+        button = self.body_color_buttons[name]
+        button.setText(color)
+        button.setStyleSheet(f'QPushButton {{ border-left: 18px solid {color}; }}')
+
+    def _pick_body_color(self, name):
+        current = self.player.body_color_overrides.get(name, self.body_color_defaults[name])
+        color = QColorDialog.getColor(QColor(current), self.settings, name)
+        if color.isValid():
+            self.set_body_color(name, color.name())
+
+    def set_body_color(self, name, color):
+        """Change only session rendering; the recorded experiment stays untouched."""
+        if name not in self.body_color_buttons or not QColor(color).isValid():
+            raise ValueError('Choose a valid colour for a displayed body.')
+        color = QColor(color).name()
+        self.player.body_color_overrides[name] = color
+        self._style_body_color(name, color)
+        self._redraw()
 
     def _align_header(self, slot):
         _, _, canvas = self.world_canvases[slot]
@@ -450,6 +496,7 @@ class PlayerShell(QMainWindow):
         self.playback_path = Path(path)
         self.export_action.setEnabled(True)
         self.player = Player(playback)
+        self._rebuild_body_colors()
         self.worlds = list(playback.get('worlds', []))
         if not self.worlds:
             # A sweep is one world; individual branched runs are selectable worlds.
