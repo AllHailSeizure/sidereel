@@ -353,8 +353,9 @@ def collect_watch_events(frames, watch, *, status, reason, user_collision, prima
 
     Engine collision and tide events keep their own times. Escape is the first
     sample on which a previously bound body becomes unbound from the primary.
-    Capture is a later sample on which a body is bound to a mass it was unbound
-    from at first sight.
+    Capture records each initially unbound pair once when it becomes bound,
+    naming the lighter body as captured by the heavier host. Equal masses use
+    the lexicographically smaller body ID as the captured body.
     """
     wanted = set(watch)
     found = []
@@ -1130,6 +1131,7 @@ def _engine_watch(event, wanted):
 
 
 def _trajectory_watch(frames, wanted, primary_id):
+    """Record escape transitions and one capture per unordered, initially unbound pair."""
     if not wanted.intersection(('escape', 'capture')):
         return []
     found = []
@@ -1142,6 +1144,7 @@ def _trajectory_watch(frames, wanted, primary_id):
             continue
         primary = frame.body_ids.index(primary_id)
         indexes = {body_id: index for index, body_id in enumerate(frame.body_ids)}
+        sampled_pairs = set()
         for body_id, index in indexes.items():
             if body_id == primary_id or frame.masses[index] <= 0:
                 continue
@@ -1165,21 +1168,26 @@ def _trajectory_watch(frames, wanted, primary_id):
             for other_id, other in indexes.items():
                 if other_id == body_id or frame.masses[other] <= 0:
                     continue
+                key = tuple(sorted((body_id, other_id)))
+                if key in sampled_pairs:
+                    continue
+                sampled_pairs.add(key)
                 energy = _specific_energy(frame, other, index)
                 if energy is None:
                     continue
-                key = (body_id, other_id)
                 bound = energy < 0
                 if key not in baseline:
                     baseline[key] = bound
                     continue
                 if key not in captured and not baseline[key] and bound:
                     captured.add(key)
+                    captured_id, host_id = sorted(
+                        key, key=lambda item: (frame.masses[indexes[item]], item))
                     found.append({
                         'time': float(frame.time),
                         'kind': 'capture',
-                        'bodies': [body_id, other_id],
-                        'message': f'{body_id} is bound to {other_id} after being unbound from it.',
+                        'bodies': [captured_id, host_id],
+                        'message': f'{captured_id} captured by {host_id}',
                     })
     return found
 
