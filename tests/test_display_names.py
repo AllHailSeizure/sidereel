@@ -12,7 +12,7 @@ def test_display_name_uses_recorded_name_catalog_and_unknown_id():
 def test_caption_uses_custom_recorded_name_without_changing_variable():
     variable = dict(body='visitor', parameter='speed', value=2, unit='AU/Julian_year')
     run = dict(variable=variable, bodies=[dict(id='visitor', name='Visitor')])
-    assert run_caption(run) == 'Visitor speed: 2 AU/yr'
+    assert run_caption(run) == '2 AU/yr Visitor speed'
     assert variable['body'] == 'visitor'
 
 
@@ -55,5 +55,5 @@ def test_stop_contact_names_reach_inspector_status_and_export_notes():
         bodies=[dict(id=body.id, name=body.spec.name) for body in setup.bodies])
     status, events, *_ = sections(run, 'Contact')
     assert any('Jupiter and Visitor met' in row.text for row in status.rows)
-    assert any('Jupiter and Visitor met' in row.text for row in events.rows)
+    assert events.rows[0].text == f'Jupiter • {event.time:.6g} yr • Contact'
     assert any('Jupiter and Visitor met' in note for note in run_notes(run))

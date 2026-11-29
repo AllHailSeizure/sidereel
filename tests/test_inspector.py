@@ -37,7 +37,7 @@ def test_events_assumptions_and_flattened_provenance():
     before = json.dumps(run)
     result = sections(run, '<World>', dict(parameter='distance', body='earth', value=2, unit='AU'))
     assert [event['kind'] for event in recorded_events(run)] == ['branch', 'close_encounter', 'tide', 'escape']
-    assert '0.2 yr - Close encounter - sun, earth - Near' in texts(result[1])
+    assert 'sun • 0.2 yr • <World> @ 2 AU earth distance' in texts(result[1])
     assert [row.event_index for row in result[1].rows] == [1, 2, 3, 4]
     assert '2 AU' in texts(result[2])
     assert 'Solver / Adaptive: No' in texts(result[2])
@@ -69,7 +69,7 @@ def test_qt_focused_panel_updates_inspector_and_event_link(tmp_path):
         window._focus_slot(1)
         assert 'World: Halted world' in window.inspection.toPlainText()
         assert 'Ended early at 0.5 yr' in window.inspection.toPlainText()
-        assert '<near>' in window.inspection_pages['Flyby'].toPlainText()
+        assert 'earth • 0.25 yr • Halted world' in window.inspection_pages['Flyby'].toPlainText()
         cursor = window.inspection.document().find('Setup digest: ' + 'd' * 12)
         assert cursor.charFormat().toolTip() == 'Setup digest: ' + 'd' * 64
         window.inspection.verticalScrollBar().setValue(window.inspection.verticalScrollBar().maximum())
@@ -78,7 +78,7 @@ def test_qt_focused_panel_updates_inspector_and_event_link(tmp_path):
         assert window.inspection.document().revision() == revision
         assert window.inspection.verticalScrollBar().value() == window.inspection.verticalScrollBar().maximum()
         assert 'World: Halted world' in window.inspection.toPlainText()
-        assert '<near>' in window.inspection_pages['Flyby'].toPlainText()
+        assert 'earth • 0.25 yr • Halted world' in window.inspection_pages['Flyby'].toPlainText()
         window._focus_slot(1)
         window.inspection_pages['Flyby'].anchorClicked.emit(QUrl('event/1/0/1'))
         assert window.player.time == .25
@@ -102,7 +102,7 @@ def test_qt_inspector_includes_offscreen_world_and_all_runs(tmp_path):
     try:
         assert window.panel_worlds == [0, 1, 2, 3]
         browser = window.inspection_pages['Escapes']
-        assert 'World 5 · 0.25 yr - Escape - Mars - Left fifth world' in browser.toPlainText()
+        assert 'Mars • 0.25 yr • World 5' in browser.toPlainText()
         assert 'World 5 · Fifth world stopped early' in window.inspection_pages['Run errors'].toPlainText()
         assert 'Fifth world stopped early' in window.inspection.toPlainText()
         browser.anchorClicked.emit(QUrl('event/4/1/1'))
@@ -114,6 +114,41 @@ def test_qt_inspector_includes_offscreen_world_and_all_runs(tmp_path):
         window.worlds[4]['runs'][1]['reason'] = 'Updated stop reason'
         window._refresh_inspection()
         assert 'Updated stop reason' in window.inspection_pages['Run errors'].toPlainText()
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_qt_names_each_scenario_value_and_styles_event_links(tmp_path):
+    from PyQt6.QtGui import QTextCursor
+    from PyQt6.QtWidgets import QApplication
+    from simulations.star_system.player_window import PlayerShell
+    app = QApplication.instance() or QApplication([])
+    runs = [_run(i, variable=dict(body='visitor', parameter='mass', value=value),
+                 events=[dict(kind='capture', time=.25, bodies=['visitor', 'sun'], message='Captured by Sun')])
+            for i, value in enumerate((5e-7, 1e-6))]
+    experiment = dict(worlds=[dict(name='+ Tides', bodies=dict(new=[dict(id='visitor', name='Visitor', mass=1e-6)]))])
+    for run in runs:
+        run['bodies'].append(dict(id='visitor', name='Visitor'))
+    path = tmp_path / 'names.sidereel'
+    path.write_text(json.dumps(dict(schema='sidereel-playback-v2', experiment=experiment,
+                                    worlds=[dict(name='+ Tides', physics={}, runs=runs)])))
+    window = PlayerShell(path)
+    window.timer.stop()
+    try:
+        for percent in (50, 100):
+            assert f'+ Tides @ {percent}% Visitor mass · Status' in window.inspection.toPlainText()
+        title = '+ Tides @ 50% Visitor mass'
+        assert window.world_labels[0].text() == title
+        assert window.world_labels[0].toolTip() == title
+        line = 'Visitor • 0.25 yr • ' + title
+        assert window.event_menu.actions()[0].text() == line
+        browser = window.inspection_pages['Captures']
+        assert line in browser.toPlainText()
+        cursor = browser.document().find('Visitor')
+        cursor.movePosition(QTextCursor.MoveOperation.Right, QTextCursor.MoveMode.KeepAnchor, 1)
+        assert cursor.charFormat().foreground().color().name() == '#e6c36a'
+        assert not cursor.charFormat().fontUnderline()
     finally:
         window.close()
         app.processEvents()

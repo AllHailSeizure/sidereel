@@ -14,7 +14,7 @@ from matplotlib.offsetbox import AnchoredOffsetbox, DrawingArea, HPacker, TextAr
 from matplotlib.patches import Circle
 
 from .display_names import display_name
-from .player import load_playback, run_caption
+from .player import load_playback, run_label
 from .panel_visuals import AXIS, BACKGROUND, FOOTER_INK, PanelVisuals, TITLE, body_color, body_dot
 
 
@@ -109,7 +109,7 @@ def footer_legend(figure, entries):
 class MovieScene:
     """Reusable Agg scene; axes stay fixed throughout the recording."""
 
-    def __init__(self, selected, layout='auto', size=(960, 960), body_color_overrides=None):
+    def __init__(self, selected, layout='auto', size=(960, 960), body_color_overrides=None, experiment=None):
         self.selected = selected
         self.figure = Figure(figsize=(size[0] / 100, size[1] / 100), dpi=100, facecolor=BACKGROUND)
         FigureCanvasAgg(self.figure)
@@ -125,7 +125,7 @@ class MovieScene:
             visuals = PanelVisuals(ax, run)
             ax.set(xlim=(low[0] - margin, high[0] + margin), ylim=(low[1] - margin, high[1] + margin),
                    xlabel='x (AU)', ylabel='y (AU)', aspect='equal')
-            ax.set_title(f'{name} · {run_caption(run)}', color=TITLE, fontsize=10)
+            ax.set_title(run_label(name, run, experiment), color=TITLE, fontsize=10)
             ax.tick_params(colors=AXIS, labelsize=7)
             ax.xaxis.label.set_color(AXIS)
             ax.yaxis.label.set_color(AXIS)
@@ -186,8 +186,9 @@ def export_movie(source, output, *, format=None, layout='auto', worlds=None, var
         raise ValueError('MP4 width and height must be even for yuv420p encoding.')
     if format == 'mp4' and not shutil.which('ffmpeg'):
         raise ValueError('MP4 export requires ffmpeg on PATH. Install ffmpeg or choose GIF.')
-    selected = select_runs(load_playback(source), worlds, variable_value, run_index)
-    scene = MovieScene(selected, layout, size, body_color_overrides)
+    playback = load_playback(source)
+    selected = select_runs(playback, worlds, variable_value, run_index)
+    scene = MovieScene(selected, layout, size, body_color_overrides, experiment=playback.get('experiment'))
     start = min(run['samples'][0]['time'] for _, run in selected)
     end = max(run['samples'][-1]['time'] for _, run in selected)
     intervals = (end - start) / years_per_frame

@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 from matplotlib.figure import Figure
 
+from .data import CATALOG
 from .display_names import display_name
 from .panel_visuals import BACKGROUND, GRID
 
@@ -129,46 +130,61 @@ def run_notes(run):
     return tuple(notes)
 
 
-def run_caption(run, experiment=None):
-    """Gold run label, including the swept value when the file has one."""
-    variable = run.get('variable') or None
-    index = run.get('index', 0)
+def run_caption(run, experiment=None, scenario_name=None):
+    """Shared swept-value caption, relative to the authored scenario's base."""
+    variable = run.get('variable')
     if not variable:
-        return f'Run {int(index) + 1}'
+        return ''
+    metadata = (experiment or {}).get('experiment', {}).get('independent_variable') or {}
+    variable = dict(metadata, **variable)
     parameter = variable.get('parameter') or 'value'
     body = str(variable.get('body') or 'body')
     names = {item['id']: item for item in run.get('bodies', [])}
+    # Legacy recordings may omit the experiment but still sweep a catalog body.
+    base = getattr(CATALOG.get(body), parameter, None) if not experiment else None
+    if experiment:
+        worlds = experiment.get('worlds') or [experiment]
+        world = next((world for world in worlds if world.get('name') == scenario_name),
+                     worlds[0] if scenario_name is None else {})
+        definitions = world.get('bodies', [])
+        if isinstance(definitions, dict):
+            definitions = (definitions.get('catalog') or []) + (definitions.get('new') or [])
+        for item in definitions:
+            if isinstance(item, str):
+                spec = CATALOG.get(item)
+                if item == body and spec is not None:
+                    base = getattr(spec, parameter, None)
+            elif isinstance(item, dict):
+                names[item['id']] = item
+                if item['id'] == body:
+                    base = item.get(parameter)
     name = display_name(body, names)
     value = variable.get('value')
     unit = variable.get('unit') or ''
-    if experiment and parameter == 'mass':
-        worlds = experiment.get('worlds') or [experiment]
-        definitions = worlds[0].get('bodies', {})
-        if isinstance(definitions, dict):
-            names.update({item['id']: item for item in definitions.get('new', [])})
-            name = display_name(body, names)
-            base = next((item.get('mass') for item in definitions.get('new', [])
-                         if item.get('id') == body), None)
-            if base and isinstance(value, (int, float)):
-                return f'{name} {parameter}: {value / base * 100:.6g}% of base'
-    if unit in ('scale', 'factor', 'percentage', '%'):
-        percent = value if unit in ('percentage', '%') else value * 100
-        return f'{name} {parameter}: {percent:.6g}%'
-    if parameter == 'mass' and body == 'sun' and isinstance(value, (int, float)) and math.isfinite(value):
-        percent = value * 100.0
-        text = f'{percent:.0f}%' if abs(percent - round(percent)) < 1e-6 else f'{percent:.4g}%'
-        return f'Sun mass: {text}'
-    if parameter == 'mass':
-        shown = f'{float(value):.6g} solar masses'
-    elif parameter == 'distance':
-        shown = f'{float(value):.6g} AU'
-    elif parameter == 'speed' and unit == 'AU/Julian_year':
-        shown = f'{float(value):.4g} AU/yr'
-    elif parameter == 'speed':
-        shown = f'{float(value):.4g}× catalog'
+    if not isinstance(value, (int, float)) or not math.isfinite(value):
+        return f'{name} {parameter}'
+    if isinstance(base, (int, float)) and math.isfinite(base) and base != 0:
+        shown = f'{value / base * 100:.6g}%'
+    elif unit in ('scale', 'factor', 'percentage', '%'):
+        shown = f"{value if unit in ('percentage', '%') else value * 100:.6g}%"
     else:
-        shown = f'{float(value):.6g} {unit}'.strip()
-    return f'{name} {parameter}: {shown}'
+        units = {'mass': 'solar masses', 'distance': 'AU', 'speed': 'AU/yr' if unit == 'AU/Julian_year' else '× catalog'}
+        shown = f'{value:.6g} {units.get(parameter, unit)}'.strip()
+    return f'{shown} {name} {parameter}'
+
+
+def run_label(scenario_name, run, experiment=None):
+    """Name one scenario/value pair using the original experiment when available."""
+    caption = run_caption(run, experiment, scenario_name)
+    return f'{scenario_name} @ {caption}' if caption else scenario_name
+
+
+def playback_run_label(playback, run):
+    """Resolve a recorded run's scenario for plots and still-image exports."""
+    scenario = next((world['name'] for world in playback.get('worlds', [])
+                     if any(member is run for member in world['runs'])),
+                    playback.get('source_name', playback.get('name', 'Recorded world')))
+    return run_label(scenario, run, playback.get('experiment'))
 
 
 class Player:
@@ -395,12 +411,13 @@ def _render(player, figure):
                     text.remove()
         return
     if player.view == VIEW_INNER_OUTER:
-        _split(figure, player.current, _shown_time(player.current, player.time), player.body_color_overrides)
+        _split(figure, player.current, _shown_time(player.current, player.time),
+               playback_run_label(player.playback, player.current), player.body_color_overrides)
         return
     figure.subplots_adjust(left=0.04, right=0.98, top=0.9, bottom=0.14)
     axis = figure.add_subplot(1, 1, 1)
     _draw_run(axis, player.current, _shown_time(player.current, player.time), axes_values=_distance_mode(player) != 'off',
-              title=run_caption(player.current), stamp=not getattr(player, 'panel_render', False),
+              title=playback_run_label(player.playback, player.current), stamp=not getattr(player, 'panel_render', False),
               limits=getattr(player, 'axis_limit', None), overrides=player.body_color_overrides)
     if getattr(player, 'panel_render', False):
         figure.subplots_adjust(left=0.12, right=0.96, top=0.94, bottom=0.24)
@@ -545,9 +562,9 @@ def _comparison_sweep(figure, player):
     left = player.runs[player.left_index]
     right = player.runs[player.right_index]
     _draw_run(left_axis, left, _shown_time(left, player.time), axes_values=False,
-              title='Left · ' + run_caption(left), stamp=True, overrides=player.body_color_overrides)
+              title='Left · ' + playback_run_label(player.playback, left), stamp=True, overrides=player.body_color_overrides)
     _draw_run(right_axis, right, _shown_time(right, player.time), axes_values=False,
-              title='Right · ' + run_caption(right), stamp=True, overrides=player.body_color_overrides)
+              title='Right · ' + playback_run_label(player.playback, right), stamp=True, overrides=player.body_color_overrides)
 
 
 def _comparison_split(figure, player):
@@ -555,8 +572,8 @@ def _comparison_split(figure, player):
     axes = figure.subplots(2, 2)
     left = player.runs[player.left_index]
     right = player.runs[player.right_index]
-    _draw_pair(axes[:, 0], left, _shown_time(left, player.time), 'Left · ' + run_caption(left), player.body_color_overrides)
-    _draw_pair(axes[:, 1], right, _shown_time(right, player.time), 'Right · ' + run_caption(right), player.body_color_overrides)
+    _draw_pair(axes[:, 0], left, _shown_time(left, player.time), 'Left · ' + playback_run_label(player.playback, left), player.body_color_overrides)
+    _draw_pair(axes[:, 1], right, _shown_time(right, player.time), 'Right · ' + playback_run_label(player.playback, right), player.body_color_overrides)
 
 
 def _overlay(figure, player):
@@ -577,7 +594,7 @@ def _overlay(figure, player):
     labeled = False
     for index, run in enumerate(player.runs):
         if not equal_time(run):
-            excluded.append(run_caption(run, player.playback.get('experiment')))
+            excluded.append(playback_run_label(player.playback, run))
             continue
         color = _run_color(index, total)
         first = True
@@ -592,7 +609,7 @@ def _overlay(figure, player):
             chosen = (body_color(body_id, color, player.body_color_overrides, name=name)
                       if name in player.body_color_overrides else color)
             trail_axis.plot(xs, ys, color=chosen, linewidth=0.45 if kind == 'particle' else 1.25,
-                            label=run_caption(run, player.playback.get('experiment')) if first else None, solid_capstyle='round')
+                            label=playback_run_label(player.playback, run) if first else None, solid_capstyle='round')
             first = False
             labeled = True
         if scalar_axis is not None:
@@ -621,11 +638,11 @@ def _overlay(figure, player):
                     color=DURATION, fontsize=11, gid='duration')
 
 
-def _split(figure, run, time, overrides=None):
+def _split(figure, run, time, title, overrides=None):
     figure.subplots_adjust(left=0.07, right=0.98, top=0.84, bottom=0.14, wspace=0.22)
     inner, outer = figure.subplots(1, 2)
     _draw_pair((inner, outer), run, time, '', overrides)
-    figure.suptitle(run_caption(run), color=GOLD, fontsize=14)
+    figure.suptitle(title, color=GOLD, fontsize=14)
     figure.text(0.5, 0.02, _duration_text(run, time), ha='center', va='bottom', color=DURATION, fontsize=11, gid='duration')
 
 
