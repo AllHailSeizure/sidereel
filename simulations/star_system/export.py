@@ -11,6 +11,7 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
 from .player import load_playback, run_caption
+from .panel_visuals import BACKGROUND, FOOTER, PanelVisuals, body_color, body_dot
 
 
 def interpolate_positions(samples, time):
@@ -70,16 +71,17 @@ class MovieScene:
 
     def __init__(self, selected, layout='auto', size=(960, 960)):
         self.selected = selected
-        self.figure = Figure(figsize=(size[0] / 100, size[1] / 100), dpi=100, facecolor='#0d1725')
+        self.figure = Figure(figsize=(size[0] / 100, size[1] / 100), dpi=100, facecolor=BACKGROUND)
         FigureCanvasAgg(self.figure)
         rows, columns = panel_shape(len(selected), layout)
         axes = list(self.figure.subplots(rows, columns, squeeze=False).flat)
         self.panels = []
+        self.visuals = []
         points = np.asarray([row[:2] for _, run in selected for sample in run['samples'] for row in sample['r']])
         low, high = points.min(axis=0), points.max(axis=0)
         margin = max(float(max(high - low)) * .06, .1)
         for ax, (name, run) in zip(axes, selected):
-            ax.set_facecolor('#111e2e')
+            visuals = PanelVisuals(ax, run)
             ax.set(xlim=(low[0] - margin, high[0] + margin), ylim=(low[1] - margin, high[1] + margin),
                    xlabel='x (AU)', ylabel='y (AU)', aspect='equal')
             ax.set_title(f'{name} · {run_caption(run)}', color='#e7eff7', fontsize=10)
@@ -91,23 +93,27 @@ class MovieScene:
             artists = {}
             for key in keys:
                 body = metadata.get(key, {})
-                color = body.get('color', '#80cfcb')
+                color = body_color(key, body.get('color') or '#80cfcb')
                 trail, = ax.plot([], [], color=color, alpha=.5, linewidth=.9)
-                dot, = ax.plot([], [], 'o', color=color, markersize=8 if body.get('kind') == 'star' else 4)
+                dot = body_dot(ax, key, body)
                 artists[key] = trail, dot
             self.panels.append((run, artists))
+            self.visuals.append(visuals)
         for ax in axes[len(selected):]:
             ax.set_visible(False)
+        self.figure.text(.5, .025, FOOTER, ha='center', color='#8298b0', fontsize=7,
+                         wrap=True, gid='panel-legend')
         self.clock = self.figure.suptitle('', color='#e7eff7')
         self.figure.subplots_adjust(left=.09, right=.97, bottom=.08, top=.90, hspace=.35, wspace=.30)
 
     def draw(self, time):
         self.clock.set_text(f'Time {time:.4f} yr')
-        for run, artists in self.panels:
+        for (run, artists), visuals in zip(self.panels, self.visuals):
             positions = interpolate_positions(run['samples'], time)
+            visuals.update(time, positions)
             for key, (trail, dot) in artists.items():
                 position = positions.get(key)
-                dot.set_data([], []) if position is None else dot.set_data([position[0]], [position[1]])
+                dot.set_offsets(np.empty((0, 2)) if position is None else [position])
                 points = []
                 for sample in run['samples']:
                     if sample['time'] > time:

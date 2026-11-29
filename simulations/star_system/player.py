@@ -50,13 +50,17 @@ def load_playback(source):
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ValueError(f'Invalid playback file: {exc}') from exc
     elif isinstance(source, dict):
-        document = source
+        document = dict(source)
     else:
         raise ValueError('Playback must be a .sidereel path or a document.')
     if document.get('schema') == 'sidereel-playback-v2':
         worlds = document.get('worlds')
         if type(worlds) is not list or not worlds:
             raise ValueError('A world playback needs a nonempty worlds list.')
+        worlds = [dict(world, runs=[dict(run) for run in world['runs']])
+                  if isinstance(world, dict) and isinstance(world.get('runs'), list) else world
+                  for world in worlds]
+        document['worlds'] = worlds
         names = set()
         values = None
         for world in worlds:
@@ -66,6 +70,8 @@ def load_playback(source):
                 raise ValueError('Recorded world names must be unique.')
             names.add(world['name'])
             load_playback(dict(document, schema=PLAYBACK_SCHEMA, runs=world.get('runs')))
+            for run in world['runs']:
+                run['physics'] = world.get('physics', run.get('physics', {}))
             member_values = [run.get('variable') for run in world['runs']]
             if values is not None and member_values != values:
                 raise ValueError('Worlds must record the same variable values in the same order.')
@@ -76,7 +82,10 @@ def load_playback(source):
     runs = document.get('runs')
     if type(runs) is not list or not runs:
         raise ValueError('A playback file needs at least one run.')
+    runs = [dict(run) for run in runs]
+    document['runs'] = runs
     for run in runs:
+        run.setdefault('physics', document.get('physics', {}))
         if run.get('status') not in ('complete', 'halted', 'cancelled', 'stopped', 'running'):
             raise ValueError('Each run needs a status of complete, halted, cancelled, stopped, or running.')
         samples = run.get('samples')
@@ -594,6 +603,9 @@ def _draw_pair(axes, run, time, caption):
 def _draw_run(axis, run, time, *, axes_values, title, limits=None, stamp=False):
     _style_dark(axis, axes_values=axes_values)
     axis.set_aspect('equal', adjustable='box' if limits is not None else 'datalim')
+    from .panel_visuals import PanelVisuals, body_color, body_dot
+    visuals = PanelVisuals(axis, run)
+    positions = {}
     bodies = _bodies(run)
     for number, body_id in enumerate(_plot_ids(run)):
         xs, ys, _times = _series(run, time, body_id)
@@ -601,15 +613,18 @@ def _draw_run(axis, run, time, *, axes_values, title, limits=None, stamp=False):
             continue
         body = bodies.get(body_id) or {}
         color = body.get('color') if isinstance(body.get('color'), str) and body.get('color') else _PALETTE[number % len(_PALETTE)]
+        color = body_color(body_id, color)
         kind = body.get('kind')
         axis.plot(xs, ys, color=color, linewidth=0.55 if kind == 'particle' else 1.35, solid_capstyle='round')
         if body_id in _samples_until(run, time)[-1]['ids']:
-            axis.scatter([xs[-1]], [ys[-1]], s=8 if kind == 'particle' else 16, color=color, zorder=3)
+            positions[body_id] = (xs[-1], ys[-1])
+            body_dot(axis, body_id, dict(body, color=color)).set_offsets([positions[body_id]])
+    visuals.update(time, positions)
     notes = run_notes(run)
     if notes:
         import textwrap
         summary = textwrap.shorten(' '.join(notes), width=52, placeholder='…')
-        axis.text(0.02, 0.98, textwrap.fill(summary, width=30), transform=axis.transAxes, color=NOTE, fontsize=8, va='top')
+        axis.text(0.02, 0.84, textwrap.fill(summary, width=30), transform=axis.transAxes, color=NOTE, fontsize=8, va='top')
     if limits is None:
         axis.margins(0.12)
         if not axes_values:

@@ -54,7 +54,7 @@ def test_layout_and_shared_variable_selection():
     scene = MovieScene(selected, size=(400, 400))
     scene.draw(.5)
     assert len(scene.figure.axes) == 2
-    assert len(scene.figure.texts) == 1
+    assert len(scene.figure.texts) == 2
     assert '0.5000' in scene.clock.get_text()
     scene.figure.clear()
 
