@@ -18,6 +18,8 @@ def test_every_current_preset_has_a_sweep_file_and_capture_is_only_an_example():
     assert menu_preset_keys() <= set(PRESET_KEYS)
     assert 'capture-flyby' in PRESET_KEYS
     assert 'capture-flyby' not in menu_preset_keys()
+    assert 'flyby-worlds' in PRESET_KEYS
+    assert 'flyby-worlds' not in menu_preset_keys()
     for key in menu_preset_keys():
         assert (ROOT / 'experiments' / f'{key}.json').is_file()
 

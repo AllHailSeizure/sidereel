@@ -255,7 +255,8 @@ def test_player_window_opens_a_file_on_sweep_with_the_control_board(tmp_path):
     application.processEvents()
     assert home.player is None
     assert home.stack.currentWidget() is home.home
-    assert home.preset_list.count() == 8
+    from simulations.star_system.preset_sweeps import PRESETS
+    assert home.preset_list.count() == len(PRESETS)
     labels = home.findChildren(type(home.preset_summary))
     assert any('does not calculate' in label.text() for label in labels)
     home.close()

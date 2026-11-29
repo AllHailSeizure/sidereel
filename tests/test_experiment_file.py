@@ -134,9 +134,9 @@ def test_build_rejects_a_gravity_model_field(tmp_path, capsys):
     assert not (tmp_path / 'experiment.sidereel').exists()
 
 
-def test_build_rejects_a_custom_body(tmp_path, capsys):
+def test_build_rejects_a_malformed_custom_body(tmp_path, capsys):
     error = _refuse(tmp_path, capsys, custom={'name': 'rock'})
-    assert 'not implemented yet' in error
+    assert 'must be a list' in error
     assert 'bodies.new' in error
 
 
