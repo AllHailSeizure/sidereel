@@ -9,7 +9,7 @@ physics section and are off until set true.
 solver. The ``.sidereel`` result stores every world at every variable value.
 Legacy single-world sources and recordings retain their original interpretation.
 
-Custom bodies and collision mode ``ignore`` are reserved and refused.
+Custom bodies use authored AU and AU/year states. Collision mode ``ignore`` is refused.
 Collision rules, gas-dust drag, and tides, including a 3D state, run
 together on the combined formation path. Post-Newtonian terms are
 ``physics.relativistic_corrections``. The relativistic and mass-loss
@@ -34,7 +34,7 @@ from .core import ADAPTIVE_DT_MIN, ADAPTIVE_GROWTH, G, SOLAR_RADIUS_AU, make_sys
 from .data import CATALOG, PLANETS, STARS
 from .initialization import PRESET_INCLINATION, build_system, with_preset_inclination
 from .model import (
-    MASS_LOSS_RATE_PER_YEAR, DragPolicy, InitialBody, InitialSetup, PropertySource,
+    MASS_LOSS_RATE_PER_YEAR, BodySpec, DragPolicy, InitialBody, InitialSetup, PropertySource,
     RelativisticPolicy, StellarMassLossPolicy, TidalPolicy,
 )
 from .recording import Calculation, CalculationRequest
@@ -161,6 +161,8 @@ class Experiment:
     worlds: tuple[tuple[str, 'Experiment'], ...] = ()
     # Runtime selection shared by worlds; not an input physics module.
     combined_path: bool = False
+    custom: tuple[InitialBody, ...] = ()
+    gas_disk: str = 'annular'
 
     @property
     def tides_on(self):
@@ -190,11 +192,14 @@ class Experiment:
         return {
             'schema': EXPERIMENT_SCHEMA,
             'dimensions': self.dimensions,
-            'bodies': {'catalog': list(self.catalog), 'new': None},
+            'bodies': {'catalog': list(self.catalog), 'new': [dict(id=b.id, name=b.spec.name,
+                kind=b.spec.kind, mass=b.spec.mass, radius=b.spec.radius, color=b.spec.color,
+                r=list(b.r), v=list(b.v)) for b in self.custom] or None},
             'physics': {
                 'collision': self.collision,
                 'tides': self.tides,
-                'gas_dust_drag': self.gas_dust_drag,
+                'gas_dust_drag': (dict(enabled=self.gas_dust_drag, disk=self.gas_disk)
+                                  if self.gas_disk != 'annular' else self.gas_dust_drag),
                 'relativistic_corrections': self.relativistic_corrections,
                 'stellar_mass_loss': self.stellar_mass_loss,
                 'outside_pulls': None if self.outside is None else self.outside.document(),
@@ -232,7 +237,9 @@ def load_experiment(path):
 def _read_document(path):
     try:
         with Path(path).open(encoding='utf-8') as handle:
-            return json.load(handle, object_pairs_hook=_pairs, parse_constant=_reject_constant)
+            document = json.load(handle, object_pairs_hook=_pairs, parse_constant=float)
+        _check_finite_json(document)
+        return document
     except (OSError, UnicodeError, json.JSONDecodeError, RecursionError) as exc:
         raise ValueError(f'Invalid experiment JSON: {exc}') from exc
 
@@ -245,7 +252,7 @@ def build_experiment(experiment):
     """Integrate a validated experiment and return the playback document."""
     if experiment.worlds:
         return _build_worlds(experiment)
-    base = _catalog_setup(experiment.catalog, experiment.dimensions)
+    base = _initial_setup(experiment)
     if experiment.scan is not None:
         runs, stopped = _open_scan(experiment, base)
         scan = {'mode': 'open', 'until': experiment.scan.until, 'stopped_because': stopped}
@@ -282,12 +289,13 @@ def _build_worlds(experiment):
     placements = {}
     for _, world in experiment.worlds:
         star = next(key for key in world.catalog if key in STARS)
+        primary = _catalog_setup((star,), experiment.dimensions).bodies[0]
+        placements.setdefault(star, replace(primary, r=(0.,)*experiment.dimensions, v=(0.,)*experiment.dimensions))
         for key in world.catalog:
             if key == star:
                 continue
             pair = _catalog_setup((star, key), experiment.dimensions)
             primary, secondary = pair.bodies
-            placements.setdefault(star, replace(primary, r=(0.,)*experiment.dimensions, v=(0.,)*experiment.dimensions))
             placements.setdefault(key, replace(secondary,
                 r=tuple(np.asarray(secondary.r)-primary.r),
                 v=tuple(np.asarray(secondary.v)-primary.v)))
@@ -299,7 +307,7 @@ def _build_worlds(experiment):
     for name, world in experiment.worlds:
         world = replace(world, combined_path=combined, adaptive=shared_adaptive)
         base = _catalog_setup(world.catalog, world.dimensions)
-        base = replace(base, bodies=tuple(placements[key] for key in world.catalog))
+        base = replace(base, bodies=tuple(placements[key] for key in world.catalog) + world.custom)
         worlds.append((name, world, base, []))
     stopped = None
     for index, value in enumerate(values):
@@ -421,6 +429,12 @@ def _decode(document):
             except ValueError as exc:
                 raise ValueError(f'World {name!r}: {exc}') from exc
             decoded.append((name, member))
+        shared = {}
+        for name, member in decoded:
+            for body in member.custom:
+                if body.id in shared and shared[body.id] != body:
+                    raise ValueError(f"World {name!r}: custom body {body.id!r} must have an identical definition in every world.")
+                shared[body.id] = body
         return replace(decoded[0][1], worlds=tuple(decoded))
     if type(document) is dict and 'gravity_model' in document:
         raise ValueError(
@@ -431,19 +445,28 @@ def _decode(document):
     if document['schema'] != EXPERIMENT_SCHEMA:
         raise ValueError(f'Unsupported experiment schema. Expected {EXPERIMENT_SCHEMA}.')
     dimensions = _dimensions(document['dimensions'])
-    catalog = _bodies(document['bodies'])
-    collision, tides, drag, relativistic, mass_loss, outside, body_detail, lasting = _physics(document['physics'])
+    catalog, custom = _bodies(document['bodies'], dimensions)
+    physics = dict(document['physics']) if type(document['physics']) is dict else document['physics']
+    gas_disk = 'annular'
+    if type(physics) is dict and type(physics.get('gas_dust_drag')) is dict:
+        gas = physics['gas_dust_drag']
+        _object(gas, ('enabled', 'disk'), 'physics.gas_dust_drag')
+        gas_disk = gas['disk']
+        if type(gas_disk) is not str or gas_disk not in ('annular', 'giant'):
+            raise ValueError('physics.gas_dust_drag.disk must be annular or giant.')
+        physics['gas_dust_drag'] = _optional_bool(gas['enabled'], 'physics.gas_dust_drag.enabled')
+    collision, tides, drag, relativistic, mass_loss, outside, body_detail, lasting = _physics(physics)
     if outside is not None and dimensions != 3:
         raise ValueError(
             'Outside pulls are a three-dimensional galactic field for very wide orbits. Choose dimensions 3.')
     from .body_detail import require_experiment_selection
     require_experiment_selection(body_detail, lasting is True, dimensions, collision)
     variable, years, scan, watch, adaptive = _details(document['experiment'])
-    if variable is not None and variable.body not in catalog:
-        raise ValueError(f'independent_variable.body {variable.body!r} is not in bodies.catalog.')
+    if variable is not None and variable.body not in (*catalog, *(body.id for body in custom)):
+        raise ValueError(f'independent_variable.body {variable.body!r} is not in bodies.')
     return Experiment(
         dimensions, catalog, collision, tides, drag, relativistic, mass_loss,
-        variable, years, scan, watch, body_detail, lasting, adaptive, outside)
+        variable, years, scan, watch, body_detail, lasting, adaptive, outside, custom=custom, gas_disk=gas_disk)
 
 
 def _dimensions(value):
@@ -454,19 +477,60 @@ def _dimensions(value):
     return value
 
 
-def _bodies(value):
-    _object(value, _BODY_KEYS, 'Bodies')
-    if value['new'] is not None:
-        raise ValueError(
-            'Custom bodies are reserved and not implemented yet. Leave bodies.new null and list catalog names in bodies.catalog.')
-    catalog = value['catalog']
-    if type(catalog) is not list:
-        raise ValueError('bodies.catalog must be a list of catalog names.')
+def _custom_body(value, dimensions, label):
+    required = ('id', 'name', 'mass', 'radius', 'r', 'v')
+    if type(value) is not dict:
+        raise ValueError(f'{label}: expected a custom body object.')
+    missing = set(required) - value.keys()
+    unknown = value.keys() - {*required, 'kind', 'color'}
+    if missing:
+        raise ValueError(f'{label}: missing fields {", ".join(sorted(missing))}.')
+    if unknown:
+        raise ValueError(f'{label}: unknown fields {", ".join(sorted(unknown))}.')
+    filled = dict(kind='planet', color=None)
+    filled.update(value)
+    for key in ('id', 'name'):
+        if type(filled[key]) is not str or not filled[key].strip():
+            raise ValueError(f'{label}.{key} must be a nonempty string.')
+    if filled['id'] in CATALOG:
+        raise ValueError(f"{label}.id {filled['id']!r} clashes with a catalog name.")
+    for key in ('mass', 'radius'):
+        filled[key] = _positive(filled[key], f'{label}.{key}')
+    for key in ('r', 'v'):
+        vector = filled[key]
+        if type(vector) is not list or len(vector) != dimensions:
+            raise ValueError(f'{label}.{key} must have {dimensions} components.')
+        filled[key] = tuple(_finite(x, f'{label}.{key}[{i}]') for i, x in enumerate(vector))
+    if filled['kind'] not in ('star', 'planet', 'moon', 'asteroid', 'particle'):
+        raise ValueError(f'{label}.kind must be star, planet, moon, asteroid, or particle.')
+    from matplotlib.colors import is_color_like
+    if filled['color'] is not None and (type(filled['color']) is not str or not is_color_like(filled['color'])):
+        raise ValueError(f'{label}.color must be a matplotlib color string or null.')
+    spec = BodySpec(filled['name'], filled['kind'], filled['mass'], filled['radius'], color=filled['color'])
+    return InitialBody(filled['id'], spec, filled['r'], filled['v'])
+
+
+def _bodies(value, dimensions):
+    if type(value) is list:
+        entries = value
+    else:
+        _object(value, _BODY_KEYS, 'Bodies')
+        if value['new'] is not None and type(value['new']) is not list:
+            raise ValueError('bodies.new must be a list of custom body objects or null.')
+        if type(value['catalog']) is not list:
+            raise ValueError('bodies.catalog must be a list of catalog names.')
+        entries = value['catalog'] + (value['new'] or [])
+    custom = tuple(_custom_body(item, dimensions, f'bodies custom[{i}]')
+                   for i, item in enumerate(entries) if type(item) is dict)
+    ids = [body.id for body in custom]
+    if len(ids) != len(set(ids)):
+        raise ValueError(f'Duplicate custom body id {next(key for key in ids if ids.count(key) > 1)!r}.')
+    catalog = [item for item in entries if type(item) is not dict]
     names = []
     for item in catalog:
         if type(item) is not str or not item.strip():
             raise ValueError(
-                'Each catalog entry must be a catalog name. A custom body object is reserved and not implemented yet.')
+                'Each bodies entry must be a catalog name or a custom body object.')
         names.append(item)
     if len(names) != len(set(names)):
         duplicate = next(name for name in names if names.count(name) > 1)
@@ -479,21 +543,21 @@ def _bodies(value):
         placed = ', '.join(sorted(STARS))
         if len(stars) > 1:
             raise ValueError(
-                f'Choose one star. {stars[1]} would need a custom placement, which is not implemented yet.')
+                f'Choose one catalog star. {stars[1]} needs an explicit custom definition with a distinct id.')
         if len(stars) == 1:
             raise ValueError(
                 f'{stars[0]} is a catalog star without a placed circular system. Placed stars: {placed}. '
-                'A custom arrangement belongs under bodies.new and is not implemented yet.')
+                'Use a custom definition with a distinct id for an explicit placement.')
         raise ValueError(f'Choose one star: {placed}.')
     planets = [name for name in names if name != stars[0]]
-    if not planets:
+    if not planets and not custom:
         raise ValueError('Choose at least one planet from the catalog.')
     for name in planets:
         if name not in PLANETS:
             raise ValueError(
                 f'{name} is in the catalog and has no circular orbit in the existing placement. '
-                'Custom placement belongs under bodies.new and is not implemented yet.')
-    return tuple(names)
+                'This catalog placement is not implemented yet; use a custom definition with a distinct id.')
+    return tuple(names), custom
 
 
 def _physics(value):
@@ -638,9 +702,23 @@ def _engine_mode(experiment):
     return experiment.collision
 
 
+def _initial_setup(experiment):
+    base = _catalog_setup(experiment.catalog, experiment.dimensions)
+    if not experiment.custom:
+        return base
+    star = next(body for body in base.bodies if body.id in STARS)
+    # Custom states are in the catalog star frame, already in the chosen axes.
+    bodies = tuple(replace(body, r=tuple(np.asarray(body.r)-star.r),
+                           v=tuple(np.asarray(body.v)-star.v)) for body in base.bodies)
+    return replace(base, bodies=bodies + experiment.custom)
+
+
 def _catalog_setup(names, dimensions):
     star = next(name for name in names if name in STARS)
     planets = tuple(name for name in names if name != star)
+    if not planets:
+        body = InitialBody(star, CATALOG[star], (0.,)*dimensions, (0.,)*dimensions)
+        return InitialSetup(body.spec.name, (body,), 0.01, provenance={'origin': EXPERIMENT_SCHEMA})
     system = make_system(star, planets)
     bodies = []
     for key, position, velocity in zip((star, *planets), system.r, system.v):
@@ -668,7 +746,7 @@ def _setup_for_value(experiment, base, value):
     from .model import BodyDetailPolicy, LastingTidePolicy
     mode = _engine_mode(experiment)
     tides = TidalPolicy(enabled=True) if experiment.tides_on else TidalPolicy()
-    drag = DragPolicy(enabled=True) if experiment.drag_on else DragPolicy()
+    drag = DragPolicy(enabled=True, disk=experiment.gas_disk) if experiment.drag_on else DragPolicy()
     detail = BodyDetailPolicy(resolved_level(experiment.body_detail))
     lasting = LastingTidePolicy(enabled=experiment.lasting_tides is True)
     relativistic = RelativisticPolicy(enabled=True) if experiment.relativistic_on else RelativisticPolicy()
@@ -692,7 +770,7 @@ def _setup_for_value(experiment, base, value):
 
 def _apply_variable(setup, parameter, body_id, value):
     if body_id not in {body.id for body in setup.bodies}:
-        raise ValueError(f'independent_variable.body {body_id!r} is not in bodies.catalog.')
+        raise ValueError(f'independent_variable.body {body_id!r} is not in bodies.')
     star = next(body for body in setup.bodies if body.id in STARS)
     original = next(body for body in setup.bodies if body.id == body_id)
     if parameter == 'distance':
@@ -1176,8 +1254,15 @@ def _pairs(pairs):
     return result
 
 
-def _reject_constant(value):
-    raise ValueError('Nonfinite JSON number: ' + value)
+def _check_finite_json(value, path='Experiment'):
+    if type(value) is float and not math.isfinite(value):
+        raise ValueError(f'{path} must be a finite number.')
+    if type(value) is dict:
+        for key, item in value.items():
+            _check_finite_json(item, f'{path}.{key}')
+    elif type(value) is list:
+        for index, item in enumerate(value):
+            _check_finite_json(item, f'{path}[{index}]')
 
 
 def _dumps(document):
