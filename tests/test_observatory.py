@@ -193,8 +193,8 @@ def test_panel_branch_with_later_start_keeps_shared_clock(tmp_path):
         assert window.player.time == 3
         window._focus_slot(0)
         assert window.player.time == 3
-        assert window.state_slider.value() == len(left['samples']) - 1
-        assert window.shared_time.text() == '3.00 / 2.00 yr'
+        assert window.state_slider.value() == window.state_slider.maximum()
+        assert window.shared_time.text() == '3.00 / 3.00 yr'
     finally:
         window.close()
         app.processEvents()

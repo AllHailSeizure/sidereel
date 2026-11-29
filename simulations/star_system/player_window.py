@@ -472,7 +472,7 @@ class PlayerShell(QMainWindow):
         self._refresh_inspection()
         self.canvas.draw_idle()
         self.ancestry_controls.setVisible(self.world_mode == 'full')
-        self.shared_time.setText(f'{self.player.time:.2f} / {self.player.current["time_end"]:.2f} yr')
+        self.shared_time.setText(f'{self.player.time:.2f} / {self.player.interval()[1]:.2f} yr')
         variable = self.player.current.get('variable') or {}
         self.run_caption.setText(run_caption(self.player.current, self.player.playback.get('experiment')))
         self.run_caption.setToolTip(f"Swept variable: {variable.get('parameter', 'Run')}")
@@ -603,7 +603,6 @@ class PlayerShell(QMainWindow):
             run_changed = self._inspection_run is not run
             if run_changed:
                 self._inspection_run = run
-                self.state_slider.setMaximum(len(run['samples']) - 1)
                 self.body_combo.clear()
                 self.body_combo.addItem('Choose a body', None)
                 bodies = {body['id']: body for body in run.get('bodies', [])}
@@ -622,10 +621,9 @@ class PlayerShell(QMainWindow):
                     action = self.event_menu.addAction(label)
                     action.setToolTip(text)
                     action.triggered.connect(lambda checked=False, i=index + 1: self._scrub_event(i))
-            index = self.player.sample_index
-            if index is None:
-                index = max((i for i, sample in enumerate(run['samples'])
-                             if sample['time'] <= self.player.time), default=0)
+            times = self.player.transport_times()
+            self.state_slider.setMaximum(len(times) - 1)
+            index = max((i for i, time in enumerate(times) if time <= self.player.time), default=0)
             self.state_slider.setValue(index)
             key = self.player.selected_body
             self.history_combo.clear()
@@ -679,7 +677,10 @@ class PlayerShell(QMainWindow):
     def _scrub_state(self, index):
         if self._syncing or self.player is None:
             return
-        self.player.seek_sample(index)
+        time = self.player.transport_times()[index]
+        self.player.seek(time)
+        self.player.sample_index = next((i for i, sample in enumerate(self.player.current['samples'])
+                                         if sample['time'] == time), None)
         self._sync_transport()
         self._redraw()
 
@@ -701,7 +702,9 @@ class PlayerShell(QMainWindow):
     def _scrub_history(self, index):
         sample = self.history_combo.itemData(index)
         if sample is not None:
-            self._scrub_state(sample)
+            self.player.seek_sample(sample)
+            self._sync_transport()
+            self._redraw()
 
     def _change_observable(self):
         if self._syncing or self.player is None:

@@ -210,11 +210,27 @@ class Player:
         if self.comparing:
             comparison = self.comparison()
             return comparison.common_start, comparison.common_end
+        members = self.shared_runs()
+        start = min(float(run['time_start']) for run in members)
+        end = max(float(run['time_end']) for run in members)
+        fixed = (self.playback.get('experiment') or {}).get('fixed_duration') or {}
+        planned = fixed.get('years')
+        if isinstance(planned, (int, float)) and not isinstance(planned, bool) and math.isfinite(planned):
+            end = max(end, planned)
+        return start, end
+
+    def shared_runs(self):
+        """Recorded members of the current shared transport interval."""
         worlds = self.playback.get('worlds')
-        if worlds:
-            members = [world['runs'][self.run_index] for world in worlds]
-            return min(float(run['time_start']) for run in members), max(float(run['time_end']) for run in members)
-        return float(self.current['time_start']), float(self.current['time_end'])
+        return [world['runs'][self.run_index] for world in worlds] if worlds else [self.current]
+
+    def transport_times(self):
+        """Shared scrubber checkpoints, including any unrecorded planned tail."""
+        start, end = self.interval()
+        return sorted({start, end} | {
+            float(sample['time']) for run in self.shared_runs() for sample in run['samples']
+            if start <= float(sample['time']) <= end
+        })
 
     def seek(self, time):
         if not math.isfinite(time):
@@ -295,15 +311,15 @@ class Player:
                     return
                 self.time = end
                 remaining -= need
+            if self.run_index + 1 >= len(self.runs):
+                self.paused = True
+                return
             dwell_need = (1.0 / self.runs_per_second) - self._dwell
             if remaining < dwell_need:
                 self._dwell += remaining
                 return
             remaining -= max(dwell_need, 0.0)
             self._dwell = 0.0
-            if self.run_index + 1 >= len(self.runs):
-                self.paused = True
-                return
             self._enter(self.run_index + 1)
 
     def _index(self, index):
@@ -319,10 +335,9 @@ class Player:
         self.selected_body = None
         self.run_index = index
         self.left_index = index
-        run = self.current
-        start = float(run['time_start'])
-        end = float(run['time_end'])
-        if self.playback.get('worlds') and not self.comparing:
+        if self.comparing:
+            start, end = float(self.current['time_start']), float(self.current['time_end'])
+        else:
             start, end = self.interval()
         if self.reset_each_run:
             self.time = start
