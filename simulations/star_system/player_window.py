@@ -5,6 +5,7 @@ chosen. ``sidereel <file.sidereel>`` plays that file. Nothing here builds or
 integrates an experiment.
 """
 import sys
+from html import escape
 from pathlib import Path
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
@@ -14,7 +15,7 @@ from PyQt6.QtGui import QActionGroup, QShortcut, QKeySequence
 from PyQt6.QtWidgets import (
     QApplication, QGridLayout, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout,
     QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
-    QSlider, QStackedWidget, QTextEdit, QVBoxLayout, QWidget, QMenuBar,
+    QSlider, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget, QMenuBar,
     QDialog, QFormLayout, QGroupBox, QMenu, QDialogButtonBox, QSizePolicy,
 )
 from .player import (
@@ -22,6 +23,7 @@ from .player import (
     export_overlay_svg, export_split_gif, export_split_png, load_playback, render, run_caption, run_notes,
 )
 from .preset_sweeps import PRESETS
+from .inspector import sections, recorded_events, flatten
 
 USAGE = """\
 sidereel [file.sidereel]
@@ -344,9 +346,11 @@ class PlayerShell(QMainWindow):
         self.ancestry_controls = QWidget()
         self.ancestry_controls.setLayout(ancestry)
         settings.addRow(self.ancestry_controls)
-        self.inspection = QTextEdit()
+        self.inspection = QTextBrowser()
+        self.inspection.setOpenLinks(False)
+        self.inspection.anchorClicked.connect(lambda url: self._scrub_event(int(url.path())))
         self.inspection.setReadOnly(True)
-        self.inspection.setMaximumHeight(125)
+        self.inspection.setMaximumHeight(220)
         inspector = QGroupBox('Inspector')
         inspector_layout = QVBoxLayout(inspector)
         inspector_layout.addWidget(self.inspection)
@@ -588,19 +592,15 @@ class PlayerShell(QMainWindow):
             canvas.draw_idle()
 
     def _events(self):
-        run = self.player.current
-        events = run.get('formation_events', []) + run.get('events', [])
-        if run.get('branch_point'):
-            events = events + [dict(run['branch_point'], kind='branch', message='Disclosed branch change')]
-        return sorted(events, key=lambda item: item['time'])
+        return recorded_events(self.player.current)
 
     def _refresh_inspection(self):
-        import json
         from .observatory import contributions, history_indices
         run = self.player.current
         self._syncing = True
         try:
-            if self._inspection_run is not run:
+            run_changed = self._inspection_run is not run
+            if run_changed:
                 self._inspection_run = run
                 self.state_slider.setMaximum(len(run['samples']) - 1)
                 self.body_combo.clear()
@@ -643,16 +643,7 @@ class PlayerShell(QMainWindow):
                                ('surviving' if key in run['samples'][-1]['ids'] else 'removed')))
                 for event in self._events():
                     if key in event.get('parent_ids', event.get('bodies', [])):
-                        details.append('Removal / event: ' + json.dumps(event, sort_keys=True))
-            for side, member in ([('Left', self.player.runs[self.player.left_index]),
-                                  ('Right', self.player.runs[self.player.right_index])] if self.player.comparing
-                                 else [('Run', run)]):
-                details.append(side + ' assumptions: ' + '; '.join(member.get('assumptions', ['not recorded'])))
-                if member.get('branch_point'):
-                    details.append(side + ' branch checkpoint state and changed state: '
-                                   + json.dumps(member['branch_point'], sort_keys=True))
-                details.append(side + ' provenance: ' + json.dumps(member.get('provenance', {
-                    'setup_digest': member.get('setup_digest', 'not recorded')}), sort_keys=True))
+                        details.extend(row.text for row in flatten(event, 'Body event'))
             if self.player.comparing:
                 start, end = self.player.interval()
                 left, right = self.player.runs[self.player.left_index], self.player.runs[self.player.right_index]
@@ -660,9 +651,26 @@ class PlayerShell(QMainWindow):
                 common = parent and parent == right.get('provenance', {}).get('parent_checkpoint_id')
                 details.append(f'Shared interval: {start:.6g}–{end:.6g} yr. Common checkpoint: '
                                + (str(parent) if common else 'not recorded / different checkpoints'))
-                details.append('Starting states: ' + json.dumps([member['samples'][0] for member in (left, right)]))
-            details.extend(run_notes(run))
-            self.inspection.setPlainText('\n'.join(details))
+                details.extend(row.text for row in flatten([member['samples'][0] for member in (left, right)], 'Starting states'))
+            content = []
+            world = self.worlds[self.full_world]
+            for section in sections(run, world['name'], experiment=self.player.playback.get('experiment'),
+                                    scan=self.player.playback.get('scan')):
+                content.append(f'<h3 style="margin: 6px 0">{escape(section.title)}</h3><ul>')
+                for row in section.rows:
+                    text = escape(row.text)
+                    if row.event_index is not None:
+                        text = f'<a style="color: #80cfcb" href="{row.event_index}">{text}</a>'
+                    content.append(f'<li title="{escape(row.tooltip, quote=True)}">{text}</li>')
+                content.append('</ul>')
+            if details:
+                content.append('<h3>Body / comparison</h3><ul>')
+                content.extend(f'<li>{escape(text)}</li>' for text in details)
+                content.append('</ul>')
+            scroll = 0 if run_changed else self.inspection.verticalScrollBar().value()
+            self.inspection.setHtml(''.join(content))
+            self.inspection.verticalScrollBar().setValue(scroll)
+
         finally:
             self._syncing = False
 
@@ -679,8 +687,6 @@ class PlayerShell(QMainWindow):
         self.player.seek(float(self._events()[index - 1]['time']))
         self._sync_transport()
         self._redraw()
-        import json
-        self.inspection.append(json.dumps(self._events()[index - 1], sort_keys=True))
 
     def _select_body(self):
         if self._syncing or self.player is None:
