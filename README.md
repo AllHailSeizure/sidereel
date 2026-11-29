@@ -10,7 +10,7 @@ One year of the Sun, Earth, and Jupiter, rendered by `sidereel-cli`.
 
 - Unsoftened Newtonian gravity. Regular presets store three components. An explicit star-and-planet system can stay planar. Masses pull on each other. Test particles only fall.
 - A fixed-step Yoshida integrator. A close encounter halts the run and keeps the last good state.
-- A player for a finished `.sidereel` file. Live view is the default: one top-down plot, no axis values, orbit trails as lines, and the duration underneath. Overlay and the inner/outer split view (name TBD) are optional. A three-dimensional recording is the same top-down projection.
+- A player for a finished `.sidereel` file. Sweep is the default: up to four top-down world panels with orbit trails and a shared clock. Overlay is optional. A three-dimensional recording is the same top-down projection.
 - The same current presets as sweep files under `experiments/`. `sidereel --build` records them. The player does not calculate.
 - The earlier Observatory sandbox is still in the package: a PyQt6 window, a sidebar (Menu, or M), and live insertion. `sidereel` opens the player.
 - Add a moon by choosing its planet and a center-to-center distance in kilometers. Gravity moves the moon after that; the planet does not hold it in place.
@@ -75,13 +75,13 @@ sidereel --build experiments/heavier-star.json
 
 ### Player
 
-**Live view** is the default. One top-down plot, no axis values, orbit trails as lines, duration underneath. The field is dark and the run label is gold. A three-dimensional recording uses that same view: the first two components, drawn as a top-down projection.
+**Sweep** is the default. Up to four synced top-down world panels with orbit trails and one shared time display. The plots use a dark field. A three-dimensional recording uses that same view: the first two components, drawn as a top-down projection.
 
-**Overlay** draws every equal-time run together, colored by the swept value, plus the observable you pick: heliocentric distance (the default), speed, or trajectories only. A halted, cancelled, or otherwise shorter member stays labeled and is left out of the equal-time overlay. A completed run that recorded a collision stays in the overlay and is marked with when and why. Export the overlay as PNG, SVG, and CSV.
+**Overlay** draws every equal-time run together, colored by the swept value, plus the observable you pick: heliocentric distance (the default), speed, or trajectories only. A halted, cancelled, or otherwise shorter member stays labeled and is left out of the equal-time overlay. A completed run that recorded a collision stays in the overlay and is marked with when and why. **File > Export analysis** exports the overlay as PNG, SVG, and CSV.
 
-**Inner/outer split view (name TBD)** is the true-scale pair. The inner panel stays at ±2 AU (Mercury through Mars) and the outer panel stays at ±35 AU (Jupiter through Neptune). Axis values are in AU. Export that view as PNG or GIF.
+Each panel header has a plain world name, **Fit/Inner/Outer** scale (auto-fit / ±2 / ±35 AU), **⇄** world/branch swap and **⛶** full screen (Esc returns). **View > World list** (Ctrl+L) toggles the list. **View > View settings...** contains the opt-in AU grid, speed/reset controls and overlay observable. The read-only **Inspector** shows the focused panel’s assumptions and provenance. Body history and ancestry are available only in full screen. File offers Open, Export and Quit; Help offers About Sidereel.
 
-The control board sits under the plot:
+Play/Pause, the playback progress slider and one elapsed/total time display sit below the panels, followed by the variable-labelled run slider. **View > Jump to event** lists the focused run’s events and times; it is disabled when there are none. Every panel starts on Fit, preserving the old Sweep auto-fit framing of the trajectories. The header cycles Fit → Inner → Outer → Fit independently per panel and keeps its state across run changes. Overlay is unchanged. Secondary controls are in View settings:
 
 | Control | Action |
 | --- | --- |
@@ -90,7 +90,6 @@ The control board sits under the plot:
 | Reset each run | Each run, including one chosen with the slider, starts at its first sample. Clear it and the playhead keeps its timestamp, clamped to that run |
 | Pause | Hold the playhead. The button then reads Play |
 | Run slider | Switch which recorded member is on screen. Hidden when the file has one run. Moving it does not recalculate |
-| Compare | Live view and the inner/outer split show one chosen run on the left and another on the right. The left side follows the slider. Overlay stays one plot of the equal-time runs |
 
 The shipped preset files are one controlled variable each, and they follow the three-dimensional presets. The capture flyby example stays on the planar legacy setup. Where a range was left open, the file is a single run at the value that preset already uses. The duration written in those files is a proposal: one year, and half a year for the capture flyby.
 

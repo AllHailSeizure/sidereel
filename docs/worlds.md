@@ -57,19 +57,31 @@ modules and recorded trajectory checks.
 The player opens a grid of up to four worlds. The run slider chooses one
 variable value for all panels; transport and speed controls share one clock.
 A world that ends early holds its last recorded state while the others finish.
-Use each panel's **Full screen** button to expand it. **World panels**,
-**Full screen world**, and **World list** link all three views. In the list,
-select a world, choose a panel slot, and press **Add / swap world into panel**.
-The same controls are available above the grid. Choose **Empty panel** to
-remove a panel. The list includes all worlds and summarizes collisions,
-captures, mergers, and escapes for the selected variable value.
+Each compact header shows the world's name, an independent **Fit/Inner/Outer** scale
+(auto-fit / ±2 / ±35 AU), **⇄** to swap any world or recorded branch into that panel,
+and **⛶** to expand it. Press **⛶** again or **Esc** to return. Clicking a header
+focuses that world's assumptions, branch state and provenance in the **Inspector**.
+All worlds, including those beyond the first four, are available through **⇄**.
 
-Live view, overlays, and inner/outer views remain available within each world.
-The body, event, ancestry, and recorded-state controls inspect the selected
-world. Sweep overlays compare that world's variable values. Branched-run
-comparisons still compare recordings within one world; worlds describe separate
-body sets and physics rules. The player reads finished samples and never calls
-the integrator.
+**View > World list** (**Ctrl+L**) toggles the event-summary list. Double-click a
+list entry to inspect it full screen. World assignment uses the header swap menu.
+**View > Sweep** (the default) and **Overlay** are mutually exclusive.
+**View > View settings...** contains the opt-in x/y AU axes and grid overlay,
+speed/reset settings and the overlay observable. The AU grid applies to all panels.
+Playback progress sits beside Play/Pause and one elapsed/total time display;
+the variable-labelled run slider stays below it. **View > Jump to event** lists
+the focused run’s events with times and is disabled when none are recorded.
+Every panel starts on Fit, preserving the old Sweep auto-fit framing of the
+trajectories. The header cycles Fit → Inner → Outer → Fit independently per
+panel and keeps its state when switching runs. Overlay is unchanged.
+Where an explicit base mass is recorded, values are shown as percentages of it;
+otherwise the recorded units are used.
+
+Body history and parcel ancestry are available in View settings only while a
+single world is full screen. Panel views never draw ancestry rings. Branches
+share the panel clock and hold their end state when their recording finishes.
+Full end-of-run notes are available in the panel tooltip and Inspector.
+The player reads finished samples and never calls the integrator.
 
 Old experiment JSON with top-level `bodies` and `physics` still builds as a
 single world with its original placement. Old playback files still load. New

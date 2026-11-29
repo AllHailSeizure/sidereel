@@ -6,7 +6,7 @@ import pytest
 from matplotlib.figure import Figure
 
 from simulations.star_system.player import (
-    GOLD, INNER_LIMIT_AU, OUTER_LIMIT_AU, VIEW_INNER_OUTER, VIEW_LIVE, VIEW_OVERLAY,
+    GOLD, INNER_LIMIT_AU, OUTER_LIMIT_AU, VIEW_INNER_OUTER, VIEW_SWEEP, VIEW_OVERLAY,
     Player, equal_time, export_overlay_csv, export_overlay_png, export_overlay_svg,
     export_split_gif, export_split_png, load_playback, render, run_caption, run_notes,
 )
@@ -120,12 +120,12 @@ def test_a_finished_collision_is_not_an_early_end_and_a_halt_is():
     assert run_notes(halted)[0].startswith('Ended early (halted)')
 
 
-def test_live_view_is_one_plot_without_axis_values_and_a_duration():
+def test_sweep_is_one_plot_without_axis_values_and_a_duration():
     player = Player(_playback(_run(0, variable={'parameter': 'mass', 'body': 'sun', 'value': 1, 'unit': 'solar_mass'})))
     player.time = 1
     figure = Figure()
     render(player, figure)
-    assert player.view == VIEW_LIVE
+    assert player.view == VIEW_SWEEP
     assert len(figure.axes) == 1
     axis = figure.axes[0]
     assert axis.get_xticks().size == 0
@@ -176,18 +176,21 @@ def test_overlay_omits_a_shorter_run_and_exports_it_as_not_equal_time(tmp_path):
 
 def test_inner_outer_limits_stay_fixed_and_export(tmp_path):
     player = Player(_playback(_run(0, earth_x=10.0), _run(1, earth_x=12.0)))
-    player.set_view(VIEW_INNER_OUTER)
+    with pytest.raises(ValueError):
+        player.set_view(VIEW_INNER_OUTER)
+    player.axis_limit = INNER_LIMIT_AU
+    player.axes_grid = True
+    player.panel_render = True
     player.time = 1
     figure = Figure()
     render(player, figure)
-    assert [axis.get_xlim() for axis in figure.axes] == [(-INNER_LIMIT_AU, INNER_LIMIT_AU), (-OUTER_LIMIT_AU, OUTER_LIMIT_AU)]
-    assert [axis.get_ylim() for axis in figure.axes] == [(-INNER_LIMIT_AU, INNER_LIMIT_AU), (-OUTER_LIMIT_AU, OUTER_LIMIT_AU)]
-    player.set_run(1)
-    player.time = 1
-    render(player, figure)
     assert figure.axes[0].get_xlim() == (-INNER_LIMIT_AU, INNER_LIMIT_AU)
-    assert any(text == 'Inner solar system' for text in _texts(figure))
-    assert any(text == 'Outer solar system' for text in _texts(figure))
+    player.axis_limit = OUTER_LIMIT_AU
+    player.set_run(1)
+    render(player, figure)
+    assert figure.axes[0].get_xlim() == (-OUTER_LIMIT_AU, OUTER_LIMIT_AU)
+    assert figure.axes[0].get_xlabel() == 'x (AU)'
+    assert not any(text.get_gid() == 'duration' for text in figure.axes[0].texts)
     png = tmp_path / 'split.png'
     gif = tmp_path / 'split.gif'
     export_split_png(player, png)
@@ -214,7 +217,7 @@ def test_comparison_splits_one_chosen_run_from_another():
     assert figure.axes[0].get_xticks().size == 0
 
 
-def test_player_window_opens_a_file_on_live_view_with_the_control_board(tmp_path):
+def test_player_window_opens_a_file_on_sweep_with_the_control_board(tmp_path):
     import os
     os.environ['QT_QPA_PLATFORM'] = 'offscreen'
     from PyQt6.QtWidgets import QApplication
@@ -230,22 +233,22 @@ def test_player_window_opens_a_file_on_live_view_with_the_control_board(tmp_path
     window.player.pause()
     window.show()
     application.processEvents()
-    assert window.view_combo.currentText() == 'Live view'
-    assert window.view_combo.itemText(2) == 'Inner/outer split view (name TBD)'
+    assert list(window.view_actions) == ['sweep', 'overlay']
+    assert window.view_actions['sweep'].isChecked()
     assert window.reset_each.isChecked()
     assert window.pause_button.text() == 'Pause'
     assert window.run_slider.isVisible()
     assert window.run_slider.maximum() == 1
-    assert window.compare_check.text() == 'Compare'
+    assert not hasattr(window, 'compare_check')
     assert window.within_speed.suffix() == ' yr/s'
     assert window.between_speed.suffix() == ' runs/s'
     window.run_slider.setValue(1)
     application.processEvents()
     assert window.player.run_index == 1
-    window.compare_check.setChecked(True)
+    window.view_actions['overlay'].trigger()
     application.processEvents()
-    assert window.player.comparing
-    assert window.player.right_index == 1
+    assert window.player.view == 'overlay'
+    assert not window.view_actions['sweep'].isChecked()
     window.close()
     home = PlayerShell(None)
     home.show()
@@ -282,3 +285,146 @@ def test_player_source_does_not_call_the_integrator():
     assert 'Calculation' not in source
     assert 'build_experiment' not in source
     assert 'from .recording' not in source
+
+
+@pytest.mark.parametrize('unit,value,expected', [
+    ('scale', .5, 'visitor speed: 50%'),
+    ('percentage', 75, 'visitor speed: 75%'),
+    ('AU/Julian_year', 2, 'visitor speed: 2 AU/yr'),
+])
+def test_swept_units_fall_back_to_recorded_units(unit, value, expected):
+    run = _run(0, variable=dict(parameter='speed', body='visitor', value=value, unit=unit))
+    assert run_caption(run) == expected
+
+
+def test_custom_mass_sweep_uses_disclosed_base_only():
+    run = _run(0, variable=dict(parameter='mass', body='visitor', value=5e-7, unit='solar_mass'))
+    experiment = dict(worlds=[dict(bodies=dict(new=[dict(id='visitor', mass=1e-6)]))])
+    assert run_caption(run, experiment) == 'visitor mass: 50% of base'
+    assert run_caption(run) == 'visitor mass: 5e-07 solar masses'
+
+
+def test_decluttered_settings_notes_and_full_screen_scale(tmp_path):
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtWidgets import QApplication, QGroupBox, QLabel
+    from simulations.star_system.player_window import PlayerShell
+    app = QApplication.instance() or QApplication([])
+    run = _run(0)
+    run['reason'] = 'Long end note ' * 50
+    run['status'] = 'halted'
+    path = tmp_path / 'notes.sidereel'
+    path.write_text(json.dumps(_playback(run)))
+    window = PlayerShell(path)
+    window.timer.stop()
+    window.show()
+    app.processEvents()
+    try:
+        assert list(window.menus) == ['File', 'View', 'Help']
+        assert window.list_action.shortcut().toString() == 'Ctrl+L'
+        assert not window.grid_check.isChecked()
+        assert not hasattr(window, 'default_scale')
+        assert window.state_slider.isVisible()
+        assert not window.settings.isAncestorOf(window.state_slider)
+        assert not window.event_menu.isEnabled()
+        assert not hasattr(window, 'event_combo')
+        assert not hasattr(window, 'state_label')
+        assert window.settings.isHidden()
+        assert isinstance(window.world_labels[0], QLabel)
+        assert window.world_labels[0].textFormat() == Qt.TextFormat.PlainText
+        assert any(group.title() == 'Inspector' for group in window.findChildren(QGroupBox))
+        for old in ('world_picker', 'world_slots', 'replace_slot', 'assign_world', 'compare_check', 'view_combo'):
+            assert not hasattr(window, old)
+        assert run['reason'].strip() in window.world_canvases[0][0].toolTip()
+        assert run['reason'].strip() in window.inspection.toPlainText()
+        window._full_slot(0)
+        window._scale_slot(0)
+        assert window.world_canvases[0][2].figure.axes[0].get_xlim() == (-2, 2)
+        window.world_canvases[0][1].click()
+        assert window.world_mode == 'panels'
+        assert window.panel_scales[0] == 'inner'
+        window._show_settings()
+        app.processEvents()
+        assert window.grid_check.isVisible()
+        assert not window.ancestry_controls.isVisible()
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_main_progress_event_menu_and_scale_override_across_runs(tmp_path):
+    from PyQt6.QtWidgets import QApplication
+    from simulations.star_system.player_window import PlayerShell
+    app = QApplication.instance() or QApplication([])
+    event = dict(time=.5, kind='capture', message='Captured planet')
+    path = tmp_path / 'transport.sidereel'
+    path.write_text(json.dumps(_playback(_run(0, events=[event]), _run(1, earth_x=10))))
+    window = PlayerShell(path)
+    window.timer.stop()
+    window.show()
+    app.processEvents()
+    try:
+        assert window.state_slider.isVisible()
+        assert window.run_slider.isVisible()
+        assert window.event_menu.isEnabled()
+        action, = window.event_menu.actions()
+        assert action.text() == '0.5 yr · capture · Captured planet'
+        action.trigger()
+        assert window.player.paused
+        assert window.player.time == .5
+        assert window.state_slider.value() == 2
+        assert window.shared_time.text() == '0.50 / 1.00 yr'
+        window.state_slider.setValue(3)
+        assert window.player.time == .75
+        assert window.shared_time.text() == '0.75 / 1.00 yr'
+        assert window.panel_scales[0] == 'fit'
+        window.run_slider.setValue(1)
+        assert window.panel_scales[0] == 'fit'
+        assert not window.event_menu.isEnabled()
+        assert not window.event_menu.actions()
+        window._scale_slot(0)
+        assert window.panel_scales[0] == 'inner'
+        window.run_slider.setValue(0)
+        window.run_slider.setValue(1)
+        assert window.panel_scales[0] == 'inner'
+        assert window.world_canvases[0][2].figure.axes[0].get_xlim() == (-2, 2)
+        window._scale_slot(0)
+        assert window.panel_scales[0] == 'outer'
+        assert window.world_canvases[0][2].figure.axes[0].get_xlim() == (-35, 35)
+        window.run_slider.setValue(0)
+        assert window.panel_scales[0] == 'outer'
+        window._scale_slot(0)
+        assert window.panel_scales == ['fit'] * 4
+    finally:
+        window.close()
+        app.processEvents()
+
+
+@pytest.mark.parametrize('grid', [False, True])
+def test_panel_fit_preserves_sweep_autofit_and_midrun_trails(grid):
+    import numpy as np
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    player = Player(_playback(_run(0, earth_x=5.2)))
+    player.seek(.85)
+    figures = [Figure(figsize=(5, 4)), Figure(figsize=(5, 4))]
+    for figure in figures:
+        FigureCanvasAgg(figure)
+    render(player, figures[0])
+    player.panel_render = True
+    player.axis_limit = None
+    player.axes_grid = grid
+    render(player, figures[1])
+    for figure in figures:
+        figure.canvas.draw()
+    # The same auto-fit algorithm and margins, allowing for panel plot aspect.
+    panel = figures[1].axes[0]
+    assert panel.get_aspect() == figures[0].axes[0].get_aspect()
+    assert panel.get_adjustable() == 'datalim'
+    assert panel.margins() == figures[0].axes[0].margins()
+    for expected, actual in zip(figures[0].axes[0].lines, panel.lines):
+        np.testing.assert_array_equal(actual.get_xydata(), expected.get_xydata())
+        assert len(actual.get_xydata()) == 4
+        assert actual.get_linewidth() > 0
+    planet = panel.lines[1].get_xydata()
+    assert np.ptp(planet[:, 1]) > 0
+    assert panel.get_xlim()[0] < planet[0, 0] < panel.get_xlim()[1]
+    assert panel.get_ylim()[0] < planet[0, 1] < planet[-1, 1] < panel.get_ylim()[1]
