@@ -55,5 +55,5 @@ def test_stop_contact_names_reach_inspector_status_and_export_notes():
         bodies=[dict(id=body.id, name=body.spec.name) for body in setup.bodies])
     status, events, *_ = sections(run, 'Contact')
     assert any('Jupiter and Visitor met' in row.text for row in status.rows)
-    assert events.rows[0].text == f'Jupiter • {event.time:.6g} yr • Contact'
+    assert events.rows[0].text == f'Jupiter • {event.time:.2f} yr • Contact'
     assert any('Jupiter and Visitor met' in note for note in run_notes(run))

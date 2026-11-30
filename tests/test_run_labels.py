@@ -30,7 +30,7 @@ def test_event_line_subject_time_and_run_only():
                bodies=[dict(id='visitor', name='Visitor')])
     event = dict(time=.8536000000000001, kind='capture', bodies=['visitor', 'jupiter'],
                  message='visitor captured by Jupiter')
-    assert event_line(event, '+ Tides', run) == 'Visitor • 0.8536 yr • + Tides @ 50% Visitor mass'
+    assert event_line(event, '+ Tides', run) == 'Visitor • 0.85 yr • + Tides @ 50% Visitor mass'
 
 
 def test_missing_base_does_not_use_swept_catalog_mass():

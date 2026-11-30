@@ -375,7 +375,7 @@ def test_main_progress_event_menu_and_scale_override_across_runs(tmp_path):
         assert window.run_slider.isVisible()
         assert window.event_menu.isEnabled()
         action, = window.event_menu.actions()
-        assert action.text() == 'No body recorded • 0.5 yr • Recorded world'
+        assert action.text() == 'No body recorded • 0.50 yr • Recorded world'
         action.trigger()
         assert window.player.paused
         assert window.player.time == .5
@@ -566,7 +566,7 @@ def test_inspector_event_categories_keep_seek_links(tmp_path):
     try:
         for index, kind in enumerate(kinds):
             browser = window.inspection_pages[event_category(kind)]
-            assert f'earth • {(index + 1) / 20:.6g} yr • Recorded world' in browser.toPlainText()
+            assert f'earth • {(index + 1) / 20:.2f} yr • Recorded world' in browser.toPlainText()
             browser.anchorClicked.emit(QUrl(f'event/0/0/{index + 1}'))
             assert window.player.time == (index + 1) / 20
         assert 'Unresolved calculation' in window.inspection_pages['Run errors'].toPlainText()
