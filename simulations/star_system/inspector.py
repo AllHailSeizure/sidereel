@@ -22,6 +22,11 @@ def label(key):
     return str(key).replace('_', ' ').replace('-', ' ').capitalize()
 
 
+def format_years(value):
+    """Display an event or status time with two decimal places."""
+    return f'{float(value):.2f} yr'
+
+
 def recorded_events(run):
     events = list(run.get('formation_events') or []) + list(run.get('events') or [])
     if run.get('branch_point'):
@@ -53,11 +58,11 @@ def sections(run, world_name, variable=None, *, experiment=None, scan=None):
     duration = run.get('duration_years', end - start)
     status = run.get('status', 'incomplete')
     if status == 'complete':
-        summary = f'Finished · {duration:.6g} yr'
+        summary = f'Finished · {format_years(duration)}'
     else:
         requested = run.get('requested_years')
-        target = f'{requested:.6g}' if requested is not None else 'unknown'
-        summary = f'Ended early at {end:.6g} yr of {target} yr · {label(status)}'
+        target = format_years(requested) if requested is not None else 'unknown yr'
+        summary = f'Ended early at {format_years(end)} of {target} · {label(status)}'
     status_rows = [Row(summary)]
     if run.get('reason'):
         status_rows.append(Row(run['reason'].strip()))
@@ -94,4 +99,4 @@ def event_line(event, scenario_name, run, experiment=None):
     bodies = event.get('bodies') or event.get('parent_ids') or []
     subject = event.get('body_id') or (bodies[0] if bodies else None)
     name = display_name(subject, names) if subject else 'No body recorded'
-    return f"{name} • {event['time']:.6g} yr • {run_label(scenario_name, run, experiment)}"
+    return f"{name} • {format_years(event['time'])} • {run_label(scenario_name, run, experiment)}"

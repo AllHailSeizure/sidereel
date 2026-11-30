@@ -12,7 +12,7 @@ def texts(section):
 def test_status_and_empty_states():
     result = sections(_run(0), 'Base')
     assert [section.title for section in result] == ['Status', 'Events', 'Run', 'Assumptions', 'Provenance']
-    assert 'Finished · 1 yr' in texts(result[0])
+    assert 'Finished · 1.00 yr' in texts(result[0])
     assert texts(result[1]) == 'No events recorded'
     assert texts(result[3]) == 'None recorded for this run'
     assert texts(result[4]) == 'None recorded for this run'
@@ -20,7 +20,7 @@ def test_status_and_empty_states():
                            ('cancelled', '')]:
         result = sections(_run(0, status=status, reason=reason, end=.5), 'Base',
                           scan={'stopped_because': 'max_runs'})
-        assert 'Ended early at 0.5 yr of 1 yr' in texts(result[0])
+        assert 'Ended early at 0.50 yr of 1.00 yr' in texts(result[0])
         assert (reason or 'Cancelled') in texts(result[0])
         assert 'maximum run count reached' in texts(result[0])
 
@@ -37,7 +37,7 @@ def test_events_assumptions_and_flattened_provenance():
     before = json.dumps(run)
     result = sections(run, '<World>', dict(parameter='distance', body='earth', value=2, unit='AU'))
     assert [event['kind'] for event in recorded_events(run)] == ['branch', 'close_encounter', 'tide', 'escape']
-    assert 'sun • 0.2 yr • <World> @ 2 AU earth distance' in texts(result[1])
+    assert 'sun • 0.20 yr • <World> @ 2 AU earth distance' in texts(result[1])
     assert [row.event_index for row in result[1].rows] == [1, 2, 3, 4]
     assert '2 AU' in texts(result[2])
     assert 'Solver / Adaptive: No' in texts(result[2])
@@ -68,7 +68,7 @@ def test_qt_focused_panel_updates_inspector_and_event_link(tmp_path):
         assert 'World: Finished world' in window.inspection.toPlainText()
         window._focus_slot(1)
         assert 'World: Halted world' in window.inspection.toPlainText()
-        assert 'Ended early at 0.5 yr' in window.inspection.toPlainText()
+        assert 'Ended early at 0.50 yr' in window.inspection.toPlainText()
         assert 'earth • 0.25 yr • Halted world' in window.inspection_pages['Flyby'].toPlainText()
         cursor = window.inspection.document().find('Setup digest: ' + 'd' * 12)
         assert cursor.charFormat().toolTip() == 'Setup digest: ' + 'd' * 64
