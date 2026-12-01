@@ -29,11 +29,20 @@ legacy Matplotlib controller or headless export described below.
 
 `sidereel experiment.sidereel` opens the player on a finished recording. The player reads the samples in the file. It does not call the integrator. `sidereel` with no file opens a home screen: the preset sweep files under `experiments/`, the `sidereel --build` command for the one you select, and **Open playback file**. A source `.json` is refused until `--build` has written the `.sidereel` file beside it.
 
-Capture watch events record each initially unbound two-body pair once when it
-becomes bound. The message is `{captured} captured by {host}` with display
-names, and the event's body IDs are ordered captured first, host second. The
-lighter body is captured; for equal masses, the lexicographically smaller body
-ID is captured.
+Capture watch events assign one host per body at each sampled time. A
+non-primary host must have negative two-body specific energy relative to the
+body and contain it inside its Hill sphere, calculated from the host's current
+distance to the primary. When multiple hosts qualify, the one with the lowest
+specific energy wins, with ties resolved by body ID. The primary is the
+fallback if the body has negative specific energy relative to it. The lighter
+body is captured. For equal masses, the lexicographically smaller body ID is
+captured.
+
+A body's first sample establishes its starting state. Each newly bound
+pair is recorded once, so a body can have capture events for different hosts at
+different times. The message and Inspector row show `{captured} captured by
+{host}` with display names. The event's body IDs are ordered captured first,
+host second.
 
 Escape watch events mark the first sampled transition from negative to nonnegative
 specific orbital energy relative to the primary. A visitor that starts unbound
@@ -41,6 +50,14 @@ has no escape event unless it first becomes bound and then becomes unbound again
 Event times use the recorded samples, without interpolation; each body logs at
 most one escape per run. An open scan waiting for escape can therefore reach its
 run limit when each run starts unbound.
+
+An explicit `stop_on_contact` ends the run at the first surface contact found
+by the swept solver. The run records status `stopped` and a native `stop` event
+with the physical time and both `parent_ids`. Calculation-backed runs store
+this event in `collision_events`, and formation runs store it in
+`formation_events`. Watching `collision` also adds a watch row with the same
+time and participant IDs. A numerical resolution failure records status
+`halted` and a run error reason.
 
 **Sweep** is the default. Up to four synced top-down world panels with orbit trails and one shared time display. The plots use dark space navy (`#070d18` surrounding `#0b1422` plot faces) interiors. A three-dimensional recording uses the same view: the first two components, a top-down projection.
 
@@ -497,13 +514,24 @@ Formation can store a third component; that schedule is
 Positive masses mutually interact; zero-mass test particles feel massive bodies
 without backreaction or particle/particle gravity. Units use 1 AU = 149597870700 m,
 1 solar mass = 1.98847e30 kg, 1 Julian year = 365.25 days, and SI
-G = 6.67430e-11. The collision-free integrator and dependencies are unchanged.
+G = 6.67430e-11.
 
 In collision mode `none`, the fixed-step fourth-order Yoshida composition of velocity Verlet uses
 [Yoshida 1990](https://doi.org/10.1016/0375-9601(90)90092-3). The legacy circular
 constructor retains shortest initial orbital period / 600. A general
 `InitialSetup` carries an explicit positive fixed `dt` in years; unresolved
 inputs fail instead of silently adjusting that requested step.
+
+With `physics.relativistic_corrections` enabled, the pairwise 1PN and 2.5PN
+forces depend on velocity. Each Verlet stage evaluates its endpoint acceleration
+at the velocity obtained from a bounded implicit solve. The Yoshida composition
+uses these symmetric stages in collision mode `none`. Contact modes use the same
+velocity solve on their positive-time substeps, at the swept endpoint or at first
+contact. A step that cannot solve the endpoint velocity keeps the last accepted
+state. In a circular binary of two one-solar-mass bodies separated by 1e-5 AU,
+the combined model decreases the separation by about 0.00283% over eight orbits.
+The regression compares timestep refinement against an independent polar-coordinate
+Runge–Kutta solution and a conservative 1PN control.
 
 Before and throughout each candidate step, every interacting pair must have
 both its gravitational timescale `sqrt(distance^3 / (G*(m_i+m_j)))` and relative

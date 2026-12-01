@@ -16,11 +16,13 @@ from simulations.star_system.outside_pulls import (
     MIDPLANE_DENSITY,
     OORT_A,
     OORT_B,
+    Flyby,
     OutsidePulls,
     attach,
     draw_encounters,
     encounter_rate_per_year,
     galactic_tide_acceleration,
+    make_acceleration,
     summarize_flybys,
     tidal_coefficients,
 )
@@ -117,7 +119,6 @@ def test_three_dimensional_step_adds_the_galactic_tide_on_a_wide_orbit():
 
 
 def test_flyby_force_pulls_the_primary_toward_the_passer():
-    from simulations.star_system.outside_pulls import Flyby, make_acceleration
     distance = 50000.0
     flyby = Flyby(0.0, distance, 10.0, 0.5, (distance, 0.0, 0.0), (0.0, 10.0, 0.0))
     system = System(np.array([1.0]), np.zeros((1, 3)), np.zeros((1, 3)), 0.01)
@@ -126,6 +127,38 @@ def test_flyby_force_pulls_the_primary_toward_the_passer():
     assert acc[0, 0] == pytest.approx(G * 0.5 / distance ** 2, rel=1e-12)
     assert acc[0, 1] == pytest.approx(0.0, abs=1e-18)
     assert acc[0, 2] == pytest.approx(0.0, abs=1e-18)
+
+
+def test_moving_flyby_impulse_converges_under_yoshida_refinement():
+    distance, speed, mass = 200.0, 10.0, 0.5
+    closest, duration = 37.0, 100.0
+    flyby = Flyby(closest, distance, speed, mass, (distance, 0.0, 0.0), (0.0, speed, 0.0))
+    acceleration = make_acceleration((flyby,))
+
+    # With only the primary, the tide is zero and the passer's separation is
+    # (distance, y, 0) even during recoil. Integrate its acceleration in y.
+    start_y, end_y = -speed * closest, speed * (duration - closest)
+    start_r = math.hypot(distance, start_y)
+    end_r = math.hypot(distance, end_y)
+    impulse = (G * mass / speed) * np.array([
+        (end_y / end_r - start_y / start_r) / distance,
+        1.0 / start_r - 1.0 / end_r,
+        0.0,
+    ])
+
+    errors = []
+    for dt in (6.25, 3.125, 1.5625):
+        assert closest % dt != 0.0
+        system = System(np.array([1.0]), np.zeros((1, 3)), np.zeros((1, 3)), dt,
+                        external_acceleration=acceleration)
+        system.step(round(duration / dt))
+        assert system.time == duration
+        errors.append(np.linalg.norm(system.v[0] - impulse) / np.linalg.norm(impulse))
+
+    coarse, medium, fine = errors
+    assert medium < coarse / 8.0
+    assert fine < medium / 8.0
+    assert fine < 1e-7
 
 
 def test_flybys_replay_for_the_same_seed_and_change_with_the_run_index():

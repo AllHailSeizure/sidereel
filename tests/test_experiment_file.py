@@ -1,5 +1,6 @@
 """CLI experiment files: a blank JSON template and a .sidereel playback file."""
 import json
+import math
 from dataclasses import replace
 
 import numpy as np
@@ -317,7 +318,7 @@ def test_capture_records_one_unbound_to_bound_pair(pair_ids, masses, captured, h
     frames = [SimpleNamespace(
         time=index * 0.25, body_ids=('sun', *pair_ids),
         body_specs=tuple(SimpleNamespace(name=names[key]) for key in ('sun', *pair_ids)),
-        masses=np.array([0., *masses]) / G,
+        masses=np.array([1., *masses]) / G,
         r=np.array([[100., 0.], [0., 0.], [1., 0.]]),
         v=np.array([[0., 0.], [0., 0.], [speed, 0.]]), events=(),
     ) for index, speed in enumerate((2, 2, 0.5, 2, 0.5))]
@@ -328,9 +329,68 @@ def test_capture_records_one_unbound_to_bound_pair(pair_ids, masses, captured, h
         'message': f'{names[captured]} captured by {names[host]}',
     }]
     assert _trajectory_watch(frames, {'capture'}, 'sun') == expected
-    assert collect_watch_events(
-        frames, ('capture',), status='complete', reason='',
-        user_collision='none', primary_id='sun') == expected
+    assert collect_watch_events(frames, ('capture',), primary_id='sun') == expected
+
+
+def _capture_frames(samples):
+    from types import SimpleNamespace
+
+    from simulations.star_system.core import G
+    from simulations.star_system.experiment_file import _FormationView
+
+    # These masses and the star-planet separation put Jupiter's Hill radius
+    # at 1 AU. The visitor's displacement is along the third axis.
+    return [
+        _FormationView(SimpleNamespace(time=time, bodies=(
+            SimpleNamespace(id='sun', name='Sun', mass=10 / G,
+                            r=(0., 0., 0.), v=(0., 0., 0.)),
+            SimpleNamespace(id='jupiter', name='Giant', mass=.03 / G,
+                            r=(10., 0., 0.), v=(0., 0., 0.)),
+            SimpleNamespace(id='visitor', name='Passing Visitor', mass=.001 / G,
+                            r=(10., 0., distance), v=(speed, 0., 0.)),
+        )))
+        for time, distance, speed in samples
+    ]
+
+
+@pytest.mark.parametrize(('distance', 'speed', 'expected_host', 'host_name'), [
+    (.5, .05, 'jupiter', 'Giant'),  # Inside the Hill sphere and bound to both in energy.
+    (1.5, .05, 'sun', 'Sun'),  # Outside the Hill sphere, with negative energy relative to both.
+    (.5, .5, 'sun', 'Sun'),  # Inside the Hill sphere, with positive planet-relative energy.
+])
+def test_capture_requires_hill_membership_and_negative_energy(distance, speed, expected_host, host_name):
+    from simulations.star_system.experiment_file import _trajectory_watch
+
+    frames = _capture_frames([(0., .5, 2.), (1., distance, speed)])
+    assert _trajectory_watch(frames, {'capture'}, 'sun') == [{
+        'time': 1., 'kind': 'capture', 'bodies': ['visitor', expected_host],
+        'message': f'Passing Visitor captured by {host_name}',
+    }]
+
+
+@pytest.mark.parametrize(('first_distance', 'second_distance', 'expected_hosts'), [
+    (1.5, .5, ['sun', 'jupiter']),
+    (.5, 1.5, ['jupiter', 'sun']),
+])
+def test_capture_allows_a_later_host_transfer(first_distance, second_distance, expected_hosts):
+    from simulations.star_system.experiment_file import _trajectory_watch
+
+    frames = _capture_frames([
+        (0., .5, 2.), (1., first_distance, .05), (2., second_distance, .05),
+        (3., first_distance, .05),
+    ])
+    events = _trajectory_watch(frames, {'capture'}, 'sun')
+    assert [(event['time'], event['bodies']) for event in events] == [
+        (time, ['visitor', host]) for time, host in enumerate(expected_hosts, start=1)
+    ]
+
+
+def test_capture_uses_one_host_across_samples_with_the_same_time():
+    from simulations.star_system.experiment_file import _trajectory_watch
+
+    frames = _capture_frames([(0., .5, 2.), (1., 1.5, .05), (1., .5, .05)])
+    events = _trajectory_watch(frames, {'capture'}, 'sun')
+    assert [(event['time'], event['bodies']) for event in events] == [(1., ['visitor', 'jupiter'])]
 
 
 def test_build_open_scan_stops_at_max_runs_when_the_condition_is_absent(tmp_path):
@@ -354,16 +414,103 @@ def test_build_three_dimensional_speed_angle_stores_spatial_samples(tmp_path):
     assert '#84' not in playback['physics']['note']
 
 
-def test_build_stop_on_contact_records_the_halt_time(tmp_path):
+def test_build_stop_on_contact_records_stellar_contact(tmp_path):
     playback, _output = _build(
         tmp_path, bodies=('sun', 'earth'), collision='stop_on_contact', years=0.2, watch=('collision',),
         variable={'parameter': 'speed', 'body': 'earth', 'start': 0, 'stop': 0, 'step': 1})
     run = playback['runs'][0]
-    assert run['status'] == 'halted'
+    assert run['status'] == 'stopped'
     assert run['events'][0]['kind'] == 'collision'
+    assert run['events'][0]['bodies'] == ['earth', 'sun']
     assert run['events'][0]['time'] == pytest.approx(run['time_end'])
     assert run['time_end'] > 0
-    assert 'Yoshida' in playback['physics']['note']
+
+
+def _approaching_planets(radius, y_offset):
+    return [
+        dict(id='visitor', name='Visitor', mass=1e-7, radius=radius, r=[10., 0.], v=[.5, 0.]),
+        dict(id='target', name='Target', mass=1e-7, radius=radius, r=[10.5, y_offset], v=[-.5, 0.]),
+    ]
+
+
+@pytest.mark.parametrize('watch', [(), ('collision',)])
+def test_build_stops_head_on_planets_at_their_contact_surface(tmp_path, watch):
+    radius = .1
+    playback, _output = _build(
+        tmp_path, bodies=('sun',), collision='stop_on_contact', years=.32,
+        watch=watch, custom=_approaching_planets(radius, 0.))
+    assert playback['physics']['engine_collision_mode'] == 'stop_on_contact'
+    assert 'swept contact' in playback['physics']['note']
+    run, = playback['runs']
+    assert run['status'] == 'stopped'
+    assert run['time_end'] == pytest.approx(.30133028, abs=1e-8)
+    terminal = run['samples'][-1]
+    assert terminal['time'] == run['time_end']
+    assert terminal['ids'] == ['sun', 'visitor', 'target']
+    visitor, target = np.asarray(terminal['r'])[1:]
+    assert np.linalg.norm(visitor - target) == pytest.approx(2 * radius, abs=1e-10)
+    contact, = run['collision_events']
+    assert contact['kind'] == contact['outcome'] == 'stop'
+    assert contact['rule'] == 'stop_on_contact'
+    assert contact['parent_ids'] == ['target', 'visitor']
+    assert contact['time'] == run['time_end']
+    assert contact['message'] == run['reason']
+    expected = [{'kind': 'collision', 'bodies': contact['parent_ids'],
+                 'time': contact['time'], 'message': contact['message']}] if watch else []
+    assert run['events'] == expected
+
+
+@pytest.mark.parametrize('collision', ['stop_on_contact', None])
+def test_build_near_miss_does_not_satisfy_a_collision_scan(tmp_path, collision):
+    radius = 1e-5
+    playback, _output = _build(
+        tmp_path, bodies=('sun',), collision=collision, watch=('collision',),
+        custom=_approaching_planets(radius, .05),
+        variable={'parameter': 'speed', 'body': 'visitor', 'start': 1.},
+        scan={'increment': .01, 'until': 'collision', 'years': .6, 'max_runs': 2})
+    assert playback['scan']['stopped_because'] == 'max_runs'
+    assert len(playback['runs']) == 2
+    for run in playback['runs']:
+        positions = np.asarray([sample['r'] for sample in run['samples']])
+        separations = np.linalg.norm(positions[:, 1] - positions[:, 2], axis=1)
+        assert min(separations) > 2 * radius
+        assert run['events'] == []
+        assert not run.get('collision_events')
+    first = playback['runs'][0]
+    if collision is None:
+        assert playback['physics']['engine_collision_mode'] == 'none'
+        assert 'Yoshida' in playback['physics']['note']
+        assert first['status'] == 'halted'
+        assert first['time_end'] == pytest.approx(.41)
+        assert 'unresolved' in first['reason']
+    else:
+        assert first['status'] == 'complete'
+        assert first['time_end'] == pytest.approx(.6)
+
+
+def test_build_contact_refinement_halt_is_a_run_error(tmp_path, monkeypatch):
+    from simulations.star_system import experiment_file
+
+    setup_for_value = experiment_file._setup_for_value
+
+    def limited_refinement(experiment, base, value):
+        setup = setup_for_value(experiment, base, value)
+        return replace(setup, collision_policy=replace(setup.collision_policy, max_refinements=16))
+
+    monkeypatch.setattr(experiment_file, '_setup_for_value', limited_refinement)
+    playback, _output = _build(
+        tmp_path, bodies=('sun',), collision='stop_on_contact', watch=('collision',),
+        custom=_approaching_planets(.1, 0.),
+        variable={'parameter': 'speed', 'body': 'visitor', 'start': 1.},
+        scan={'increment': .01, 'until': 'collision', 'years': .32, 'max_runs': 2})
+    assert playback['scan']['stopped_because'] == 'max_runs'
+    assert len(playback['runs']) == 2
+    for run in playback['runs']:
+        assert run['status'] == 'halted'
+        assert 'numerical halt' in run['reason']
+        assert 0 < run['time_end'] < .32
+        assert run['events'] == []
+        assert not run.get('collision_events')
 
 
 def test_build_runs_planar_tides_with_stop_on_contact(tmp_path):
@@ -371,7 +518,7 @@ def test_build_runs_planar_tides_with_stop_on_contact(tmp_path):
         tmp_path, bodies=('sun', 'earth'), collision='stop_on_contact', tides=True, years=0.005)
     assert playback['runs'][0]['status'] == 'complete'
     assert playback['physics']['tides'] is True
-    assert playback['physics']['engine_collision_mode'] == 'none'
+    assert playback['physics']['engine_collision_mode'] == 'stop_on_contact'
 
 
 def test_watch_list_records_a_merger_time():
@@ -383,8 +530,7 @@ def test_watch_list_records_a_merger_time():
     prepared = build_system(get_scenario('sun-earth-jupiter'))
     frame = replace(StateFrame.capture(prepared), time=0.25, events=(
         CollisionEvent(0.25, 'merge', ('earth', 'jupiter'), 'remnant', ('earth', 'jupiter'), 0.0, 0.0, 'merged'),))
-    found = collect_watch_events(
-        (frame,), ('merger',), status='complete', reason='', user_collision='perfect_merge', primary_id='sun')
+    found = collect_watch_events((frame,), ('merger',), primary_id='sun')
     assert found == [{'time': 0.25, 'kind': 'merger', 'bodies': ['earth', 'jupiter'], 'message': 'merged'}]
 
 
@@ -397,9 +543,7 @@ def test_watch_list_records_a_tide_without_calling_it_a_collision():
     prepared = build_system(get_scenario('sun-earth-jupiter'))
     frame = replace(StateFrame.capture(prepared), events=(
         TideEvent(0.1, 'close-pass-dissipation', ('earth', 'jupiter'), 0.01, 1.0, 0.0, 'a tide'),))
-    found = collect_watch_events(
-        (frame,), ('tide', 'collision'), status='complete', reason='', user_collision='stop_on_contact',
-        primary_id='sun')
+    found = collect_watch_events((frame,), ('tide', 'collision'), primary_id='sun')
     assert [item['kind'] for item in found] == ['tide']
     assert found[0]['time'] == pytest.approx(0.1)
 
@@ -487,15 +631,21 @@ def test_build_honors_relativistic_corrections_in_three_dimensions(tmp_path):
     assert moved > 1e-12
 
 
-def test_build_honors_stellar_mass_loss(tmp_path):
-    playback, _output = _build(tmp_path, bodies=('sun', 'earth'), mass_loss=True, years=1.0)
+@pytest.mark.parametrize('planet', ['mercury', 'earth'])
+def test_build_honors_stellar_mass_loss(tmp_path, planet):
+    from simulations.star_system.model import MASS_LOSS_RATE_PER_YEAR
+    playback, _output = _build(tmp_path, bodies=('sun', planet), mass_loss=True, years=1.0)
     samples = playback['runs'][0]['samples']
     assert playback['runs'][0]['status'] == 'complete'
     assert playback['physics']['stellar_mass_loss'] is True
     assert '1e-13' in playback['physics']['note']
     assert 'leaves the system' in playback['physics']['note']
-    assert samples[-1]['mass'][0] < samples[0]['mass'][0]
-    assert samples[-1]['mass'][1] == pytest.approx(samples[0]['mass'][1])
+    initial_mass = samples[0]['mass'][0]
+    elapsed = samples[-1]['time'] - samples[0]['time']
+    expected_loss = -initial_mass * math.expm1(-MASS_LOSS_RATE_PER_YEAR * elapsed)
+    actual_loss = initial_mass - samples[-1]['mass'][0]
+    assert actual_loss == pytest.approx(expected_loss, rel=0, abs=math.ulp(initial_mass) / 2)
+    assert samples[-1]['mass'][1] == samples[0]['mass'][1]
 
 
 def test_build_runs_both_modules_with_tides_in_three_dimensions(tmp_path):

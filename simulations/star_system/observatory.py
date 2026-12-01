@@ -62,7 +62,8 @@ def recorded(run):
                                  np.asarray(sample.get('v', np.zeros_like(positions))),
                                  event_phase=sample.get('phase') if sample.get('phase') in ('pre', 'post') else None))
     return RecordedRun(run.get('setup_digest', ''), '', run['time_end'], run['time_end'], tuple(frames),
-                       run['status'] if run['status'] in ('complete', 'halted', 'cancelled') else 'cancelled')
+                       run['status'] if run['status'] in ('complete', 'stopped', 'halted', 'cancelled') else 'cancelled',
+                       run.get('reason', ''))
 
 
 class RecordedComparison(SynchronizedPlayback):

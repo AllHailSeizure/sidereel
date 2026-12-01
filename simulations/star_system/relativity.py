@@ -25,9 +25,9 @@ The orbit average of the 2.5PN term is Peters, Physical Review 136, B1224
 
     T = (5/256) c⁵ a⁴ / (G³ m1 m2 (m1 + m2)).
 
-The fixed-step Yoshida integrator assumes a separable force. At a few percent
-of the speed of light the velocity-dependent 1PN term's step error can exceed
-the inspiral, so a Peters comparison integrates the 2.5PN term on its own.
+With either term enabled, Verlet evaluates the endpoint acceleration at the
+solved endpoint velocity. The collision-free step composes these symmetric
+stages with the Yoshida weights. The contact solver uses positive substeps.
 """
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -43,6 +43,11 @@ _SECONDS_PER_YEAR = 365.25 * 86400.0
 SPEED_OF_LIGHT = 299792458.0 * _SECONDS_PER_YEAR / _METRE_PER_AU
 
 _POLICY = ContextVar('sidereel_relativistic_policy', default=None)
+
+
+def relativistic_enabled():
+    """Whether an enabled post-Newtonian policy is active."""
+    return _POLICY.get() is not None
 
 
 def schwarzschild_perihelion_advance(semi_major, eccentricity, central_mass):

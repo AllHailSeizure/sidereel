@@ -29,6 +29,8 @@ class PreparedSystem:
     # Sorted body pairs currently crossing an unmodeled stellar overlap.
     # Runtime bookkeeping only; it is not part of the saved setup.
     open_passages: tuple[tuple[str, str], ...] = ()
+    # Stellar ID, mass at the start of wind tracking, and integrated fractional rate.
+    stellar_wind_exposure: tuple[tuple[str, float, float], ...] = ()
 
     def __post_init__(self):
         object.__setattr__(self, 'body_ids', tuple(self.body_ids))
@@ -257,7 +259,8 @@ def insert_body(prepared, body):
     if system.dt != old.dt:
         message += f' New fixed-step segment: dt {old.dt:.6g} -> {system.dt:.6g} yr.'
     event = IntegrationEvent(old.time, 'insertion', body.id, old.dt, system.dt, message)
-    return PreparedSystem(system, ids, specs, prepared.setup, prepared.events+(event,), prepared.segment+1, references)
+    return PreparedSystem(system, ids, specs, prepared.setup, prepared.events+(event,), prepared.segment+1, references,
+                          stellar_wind_exposure=prepared.stellar_wind_exposure)
 
 def legacy_setup(star='sun', planets=('earth', 'jupiter'), distances=None, population=None):
     """Retain the original circular/barycentric construction and step selection."""

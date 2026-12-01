@@ -25,12 +25,17 @@ def test_no_variable_and_fallback():
     assert run_label('+ Gas drag', run) == '+ Gas drag @ 1.3e-06 solar masses Visitor mass'
 
 
-def test_event_line_subject_time_and_run_only():
+@pytest.mark.parametrize(('kind', 'bodies', 'subject'), [
+    ('capture', ['visitor', 'jupiter'], 'Visitor captured by Jupiter'),
+    ('capture', ['visitor', 'host'], 'Visitor captured by Giant'),
+    ('capture', ['visitor'], 'Visitor'),
+    ('close_encounter', ['visitor', 'jupiter'], 'Visitor'),
+])
+def test_event_line_names_the_capture_host_when_recorded(kind, bodies, subject):
     run = dict(variable=dict(body='visitor', parameter='mass', value=.5, unit='scale'),
-               bodies=[dict(id='visitor', name='Visitor')])
-    event = dict(time=.8536000000000001, kind='capture', bodies=['visitor', 'jupiter'],
-                 message='visitor captured by Jupiter')
-    assert event_line(event, '+ Tides', run) == 'Visitor • 0.85 yr • + Tides @ 50% Visitor mass'
+               bodies=[dict(id='visitor', name='Visitor'), dict(id='host', name='Giant')])
+    event = dict(time=.8536000000000001, kind=kind, bodies=bodies)
+    assert event_line(event, '+ Tides', run) == f'{subject} • 0.85 yr • + Tides @ 50% Visitor mass'
 
 
 def test_missing_base_does_not_use_swept_catalog_mass():
