@@ -216,6 +216,11 @@ class Player:
 
     def __init__(self, playback):
         self.playback = load_playback(playback)
+        # The window can replace the active runs and add branch entries for navigation.
+        self.recorded_worlds = self.playback.get('worlds') or [{
+            'name': self.playback.get('source_name') or self.playback.get('name') or 'Recorded world',
+            'runs': self.playback['runs'],
+        }]
         self.body_color_overrides = {}
         self.runs = self.playback['runs']
         self.view = VIEW_SWEEP
@@ -505,14 +510,15 @@ def export_split_png(player, path):
 
 
 def export_overlay_csv(player, path):
-    """Export each sample's coordinates and scalars relative to its primary."""
+    """Export primary-relative samples from every recorded world and member."""
     path = Path(path)
     with path.open('w', encoding='utf-8', newline='') as handle:
         writer = csv.writer(handle)
         writer.writerow([
             'run_index', 'status', 'equal_time', 'parameter', 'swept_body', 'swept_value',
-            'time_years', 'body_id', 'x_au', 'y_au', 'z_au', 'radius_au', 'speed_au_per_year', 'notes'])
-        for run in player.runs:
+            'time_years', 'body_id', 'x_au', 'y_au', 'z_au', 'radius_au', 'speed_au_per_year', 'notes', 'world'])
+        recorded_runs = ((world['name'], run) for world in player.recorded_worlds for run in world['runs'])
+        for world_name, run in recorded_runs:
             variable = run.get('variable') or {}
             notes = ' | '.join(run_notes(run))
             value = variable.get('value')
@@ -541,6 +547,7 @@ def export_overlay_csv(player, path):
                         f'{np.linalg.norm(position):.8g}',
                         speed,
                         notes,
+                        world_name,
                     ])
 
 

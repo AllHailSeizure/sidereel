@@ -14,8 +14,11 @@ from matplotlib.offsetbox import AnchoredOffsetbox, DrawingArea, HPacker, TextAr
 from matplotlib.patches import Circle
 
 from .display_names import display_name
-from .player import load_playback, run_label
-from .panel_visuals import AXIS, BACKGROUND, FOOTER_INK, PanelVisuals, TITLE, body_color, body_dot
+from .player import _bodies, load_playback, run_label
+from .panel_visuals import (
+    AXIS, BACKGROUND, FOOTER_INK, GAS_DISK_ALPHA, GAS_DISK_COLOR, PanelVisuals, TITLE,
+    body_color, body_dot, gas_disk_bounds,
+)
 
 
 def interpolate_positions(samples, time):
@@ -106,10 +109,31 @@ def footer_legend(figure, entries):
     return legend
 
 
+def _sample_body_ids(run):
+    return dict.fromkeys(key for sample in run['samples'] for key in sample['ids'])
+
+
+def _legend_entries(runs, overrides):
+    entries = {}
+    has_disk = False
+    for run in runs:
+        metadata = _bodies(run)
+        for key in _sample_body_ids(run) | metadata:
+            body = metadata.get(key, {})
+            name = display_name(key, metadata)
+            color = body_color(key, body.get('color') or '#80cfcb', overrides, name=name)
+            entries[name, to_rgba(color)] = None
+        has_disk = has_disk or gas_disk_bounds(run) is not None
+    if has_disk:
+        entries['Gas disk', to_rgba(GAS_DISK_COLOR, GAS_DISK_ALPHA)] = None
+    return entries
+
+
 class MovieScene:
     """Reusable Agg scene; axes stay fixed throughout the recording."""
 
-    def __init__(self, selected, layout='auto', size=(960, 960), body_color_overrides=None, experiment=None):
+    def __init__(self, selected, layout='auto', size=(960, 960), body_color_overrides=None, experiment=None,
+                 *, recorded_runs=None):
         self.selected = selected
         self.figure = Figure(figsize=(size[0] / 100, size[1] / 100), dpi=100, facecolor=BACKGROUND)
         FigureCanvasAgg(self.figure)
@@ -117,7 +141,6 @@ class MovieScene:
         axes = list(self.figure.subplots(rows, columns, squeeze=False).flat)
         self.panels = []
         self.visuals = []
-        legend_entries = {}
         points = np.asarray([row[:2] for _, run in selected for sample in run['samples'] for row in sample['r']])
         low, high = points.min(axis=0), points.max(axis=0)
         margin = max(float(max(high - low)) * .06, .1)
@@ -129,14 +152,12 @@ class MovieScene:
             ax.tick_params(colors=AXIS, labelsize=7)
             ax.xaxis.label.set_color(AXIS)
             ax.yaxis.label.set_color(AXIS)
-            metadata = {body['id']: body for body in run.get('bodies', [])}
-            keys = dict.fromkeys(key for sample in run['samples'] for key in sample['ids'])
+            metadata = _bodies(run)
             artists = {}
-            for key in keys:
+            for key in _sample_body_ids(run):
                 body = metadata.get(key, {})
                 color = body_color(key, body.get('color') or '#80cfcb', body_color_overrides,
                                    name=display_name(key, metadata))
-                legend_entries[display_name(key, metadata), to_rgba(color)] = None
                 trail, = ax.plot([], [], color=color, alpha=.5, linewidth=.9)
                 dot = body_dot(ax, key, body, body_color_overrides)
                 artists[key] = trail, dot
@@ -144,10 +165,9 @@ class MovieScene:
             self.visuals.append(visuals)
         for ax in axes[len(selected):]:
             ax.set_visible(False)
-        if any(visuals.disk is not None for visuals in self.visuals):
-            disk = next(visuals.disk for visuals in self.visuals if visuals.disk is not None)
-            legend_entries['Gas disk', disk.get_facecolor()] = None
-        self.legend = footer_legend(self.figure, legend_entries)
+        if recorded_runs is None:
+            recorded_runs = (run for _, run in selected)
+        self.legend = footer_legend(self.figure, _legend_entries(recorded_runs, body_color_overrides))
         footer_height = self.legend.get_window_extent(self.figure.canvas.get_renderer()).height
         bottom = min(.85, max(.08, .015 + (footer_height + 45) / size[1]))
         self.clock = self.figure.suptitle('', color=TITLE)
@@ -188,7 +208,9 @@ def export_movie(source, output, *, format=None, layout='auto', worlds=None, var
         raise ValueError('MP4 export requires ffmpeg on PATH. Install ffmpeg or choose GIF.')
     playback = load_playback(source)
     selected = select_runs(playback, worlds, variable_value, run_index)
-    scene = MovieScene(selected, layout, size, body_color_overrides, experiment=playback.get('experiment'))
+    recorded_runs = (run for world in playback.get('worlds') or [playback] for run in world['runs'])
+    scene = MovieScene(selected, layout, size, body_color_overrides, experiment=playback.get('experiment'),
+                       recorded_runs=recorded_runs)
     start = min(run['samples'][0]['time'] for _, run in selected)
     end = max(run['samples'][-1]['time'] for _, run in selected)
     intervals = (end - start) / years_per_frame

@@ -499,15 +499,22 @@ def _custom_body(value, dimensions, label):
             raise ValueError(f'{label}.{key} must be a nonempty string.')
     if filled['id'] in CATALOG:
         raise ValueError(f"{label}.id {filled['id']!r} clashes with a catalog name.")
-    for key in ('mass', 'radius'):
-        filled[key] = _positive(filled[key], f'{label}.{key}')
+    kind = filled['kind']
+    if kind not in ('star', 'planet', 'moon', 'asteroid', 'particle'):
+        raise ValueError(f'{label}.kind must be star, planet, moon, asteroid, or particle.')
+    if kind == 'particle':
+        filled['mass'] = _finite(filled['mass'], f'{label}.mass')
+        if filled['mass'] != 0:
+            raise ValueError(f'{label}.mass must be zero for a test particle.')
+    else:
+        filled['mass'] = _positive(filled['mass'], f'{label}.mass')
+    if kind != 'particle' or filled['radius'] is not None:
+        filled['radius'] = _positive(filled['radius'], f'{label}.radius')
     for key in ('r', 'v'):
         vector = filled[key]
         if type(vector) is not list or len(vector) != dimensions:
             raise ValueError(f'{label}.{key} must have {dimensions} components.')
         filled[key] = tuple(_finite(x, f'{label}.{key}[{i}]') for i, x in enumerate(vector))
-    if filled['kind'] not in ('star', 'planet', 'moon', 'asteroid', 'particle'):
-        raise ValueError(f'{label}.kind must be star, planet, moon, asteroid, or particle.')
     from matplotlib.colors import is_color_like
     if filled['color'] is not None and (type(filled['color']) is not str or not is_color_like(filled['color'])):
         raise ValueError(f'{label}.color must be a matplotlib color string or null.')
@@ -790,6 +797,8 @@ def _apply_variable(setup, parameter, body_id, value):
             raise ValueError(f'{body_id} has no direction from the star to move along.')
         updated = replace(original, r=tuple(float(component) for component in (np.asarray(star.r) + offset / norm * value)))
     elif parameter == 'mass':
+        if original.spec.kind == 'particle':
+            raise ValueError('A mass sweep cannot target a test particle. Its mass must be zero.')
         if not math.isfinite(value) or value <= 0:
             raise ValueError('mass must be a finite solar mass greater than 0.')
         updated = replace(original, spec=_with_mass(original.spec, value))
@@ -847,7 +856,9 @@ def _one_run(experiment, base, value, index, years):
     if experiment.outside is not None:
         record['outside_pulls'] = run_document(experiment.outside, index, flybys)
         if 'flyby' in experiment.watch_for and experiment.outside.seed is not None:
-            record['events'].extend(flyby.watch_event() for flyby in flybys)
+            time_start, time_end = record['time_start'], record['time_end']
+            record['events'].extend(
+                flyby.watch_event() for flyby in flybys if time_start <= flyby.time_years <= time_end)
             record['events'].sort(key=lambda item: (item['time'], item['kind'], tuple(item['bodies']), item['message']))
     variable = None
     if experiment.variable is not None:
@@ -903,13 +914,14 @@ def _formation_record(experiment, setup, years, index):
     events = _formation_watch(result.events, wanted)
     events.extend(_trajectory_watch(views, wanted, primary))
     events.sort(key=lambda event: (event['time'], event['kind'], event['bodies']))
+    time_start, time_end = views[0].time, result.time
     return {
         'status': result.status,
         'reason': result.reason,
         'requested_years': float(years),
-        'duration_years': float(views[-1].time - views[0].time),
-        'time_start': float(views[0].time),
-        'time_end': float(views[-1].time),
+        'duration_years': time_end - time_start,
+        'time_start': time_start,
+        'time_end': time_end,
         'completed_steps': result.completed_steps,
         'sample_stride': result.sample_stride,
         'setup_digest': result.provenance['setup_digest'],
@@ -1169,8 +1181,10 @@ def _trajectory_watch(frames, wanted, primary_id):
             if 'escape' not in wanted or primary_id not in frame.body_ids:
                 continue
             primary = frame.body_ids.index(primary_id)
+            if not 0 < frame.masses[primary]:
+                continue
             for index, body_id in enumerate(frame.body_ids):
-                if index == primary or frame.masses[index] <= 0 or body_id in escaped:
+                if index == primary or frame.masses[index] < 0 or body_id in escaped:
                     continue
                 energy = _specific_energy(frame, primary, index)
                 # Escape requires a sampled bound-to-unbound transition, so an
@@ -1213,31 +1227,31 @@ def _trajectory_watch(frames, wanted, primary_id):
 
 def _capture_hosts(frame, primary):
     """Yield the light-to-heavy binding with the lowest energy inside a Hill sphere."""
-    if frame.masses[primary] <= 0:
+    primary_mass = frame.masses[primary]
+    if not 0 < primary_mass:
         return
     ranked = sorted(
-        (index for index, mass in enumerate(frame.masses) if mass > 0),
+        (index for index, mass in enumerate(frame.masses) if mass >= 0),
         key=lambda index: (frame.masses[index], frame.body_ids[index]),
     )
+    host_ranks = {host: rank for rank, host in enumerate(ranked) if frame.masses[host] > 0}
     # Use the host's instantaneous distance from the primary for its Hill radius.
-    primary_mass = frame.masses[primary]
     hill_radii = {
         host: np.linalg.norm(frame.r[host] - frame.r[primary])
         * (frame.masses[host] / (3 * primary_mass)) ** (1 / 3)
-        for host in ranked if host != primary
+        for host in host_ranks if host != primary
     }
-    for position, body in enumerate(ranked):
-        heavier = ranked[position + 1:]
+    for rank, body in enumerate(ranked):
         candidates = []
-        for host in heavier:
-            if host == primary:
+        for host, hill_radius in hill_radii.items():
+            if host_ranks[host] <= rank:
                 continue
-            energy = _specific_energy(frame, host, body, max_distance=hill_radii[host])
+            energy = _specific_energy(frame, host, body, max_distance=hill_radius)
             if energy is not None and energy < 0:
                 candidates.append((energy, frame.body_ids[host]))
         if candidates:
             yield frame.body_ids[body], min(candidates)[1]
-        elif primary in heavier:
+        elif host_ranks[primary] > rank:
             energy = _specific_energy(frame, primary, body)
             if energy is not None and energy < 0:
                 yield frame.body_ids[body], frame.body_ids[primary]

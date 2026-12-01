@@ -61,14 +61,18 @@ A `bodies` list can mix catalog keys and custom objects:
 
 Custom objects require `id`, `name`, `mass` (solar masses), `radius` (AU),
 `r` (position in AU), and `v` (velocity in AU per Julian year). Both vectors
-must contain exactly `dimensions` finite numbers. Mass and radius must be
-finite and positive. IDs and names must be nonempty strings; IDs must be unique
-within a world and cannot use any catalog key. Unknown and missing fields are
-errors. Optional `kind` defaults to `planet` and accepts `star`, `planet`,
-`moon`, `asteroid`, or `particle`. Optional `color` is a matplotlib color string
-or null. Each world still requires one placed catalog star. Custom stars can be
-companions with explicit states. A catalog star with only custom companions is
-also supported.
+must contain exactly `dimensions` finite numbers. IDs and names must be
+nonempty strings. IDs must be unique within a world and cannot use any catalog
+key. Unknown and missing fields are errors. Optional `kind` defaults to
+`planet` and accepts `star`, `planet`, `moon`, `asteroid`, or `particle`.
+Mass and radius must be finite and positive for massive bodies. For a test
+particle, use `"kind": "particle"`, `"mass": 0`, and `"radius": null` for a
+point tracer. A particle may also specify a positive radius. Test particles run
+on the calculation path, including collision-only comparisons. Formation
+requires massive bodies in every world. Optional `color` is a matplotlib color
+string or null. Each world requires one placed catalog star. Custom stars can
+be companions with explicit states. A catalog star with only custom companions
+is also supported.
 
 The existing object form, `"bodies": {"catalog": ["sun"], "new": [...]}`,
 accepts the same custom objects in `new`; null continues to mean none. Saved
@@ -83,8 +87,9 @@ legacy single-world files without custom bodies keep their original placement.
 A custom ID shared by worlds must have an identical definition (including name,
 kind, radius, color, and state) wherever it appears. It may be absent from other
 worlds unless it is the independent variable's target. A variable target must
-exist in every world. Mass sweeps keep its vectors fixed; distance and speed
-use the existing star-relative distance and velocity scaling.
+exist in every world. Mass sweeps target massive bodies and keep their vectors
+fixed. Distance and speed use the existing star-relative distance and velocity
+scaling.
 
 Build the four-world example with
 `sidereel --build experiments/flyby-worlds.json`. It sweeps Visitor mass from

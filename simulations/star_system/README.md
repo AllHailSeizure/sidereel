@@ -9,7 +9,7 @@ that launcher uses `pythonw`, so no console window stays open).
 ```powershell
 sidereel experiment.sidereel
 sidereel
-sidereel --build experiments/heavier-star.json
+sidereel --build "path/to/experiment.json"
 sidereel-cli --star sun --planet earth --planet jupiter --years 1 --output output/sidereel.png
 python -m simulations.star_system experiment.sidereel
 python -m simulations.star_system --star sun --planet earth --planet jupiter --years 1 --output output/sidereel.png
@@ -21,13 +21,13 @@ legacy Matplotlib controller or headless export described below.
 
 | Entry | Example | First screen |
 | --- | --- | --- |
-| Player (default) | `sidereel` or `sidereel experiment.sidereel` | Home list of preset sweep files, or **Sweep** of that playback |
+| Player (default) | `sidereel` or `sidereel experiment.sidereel` | Playback chooser, or **Sweep** of that recording |
 | Legacy Matplotlib GUI | `python -m simulations.star_system --star sun --planet earth --planet jupiter` | Overhead scene in **PREP** at t=0; **Menu [M]** toggles the sidebar |
 | Headless PNG | `python -m simulations.star_system --load output/experiment.json --years 0.01 --output output/restored.png` | No window; Agg writes the file |
 
 ## Playing a .sidereel file
 
-`sidereel experiment.sidereel` opens the player on a finished recording. The player reads the samples in the file. It does not call the integrator. `sidereel` with no file opens a home screen: the preset sweep files under `experiments/`, the `sidereel --build` command for the one you select, and **Open playback file**. A source `.json` is refused until `--build` has written the `.sidereel` file beside it.
+`sidereel experiment.sidereel` opens a finished recording. Run `sidereel` with no file to choose one with **Open playback file**. To build a recording, run `sidereel --build "path/to/experiment.json"` with the path to your experiment JSON, then open the `.sidereel` file created beside it. The examples listed on the home screen come from the [source checkout](../../experiments/).
 
 Capture watch events assign one host per body at each sampled time. A
 non-primary host must have negative two-body specific energy relative to the
@@ -51,6 +51,9 @@ Event times use the recorded samples, without interpolation; each body logs at
 most one escape per run. An open scan waiting for escape can therefore reach its
 run limit when each run starts unbound.
 
+Both watches include massless tracers as bodies that can be captured or escape.
+Hosts must have positive mass.
+
 An explicit `stop_on_contact` ends the run at the first surface contact found
 by the swept solver. The run records status `stopped` and a native `stop` event
 with the physical time and both `parent_ids`. Calculation-backed runs store
@@ -67,7 +70,7 @@ the numerical method.
 
 **Sweep** is the default. Up to four synced top-down world panels with orbit trails and one shared time display. The plots use dark space navy (`#070d18` surrounding `#0b1422` plot faces) interiors. A three-dimensional recording uses the same view: the first two components, a top-down projection.
 
-**Overlay** draws every equal-time run on one plot, colored by swept value, with the observable you choose: heliocentric distance (the default), speed, or trajectories only. A halted, cancelled, or otherwise shorter member stays labeled and is omitted from that overlay. A completed run that recorded a collision stays in the overlay and is marked with when and why. **File > Export analysis** exports PNG, SVG, and CSV.
+**Overlay** draws every equal-time run on one plot, colored by swept value, with the observable you choose: heliocentric distance (the default), speed, or trajectories only. A halted, cancelled, or otherwise shorter member stays labeled and is omitted from that overlay. A completed run that recorded a collision stays in the overlay and is marked with when and why. **File > Export analysis** offers PNG and SVG images of the overlay and a CSV covering every recorded world and sweep member. The CSV's `world` column identifies the source world for each row.
 
 Overlay distance and speed use all recorded components relative to the primary in each sample. The CSV uses the same frame for `x_au`, `y_au`, and `z_au`, keeping the recorded axis directions and leaving `z_au` blank for planar samples. The primary is the most massive recorded star in the sample, or the first body if no star is present.
 

@@ -17,6 +17,7 @@ from simulations.star_system.formation import (
 from simulations.star_system.frames import frame_transform
 from simulations.star_system.history import StateFrame
 from simulations.star_system.model import SPEED_ANGLE_VERSION, BodySpec, InitialBody, InitialSetup, with_collision_rule
+from simulations.star_system.outside_pulls import OutsidePulls, attach, make_acceleration
 from simulations.star_system.persistence import (
     MODEL_VERSION, SPATIAL_MODEL_VERSION, load_setup, save_setup, setup_digest,
 )
@@ -159,6 +160,7 @@ def test_checkpoint_roundtrip_resumes_the_same_future(tmp_path):
     saved = save_checkpoint(experiment, path)
     restored = load_checkpoint(path)
     assert restored.checkpoint_id == saved == experiment.checkpoint_id
+    assert restored.prepared.system.external_acceleration is None
     assert not any(event.kind == 'merge' for event in experiment.events)
     assert [(event.kind, event.parent_ids) for event in restored.events] == [
         (event.kind, event.parent_ids) for event in experiment.events]
@@ -172,6 +174,60 @@ def test_checkpoint_roundtrip_resumes_the_same_future(tmp_path):
             for event in restored.events] == [
                 (event.kind, event.parent_ids, tuple((item.parcel_id, item.mass) for item in event.contributions))
                 for event in experiment.events]
+
+
+@pytest.mark.parametrize('seed', [None, 7], ids=['tide-only', 'seeded-flybys'])
+def test_checkpoint_and_branch_continue_the_attached_outside_pulls(tmp_path, monkeypatch, seed):
+    star = InitialBody('star', BodySpec('Star', 'star', 1., SOLAR_RADIUS_AU), (0., 0., 0.), (0., 0., 0.))
+    rock = InitialBody('rock', BodySpec('Rock', 'planet', 1e-6, 1e-5), (0., 0., 10000.), (0., 0., 0.))
+    setup = InitialSetup('Wide pair', (star, rock), 1., collision_mode='perfect_merge')
+    policy = OutsidePulls(seed=seed)
+
+    def reach_checkpoint():
+        run = FormationExperiment(setup, ejection_radius=1e6)
+        assert run.advance(1) == 1
+        origin = run.time
+        flybys = attach(run.prepared.system, policy, 3, 2_000_000.)
+        assert run.advance(2) == 2
+        return run, origin, flybys
+
+    experiment, origin, flybys = reach_checkpoint()
+    branch_control, _, _ = reach_checkpoint()
+    system = experiment.prepared.system
+    relative = system.with_state(system.r, system.v, system.time-origin)
+    expected = make_acceleration(flybys)(relative)
+    assert np.any(expected)
+    if seed is not None:
+        assert flybys and np.any(expected[0])
+        assert not np.array_equal(expected, make_acceleration(flybys)(system))
+    np.testing.assert_array_equal(system.external_acceleration(system), expected)
+
+    def fail_if_redrawn(*args, **kwargs):
+        pytest.fail('Checkpoint restoration drew a new encounter schedule.')
+
+    monkeypatch.setattr('simulations.star_system.outside_pulls.draw_encounters', fail_if_redrawn)
+    path = tmp_path/'outside.json'
+    checkpoint_id = save_checkpoint(experiment, path)
+    stored = json.loads(path.read_text())['outside_pulls']
+    assert stored['policy'] == policy.document()
+    assert stored['time_origin_years'] == origin > 0.
+    assert stored['flybys'] == [flyby.document() for flyby in flybys]
+
+    restored = load_checkpoint(path)
+    assert restored.checkpoint_id == checkpoint_id
+    change = VelocityChange('rock', (0., .01, 0.), 'Nudge the wide body sideways.')
+    child = restored.branch(change)
+    branch_control.prepared.system.v[branch_control.prepared.body_ids.index('rock')] += change.delta_v
+    assert child.provenance['parent_checkpoint_id'] == checkpoint_id
+    child_path = tmp_path/'child.json'
+    save_checkpoint(child, child_path)
+    assert json.loads(child_path.read_text())['outside_pulls'] == stored
+
+    for resumed, control in ((restored, experiment), (child, branch_control)):
+        assert resumed.advance(2) == control.advance(2) == 2
+        assert resumed.time == control.time
+        np.testing.assert_array_equal(resumed.prepared.system.r, control.prepared.system.r)
+        np.testing.assert_array_equal(resumed.prepared.system.v, control.prepared.system.v)
 
 
 def test_branch_records_one_change_and_does_not_edit_the_source(tmp_path):
