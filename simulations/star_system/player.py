@@ -69,14 +69,15 @@ def load_playback(source):
     physics = _optional_object(document, 'physics', context)
     authored = _optional_object(document, 'experiment', context)
     _validate_experiment(authored)
-    if schema == PLAYBACK_SCHEMA:
-        if document.get('worlds'):
-            raise ValueError('A playback with recorded worlds needs the sidereel-playback-v2 schema.')
+    worlds = document.get('worlds')
+    legacy = schema == PLAYBACK_SCHEMA
+    if legacy:
         name = document.get('source_name') or document.get('name') or 'Recorded world'
         runs = _load_runs(document.get('runs'), f'World {name!r}', physics, authored)
-        return dict(document, runs=runs)
+        document['runs'] = runs
+        if worlds is None or worlds == []:
+            return document
 
-    worlds = document.get('worlds')
     if not isinstance(worlds, list) or not worlds:
         raise ValueError('A world playback needs a nonempty worlds list.')
     authored_worlds = {world.get('name'): world for world in authored.get('worlds') or ()}
@@ -84,9 +85,11 @@ def load_playback(source):
     names = set()
     values = None
     for ordinal, world in enumerate(worlds, 1):
-        if not isinstance(world, dict) or not _body_id(world.get('name')):
+        if not isinstance(world, dict):
+            raise ValueError(f'World {ordinal}: expected an object.')
+        name = world.get('name', f'World {ordinal}' if legacy else None)
+        if not _body_id(name):
             raise ValueError(f'World {ordinal} needs a name.')
-        name = world['name']
         context = f'World {name!r}'
         if name in names:
             raise ValueError(f'{context}: recorded world names must be unique.')
@@ -95,11 +98,11 @@ def load_playback(source):
         runs = _load_runs(world.get('runs'), context, physics, authored_worlds.get(name, {}),
                           world_physics='physics' in world)
         member_values = [run.get('variable') for run in runs]
-        if values is not None and member_values != values:
+        if not legacy and values is not None and member_values != values:
             raise ValueError(f'{context}: worlds must record the same variable values in the same order.')
         values = member_values
-        loaded.append(dict(world, runs=runs))
-    return dict(document, worlds=loaded, runs=loaded[0]['runs'])
+        loaded.append(dict(world, name=name, runs=runs))
+    return dict(document, worlds=loaded, runs=document['runs'] if legacy else loaded[0]['runs'])
 
 
 def _load_runs(runs, world, physics, authored, *, world_physics=False):
