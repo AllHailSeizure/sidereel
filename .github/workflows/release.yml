@@ -102,10 +102,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run_id=$(gh run list --workflow ci.yml --event push --branch "$GITHUB_REF_NAME" \
-            --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          run_id=$(gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" \
+            --commit "$GITHUB_SHA" --json databaseId,event \
+            --jq '[.[] | select(.event == "push" or .event == "workflow_dispatch")][0].databaseId // empty')
           if [[ -z "$run_id" ]]; then
-            echo "::error::No CI push run was found for $GITHUB_SHA. Run this release after CI starts on the default branch."
+            echo "::error::No CI run was found for $GITHUB_SHA. Run CI on the default branch, then retry this release."
             exit 1
           fi
           gh run watch "$run_id" --exit-status --interval 15
