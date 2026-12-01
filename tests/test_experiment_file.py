@@ -217,9 +217,11 @@ def test_build_stores_authored_body_metadata_for_view(tmp_path, drag, solver):
 @pytest.mark.parametrize('legacy', [False, True], ids=['current', 'legacy'])
 def test_formation_checkpoint_retains_body_metadata_for_playback_and_watches(tmp_path, legacy):
     from simulations.star_system.experiment_file import (
-        _FormationView, _initial_setup, _setup_for_value, _trajectory_watch, load_experiment,
+        _initial_setup, _setup_for_value, _trajectory_watch, load_experiment,
     )
-    from simulations.star_system.formation import FormationExperiment, VelocityChange, load_checkpoint, save_checkpoint
+    from simulations.star_system.formation import (
+        FormationExperiment, VelocityChange, as_recorded_run, load_checkpoint, save_checkpoint,
+    )
     from simulations.star_system.observatory import formation_run
 
     source = _write(tmp_path / 'experiment.json', dimensions=3, bodies=('sun',),
@@ -253,7 +255,7 @@ def test_formation_checkpoint_retains_body_metadata_for_playback_and_watches(tmp
     bodies = {body['id']: body for body in run['bodies']}
     assert (bodies['rock7']['name'], bodies['rock7']['color']) == ('Seven', color)
     assert bodies['sun']['color'] == setup.bodies[0].spec.color
-    assert _trajectory_watch([_FormationView(sample) for sample in escaped.samples], {'capture', 'escape'}, 'sun') == [
+    assert _trajectory_watch(as_recorded_run(escaped).frames, {'capture', 'escape'}, 'sun') == [
         {'time': restored.time, 'kind': 'capture', 'bodies': ['rock7', 'sun'], 'message': 'Seven captured by Sun'},
         {'time': captured.time, 'kind': 'escape', 'bodies': ['rock7'], 'message': 'Seven is unbound from Sun.'},
     ]
