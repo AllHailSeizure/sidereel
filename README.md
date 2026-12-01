@@ -27,6 +27,8 @@ One year of the Sun, Earth, and Jupiter, rendered by `sidereel-cli`.
 
 ## Prerequisites and installation
 
+Download a standalone Windows or Linux x64 executable from [GitHub Releases](https://github.com/AllHailSeizure/sidereel/releases). The Linux build targets Ubuntu 24.04 and needs the Qt system libraries `libegl1`, `libopengl0`, and `libxcb-cursor0`. After downloading it, run `chmod +x sidereel-linux-x64`.
+
 Python 3.10 or newer.
 
 ```bash
