@@ -28,3 +28,15 @@ Pull requests must be up to date with `master`. A pull request labelled `automer
 A `Wheel` job builds the sdist and wheel and smoke-tests `sidereel-cli`. It is separate from the four checks above.
 
 Model notes and tolerances are in [simulations/star_system/README.md](simulations/star_system/README.md).
+
+## Publishing
+
+Commit the new `project.version` in `pyproject.toml` to `master` and wait for CI to pass. In GitHub, open **Actions → Release Sidereel → Run workflow** and enter the version, for example `0.2.0`. You can also dispatch the workflow from a checkout.
+
+```bash
+gh workflow run release.yml --ref master -f version=0.2.0
+```
+
+The workflow builds and tests the Windows and Linux x64 executables and the Python distributions. It creates the `v0.2.0` tag and attaches the executables to a draft GitHub release, uploads the wheel and source archive to PyPI, then publishes the GitHub release. A matching `v*` tag pushed directly also runs this workflow. If publishing fails, use **Re-run failed jobs** on the same run to resume.
+
+PyPI uses [Trusted Publishing](https://docs.pypi.org/trusted-publishers/). The publisher for `sidereel` uses owner `AllHailSeizure`, repository `sidereel`, workflow `release.yml`, and environment `pypi`. If the GitHub environment restricts deployment refs, allow `master` for manual runs and `v*` tags for tag pushes.
