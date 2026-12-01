@@ -493,24 +493,16 @@ class PlayerShell(QMainWindow):
 
     def open_playback(self, path):
         try:
-            playback = load_playback(path)
+            player = Player(path)
         except ValueError as exc:
             QMessageBox.warning(self, 'Sidereel', str(exc))
             return
-        self.playback_path = Path(path)
-        self.export_action.setEnabled(True)
-        self.player = Player(playback)
-        self._rebuild_body_colors()
-        self.worlds = list(playback.get('worlds', []))
-        if not self.worlds:
-            # A sweep is one world; individual branched runs are selectable worlds.
-            self.worlds = [dict(name=playback.get('source_name', 'Recorded world'),
-                                runs=playback['runs'], physics=playback.get('physics', {}))]
+        worlds = [dict(world, physics=world.get('physics') or {}) for world in player.recorded_worlds]
         entries = []
-        branch_recording = (all(not run.get('variable') for world in self.worlds for run in world['runs'])
+        branch_recording = (all(not run.get('variable') for world in worlds for run in world['runs'])
                             and any(run.get('branch_point') or run.get('provenance', {}).get('parent_checkpoint_id')
-                                    for world in self.worlds for run in world['runs']))
-        for world in self.worlds:
+                                    for world in worlds for run in world['runs']))
+        for world in worlds:
             branches = [run for run in world['runs'] if run.get('branch_point')
                         or run.get('provenance', {}).get('parent_checkpoint_id')]
             branch_only = branch_recording
@@ -521,6 +513,10 @@ class PlayerShell(QMainWindow):
                     entries.append(dict(name=f"{world['name']} · branch {ordinal + 1}",
                                         runs=[run] * (1 if branch_only else len(world['runs'])),
                                         physics=world['physics']))
+        self.player = player
+        self.playback_path = Path(path)
+        self.export_action.setEnabled(True)
+        self._rebuild_body_colors()
         self.worlds = entries
         self.player.runs = self.worlds[0]['runs']
         self.player.playback['worlds'] = self.worlds
@@ -671,7 +667,7 @@ class PlayerShell(QMainWindow):
             self.world_list.clear()
             for world in self.worlds:
                 run = world['runs'][self.player.run_index]
-                events = run.get('events', [])
+                events = run.get('events') or ()
                 counts = ', '.join(f"{kind}: {sum(e['kind'] == kind for e in events)}"
                                    for kind in ('collision', 'capture', 'merger', 'escape'))
                 self.world_list.addItem(f"{run_label(world['name'], run, self.player.playback.get('experiment'))} · {run['status']} · {counts}")

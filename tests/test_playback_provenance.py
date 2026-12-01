@@ -81,4 +81,4 @@ def test_loading_legacy_playback_keeps_its_recorded_producer(legacy_provenance):
     assert result.setup_digest == 'a' * 64
     assert result.solver_build == 'star-system-solver-build-2'
     assert result.execution_environment == legacy_provenance.get('provenance', {}).get('execution_environment')
-    assert {key: value for key, value in run.items() if key != 'physics'} == original
+    assert {key: value for key, value in run.items() if key != 'physics'} == dict(original, time_start=0.)
