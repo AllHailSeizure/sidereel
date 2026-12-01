@@ -847,7 +847,9 @@ def _one_run(experiment, base, value, index, years):
     if experiment.outside is not None:
         record['outside_pulls'] = run_document(experiment.outside, index, flybys)
         if 'flyby' in experiment.watch_for and experiment.outside.seed is not None:
-            record['events'].extend(flyby.watch_event() for flyby in flybys)
+            time_start, time_end = record['time_start'], record['time_end']
+            record['events'].extend(
+                flyby.watch_event() for flyby in flybys if time_start <= flyby.time_years <= time_end)
             record['events'].sort(key=lambda item: (item['time'], item['kind'], tuple(item['bodies']), item['message']))
     variable = None
     if experiment.variable is not None:
@@ -903,13 +905,14 @@ def _formation_record(experiment, setup, years, index):
     events = _formation_watch(result.events, wanted)
     events.extend(_trajectory_watch(views, wanted, primary))
     events.sort(key=lambda event: (event['time'], event['kind'], event['bodies']))
+    time_start, time_end = views[0].time, result.time
     return {
         'status': result.status,
         'reason': result.reason,
         'requested_years': float(years),
-        'duration_years': float(views[-1].time - views[0].time),
-        'time_start': float(views[0].time),
-        'time_end': float(views[-1].time),
+        'duration_years': time_end - time_start,
+        'time_start': time_start,
+        'time_end': time_end,
         'completed_steps': result.completed_steps,
         'sample_stride': result.sample_stride,
         'setup_digest': result.provenance['setup_digest'],

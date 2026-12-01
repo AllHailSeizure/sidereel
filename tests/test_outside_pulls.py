@@ -29,11 +29,11 @@ from simulations.star_system.outside_pulls import (
 
 
 def _write(path, *, dimensions=3, outside=None, years=0.005, bodies=('sun', 'earth'), collision=None,
-           tides=False, drag=False, variable=None, scan=None, watch=()):
+           tides=False, drag=False, variable=None, scan=None, watch=(), custom=None):
     document = {
         'schema': 'sidereel-experiment-v1',
         'dimensions': dimensions,
-        'bodies': {'catalog': list(bodies), 'new': None},
+        'bodies': {'catalog': list(bodies), 'new': custom},
         'physics': {
             'collision': collision,
             'tides': tides,
@@ -261,6 +261,64 @@ def test_build_stores_seeded_flybys_for_every_run(tmp_path):
         assert run['outside_pulls']['flybys'] == expected
         assert run['outside_pulls']['run_index'] == run['index']
         assert [event['kind'] for event in run['events'] if event['kind'] == 'flyby'] == []
+
+
+def test_open_scan_ignores_seeded_flybys_after_contact(tmp_path):
+    years = 1_000_000
+    custom = [
+        dict(id='visitor', name='Visitor', mass=1e-7, radius=.1, r=[10., 0., 0.], v=[.5, 0., 0.]),
+        dict(id='target', name='Target', mass=1e-7, radius=.1, r=[10.5, 0., 0.], v=[-.5, 0., 0.]),
+    ]
+    playback = _build(
+        tmp_path, bodies=('sun',), custom=custom, tides=True, collision='stop_on_contact',
+        outside={'flybys': {'seed': 7}}, watch=('flyby', 'collision'),
+        variable={'parameter': 'mass', 'body': 'visitor', 'start': 1e-7},
+        scan={'increment': 1e-8, 'until': 'flyby', 'years': years, 'max_runs': 2})
+
+    assert playback['scan']['stopped_because'] == 'max_runs'
+    assert len(playback['runs']) == 2
+    for run in playback['runs']:
+        assert run['status'] == 'stopped'
+        assert run['time_end'] == pytest.approx(.30133028, abs=1e-6)
+        schedule = draw_encounters(7, run['index'], years)
+        assert schedule and all(flyby.time_years > run['time_end'] for flyby in schedule)
+        assert run['outside_pulls']['flybys'] == [flyby.document() for flyby in schedule]
+        assert [(event['kind'], event['time']) for event in run['events']] == [('collision', run['time_end'])]
+
+
+@pytest.mark.parametrize('tides', [False, True], ids=['calculation', 'formation'])
+@pytest.mark.parametrize('status, time_end', [('complete', .03), ('halted', .01)])
+def test_open_scan_records_flybys_through_the_accepted_time(tmp_path, monkeypatch, tides, status, time_end):
+    from simulations.star_system import formation, outside_pulls, recording
+
+    times = (-1e-10, 0., .005, .01, math.nextafter(.01, math.inf), .03)
+    schedule = tuple(Flyby(time, 1e4, 10., .5, (1e4, 0., 0.), (0., 10., 0.)) for time in times)
+    monkeypatch.setattr(outside_pulls, 'draw_encounters', lambda *_: schedule)
+    if status == 'halted':
+        runner = formation if tides else recording
+        advance_prepared = runner.advance_prepared
+
+        def halt_after_one_step(prepared, **kwargs):
+            if prepared.system.time >= time_end:
+                raise ValueError('Numerical halt for testing.')
+            return advance_prepared(prepared, **kwargs)
+
+        monkeypatch.setattr(runner, 'advance_prepared', halt_after_one_step)
+
+    probe = dict(id='probe', name='Probe', mass=1e-7, radius=1e-5, r=[10., 0., 0.], v=[0., 2., 0.])
+    playback = _build(
+        tmp_path, bodies=('sun',), custom=[probe], outside={'flybys': {'seed': 7}}, tides=tides, watch=('flyby',),
+        variable={'parameter': 'speed', 'body': 'probe', 'start': 1.},
+        scan={'increment': .01, 'until': 'flyby', 'years': .03, 'max_runs': 2})
+
+    assert playback['scan']['stopped_because'] == 'condition'
+    run, = playback['runs']
+    assert run['status'] == status
+    assert run['samples'][-1]['time'] == run['time_end'] == time_end
+    assert run['outside_pulls']['flybys'] == [flyby.document() for flyby in schedule]
+    expected_times = (0., .005, .01) if status == 'halted' else times[1:]
+    assert [(event['kind'], event['time']) for event in run['events']] == [
+        ('flyby', time) for time in expected_times]
 
 
 def test_build_composes_outside_pulls_with_collision_drag_and_tides(tmp_path):
