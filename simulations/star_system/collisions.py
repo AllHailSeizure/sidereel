@@ -22,6 +22,7 @@ from .core import G
 from .model import BodySpec
 from .initialization import PreparedSystem
 from .history import StateFrame
+from .relativity import relativistic_context, relativistic_enabled
 
 # Speed-and-angle map. b = 0 is head-on and b = 1 is a tangent graze.
 # Merge at or below mutual escape. Above escape, b >= 0.5 grazes and b < 0.5 fragments.
@@ -819,7 +820,6 @@ def advance_prepared(prepared):
     if not relativistic and not mass_loss:
         return _advance_prepared(prepared)
     from .mass_loss import apply_stellar_mass_loss
-    from .relativity import relativistic_context
     started = float(prepared.system.time)
     if mass_loss and setup.collision_mode == 'none':
         # Yoshida commits to its input system. Keep that step provisional until
@@ -842,8 +842,6 @@ def _advance_prepared(prepared):
     A resolved collision does not end the step. Numerical failure still raises.
     """
     if prepared.setup is None or prepared.setup.collision_mode == 'none':
-        # Off, this is the same Yoshida step as before. On, the kick is a
-        # separate velocity update and is not part of the contact solver.
         if prepared.setup is not None and prepared.setup.tides.enabled:
             from .tides import dissipate_close_passes
             start_r = prepared.system.r.copy()
@@ -854,6 +852,7 @@ def _advance_prepared(prepared):
         prepared.system.step()
         return AdvanceResult(prepared)
     validate_collision_state(prepared)
+    velocity_dependent = relativistic_enabled()
     policy = prepared.setup.collision_policy
     old = prepared.system
     trial = _step_trial(prepared)
@@ -902,7 +901,10 @@ def _advance_prepared(prepared):
             vhalf = s.v+.5*acceleration*elapsed
             candidate = s.with_state(r, vhalf, s.time+elapsed, masses=s.masses.copy(), dt=old.dt)
             # Endpoint force is safe only after the sweep has clipped first contact.
-            candidate.v = vhalf+.5*elapsed*candidate.accelerations(floor)
+            if velocity_dependent:
+                candidate._implicit_velocity_kick(.5*elapsed, floor)
+            else:
+                candidate.v = vhalf+.5*elapsed*candidate.accelerations(floor)
             if not np.isfinite(candidate.r).all() or not np.isfinite(candidate.v).all():
                 raise ValueError('Collision numerical halt: nonfinite Verlet state; state preserved.')
             if elapsed > candidate.resolution_limit(floor)*policy.guard_fraction*(1+1e-12):

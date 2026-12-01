@@ -973,7 +973,8 @@ def _physics_report(experiment, runs):
         note += f' Tides use close-pass-energy-dissipation-v1 on the {path}.'
     if experiment.relativistic_on:
         note += (
-            ' Relativistic corrections are on: pairwise 1PN and 2.5PN terms are added to Newtonian gravity. '
+            ' Relativistic corrections are on: pairwise 1PN and 2.5PN terms are added to Newtonian gravity '
+            'with an implicit velocity kick at each Verlet endpoint. '
             'Perihelion precession and gravitational-wave inspiral are claimed only while this module is on.')
     else:
         note += ' Relativistic corrections are off, so this run does not claim precession or inspiral.'

@@ -27,7 +27,7 @@ SPATIAL_GENERATOR_VERSION = 'spatial-circular-population-v1'
 # Integrator implementation that produces a trajectory. Not written into setup
 # JSON and not part of setup_digest. Bump when solver arithmetic changes even
 # if NUMERICAL_VERSION stays the same.
-SOLVER_BUILD = 'star-system-solver-build-2'
+SOLVER_BUILD = 'star-system-solver-build-3'
 UNITS = {'length': 'AU', 'mass': 'solar_mass', 'time': 'Julian_year',
          'velocity': 'AU/Julian_year', 'temperature': 'K'}
 

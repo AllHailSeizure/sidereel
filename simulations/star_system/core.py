@@ -151,7 +151,23 @@ class System:
         if self.dt > self.resolution_limit():
             raise ValueError('Close encounter or fast crossing unresolved: use a smaller fixed dt or wider spacing; state preserved.')
 
+    def _implicit_velocity_kick(self, duration, separation_floor=None):
+        """Solve v_end = v_half + duration * a(r_end, v_end, t_end) on a trial state."""
+        half_velocity = self.v
+        relative_tolerance = 4 * np.finfo(float).eps
+        for _ in range(12):
+            previous = self.v
+            self.v = half_velocity + duration * self.accelerations(separation_floor)
+            if not np.isfinite(self.v).all():
+                break
+            scale = np.maximum(np.abs(half_velocity), np.abs(self.v))
+            if np.all(np.abs(self.v - previous) <= relative_tolerance * scale):
+                return
+        raise ValueError('Velocity-dependent endpoint kick unresolved: use a smaller timestep; state preserved.')
+
     def step(self, count=1):
+        from .relativity import relativistic_enabled
+        velocity_dependent = relativistic_enabled()
         for _ in range(count):
             self.validate_step()
             # Commit only a whole validated Yoshida step. An intermediate failure
@@ -163,7 +179,12 @@ class System:
                 trial.r += h*trial.v
                 trial.time += h
                 trial.validate_step()
-                trial.v += .5*h*trial.accelerations()
+                if velocity_dependent:
+                    # The implicit Euler kick is the adjoint of the initial explicit kick.
+                    # This keeps the full Verlet stage symmetric for Yoshida composition.
+                    trial._implicit_velocity_kick(.5*h)
+                else:
+                    trial.v += .5*h*trial.accelerations()
                 trial.validate_step()
             candidate = self.time + self.dt
             if not np.isfinite(candidate) or candidate <= self.time:

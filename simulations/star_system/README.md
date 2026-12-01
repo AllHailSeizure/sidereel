@@ -514,13 +514,24 @@ Formation can store a third component; that schedule is
 Positive masses mutually interact; zero-mass test particles feel massive bodies
 without backreaction or particle/particle gravity. Units use 1 AU = 149597870700 m,
 1 solar mass = 1.98847e30 kg, 1 Julian year = 365.25 days, and SI
-G = 6.67430e-11. The collision-free integrator and dependencies are unchanged.
+G = 6.67430e-11.
 
 In collision mode `none`, the fixed-step fourth-order Yoshida composition of velocity Verlet uses
 [Yoshida 1990](https://doi.org/10.1016/0375-9601(90)90092-3). The legacy circular
 constructor retains shortest initial orbital period / 600. A general
 `InitialSetup` carries an explicit positive fixed `dt` in years; unresolved
 inputs fail instead of silently adjusting that requested step.
+
+With `physics.relativistic_corrections` enabled, the pairwise 1PN and 2.5PN
+forces depend on velocity. Each Verlet stage evaluates its endpoint acceleration
+at the velocity obtained from a bounded implicit solve. The Yoshida composition
+uses these symmetric stages in collision mode `none`. Contact modes use the same
+velocity solve on their positive-time substeps, at the swept endpoint or at first
+contact. A step that cannot solve the endpoint velocity keeps the last accepted
+state. In a circular binary of two one-solar-mass bodies separated by 1e-5 AU,
+the combined model decreases the separation by about 0.00283% over eight orbits.
+The regression compares timestep refinement against an independent polar-coordinate
+Runge–Kutta solution and a conservative 1PN control.
 
 Before and throughout each candidate step, every interacting pair must have
 both its gravitational timescale `sqrt(distance^3 / (G*(m_i+m_j)))` and relative
