@@ -110,6 +110,48 @@ def test_ejected_body_keeps_a_history_after_its_region_is_empty():
     assert any(event.kind == 'ejection' and event.parent_ids == ('escaper',) for event in story.events)
 
 
+@pytest.mark.parametrize('star_v', [(0., 0., 0.), (-.24, 0., 0.)], ids=['stationary-star', 'moving-star'])
+@pytest.mark.parametrize(('mass', 'relative_v', 'status'), [
+    pytest.param(.25, (0., .095, 0.), 'active', id='bound-massive-companion'),
+    pytest.param(1e-6, (-.12, 0., 0.), 'active', id='incoming-unbound-visitor'),
+    pytest.param(1e-6, (.12, 0., 0.), 'ejected', id='outgoing-unbound-visitor'),
+])
+def test_initially_exterior_body_requires_unbound_outward_relative_motion(star_v, mass, relative_v, status):
+    star = InitialBody('star', BodySpec('Star', 'star', 1., SOLAR_RADIUS_AU), (0., 0., 0.), star_v)
+    visitor = InitialBody('visitor', BodySpec('Visitor', 'planet', mass, .01),
+                          (10001., 0., 0.), tuple(np.add(star_v, relative_v)))
+    setup = InitialSetup('Exterior visitor', (star, visitor), .01, collision_mode='perfect_merge')
+    experiment = FormationExperiment(setup, ejection_radius=10000.)
+    assert experiment.replay_ancestry('visitor').status == 'active'
+
+    assert experiment.advance(1) == 1
+    assert experiment.time == pytest.approx(setup.dt)
+    story = experiment.replay_ancestry('visitor')
+    assert story.status == status
+    assert story.descendant_ids == ('visitor',)
+    assert [(parcel.parcel_id, parcel.mass) for parcel in story.contributions] == [('visitor', mass)]
+    ejections = [event for event in experiment.events if event.kind == 'ejection']
+    if status == 'active':
+        assert 'visitor' in experiment.prepared.body_ids
+        assert 'visitor' not in experiment.removed
+        assert not ejections
+        assert not any(event.kind == 'ejection' for event in story.events)
+        return
+
+    assert 'visitor' not in experiment.prepared.body_ids
+    event, = ejections
+    assert event.time == experiment.time
+    assert event.parent_ids == event.descendant_ids == ('visitor',)
+    assert event.contributions == story.contributions
+    assert event in story.events
+    before, after = story.samples[-2:]
+    assert before.phase == 'ejection' and before.time == after.time == event.time
+    assert story.highlighted(before) == ('visitor',) and not story.highlighted(after)
+    saved = experiment.removed['visitor']
+    assert saved.status == 'ejected'
+    assert saved.r == event.location == next(body.r for body in before.bodies if body.id == 'visitor')
+
+
 def test_checkpoint_roundtrip_resumes_the_same_future(tmp_path):
     experiment = demonstration()
     experiment.integrate(.04)

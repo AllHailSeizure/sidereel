@@ -81,7 +81,7 @@ _ASSUMPTIONS = (
     'The collision rule is stored on the experiment setup. Perfect merge keeps one remnant and is unrealistic as a general law: it is not what a real Venus-Earth collision would do.',
     'Perfect merge, when selected, does not fragment. One remnant keeps the mass and linear momentum, and the relative kinetic energy is recorded as lost.',
     'The speed-angle rule merges at or below mutual escape, grazes a faster wider impact, and fragments a faster closer impact. Fragments are bodies. Lost mass is recorded and is not a body.',
-    'A nonstellar body is ejected when its two-body specific energy about the star is positive and its star-centric distance has reached the ejection radius. The check runs at macro steps. The body is removed from the active set and its last state is kept.',
+    'At each macro step, a nonstellar body at or beyond the star-centric ejection radius leaves the active set if it is moving away from the star and its two-body specific energy, computed with both masses, is positive. Its last state is kept.',
     'Ejection is a bookkeeping cut. After it, the frozen body no longer exchanges gravity with the active set.',
     'Stellar contact is logged as unmodeled and the run continues, including when gas drag is on. This prototype does not merge stars. Stop on contact is the only collision choice that ends the run.',
     'Gravity is unsoftened Newtonian gravity. A run is planar unless its positions have a third component. The authored dt is the fixed step, or the maximum step when adaptive control is on. During an unmodeled stellar overlap that pair is evaluated at the contact separation so the step can cross it.',
@@ -145,7 +145,7 @@ class FormationSpecification:
 SPECIFICATION = FormationSpecification(
     'Late-stage assembly around an existing star, beginning with massive rocky embryos rather than a gas-and-dust disk.',
     'Each simulated object is one body. Every embryo begins as a single material parcel with a stable id and a mass. The prototype does not group parcels into a tree. Gas drag, when enabled, is the annular disk acting on those bodies; dust swarms stay in the gas-and-dust prototype.',
-    'The experiment stores one collision rule. Perfect merge (nonstellar-perfect-merge-v1) keeps one remnant and is unrealistic as a general law. The speed-angle rule (speed-angle-merge-graze-fragment-v1) merges, grazes, or fragments from impact speed and impact parameter. Ignore lets an overlap continue with no remnant. Stop on contact ends the run at the first contact and is the only collision choice that does. Fragments stay as bodies and lost mass is recorded. Gas drag and close-pass tides are separate opt-in switches and stay off unless the setup stores them. An unbound body outside the ejection radius leaves the active set and stays in the history.',
+    'The experiment stores one collision rule. Perfect merge (nonstellar-perfect-merge-v1) keeps one remnant and is unrealistic as a general law. The speed-angle rule (speed-angle-merge-graze-fragment-v1) merges, grazes, or fragments from impact speed and impact parameter. Ignore lets an overlap continue with no remnant. Stop on contact ends the run at the first contact and is the only collision choice that does. Fragments stay as bodies and lost mass is recorded. Gas drag and close-pass tides are separate opt-in switches and stay off unless the setup stores them. An outgoing unbound body at or beyond the ejection radius leaves the active set and stays in the history.',
     _QUESTIONS, _ASSUMPTIONS, _NOT_MODELED, _SCOPE, _GAS)
 
 
@@ -1230,10 +1230,11 @@ class FormationExperiment:
             relative_r = system.r[index]-star_r
             relative_v = system.v[index]-star_v
             distance = float(np.linalg.norm(relative_r))
-            if distance == 0:
+            if distance < self.ejection_radius or np.dot(relative_r, relative_v) <= 0:
                 continue
-            energy = .5*float(np.dot(relative_v, relative_v))-G*star_mass/distance
-            if energy > 0 and distance >= self.ejection_radius:
+            mu = G*(star_mass+float(system.masses[index]))
+            energy = .5*float(np.dot(relative_v, relative_v))-mu/distance
+            if energy > 0:
                 leaving.append(body_id)
         if not leaving:
             return
@@ -1245,7 +1246,8 @@ class FormationExperiment:
             del self.composition[body_id]
             self.events.append(FormationEvent(
                 float(system.time), 'ejection', (body_id,), None, source.contributions, (body_id,), 0., 0., source.r,
-                f'{system_names(self.prepared)[body_id]} crossed the ejection radius with positive star-centric energy and left the active set.'))
+                f'{system_names(self.prepared)[body_id]} left the active set while moving outward '
+                'at or beyond the ejection radius with positive two-body specific energy.'))
         self._drop(set(leaving))
         self._record_current(None, force=True)
 
