@@ -173,6 +173,45 @@ def legend_entries(scene):
             if isinstance(entry, HPacker)]
 
 
+def test_single_panel_movie_footer_uses_all_worlds_and_members(tmp_path, monkeypatch):
+    from copy import deepcopy
+    from matplotlib.colors import to_rgba
+    from simulations.star_system.panel_visuals import GAS_DISK_ALPHA, GAS_DISK_COLOR
+
+    doc = recording()
+    first_world = doc['worlds'][0]
+    first_world['runs'] = deepcopy(first_world['runs'])
+    first_world['runs'][1]['samples'][-1]['ids'].append('sweep-only')
+    first_world['runs'][1]['samples'][-1]['r'].append([100, 0])
+    hidden_runs = deepcopy(doc['worlds'][1]['runs'])
+    hidden_runs[0]['bodies'].append({'id': 'hidden-planet', 'name': 'Hidden planet', 'color': '#123456'})
+    hidden_runs[0]['samples'][-1]['ids'].append('hidden-planet')
+    hidden_runs[0]['samples'][-1]['r'].append([200, 0])
+    hidden_runs[0]['samples'][-1]['time'] = hidden_runs[0]['time_end'] = 4.
+    hidden_runs[1]['gas_disk'] = {'inner_au': 2., 'outer_au': 7., 'primary_id': 'sun'}
+    doc['worlds'].append({'name': 'E', 'runs': hidden_runs})
+
+    def capture_scene(*args, **kwargs):
+        scene = MovieScene(*args, **kwargs)
+        entries = legend_entries(scene)
+        assert [name for name, _ in entries] == ['Sun', 'old', 'new', 'sweep-only', 'Hidden planet', 'Gas disk']
+        assert dict(entries)['Hidden planet'].get_facecolor() == to_rgba('#ab5432')
+        assert dict(entries)['Gas disk'].get_facecolor() == to_rgba(GAS_DISK_COLOR, GAS_DISK_ALPHA)
+        (axis,) = scene.figure.axes
+        assert axis.get_title().startswith('A @ ')
+        assert axis.get_xlim()[1] < 10
+        assert set(scene.panels[0][1]) == {'sun', 'old', 'new'}
+        assert scene.visuals[0].disk is None
+        return scene
+
+    monkeypatch.setattr('simulations.star_system.export.MovieScene', capture_scene)
+    output = tmp_path / 'one-world.gif'
+    export_movie(doc, output, worlds=['A'], layout='single', years_per_frame=.5, size=(400, 400),
+                 body_color_overrides={'Hidden planet': '#ab5432'})
+    with Image.open(output) as image:
+        assert image.n_frames == 3
+
+
 @pytest.mark.parametrize('drag', [False, True])
 def test_footer_union_colors_and_conditional_disk(drag):
     from copy import deepcopy

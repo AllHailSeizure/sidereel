@@ -186,6 +186,7 @@ def test_overlay_and_csv_use_full_primary_relative_frame(tmp_path, primary_r, pr
     export_overlay_csv(player, path)
     with path.open(encoding='utf-8', newline='') as handle:
         rows = list(csv.DictReader(handle))
+    assert {row['world'] for row in rows} == {'Recorded world'}
     fields = ('x_au', 'y_au', 'z_au', 'radius_au', 'speed_au_per_year')
     earth_z = str(offset[2]) if len(offset) == 3 else ''
     sun_z = '0' if len(offset) == 3 else ''
@@ -223,6 +224,51 @@ def test_overlay_omits_a_shorter_run_and_exports_it_as_not_equal_time(tmp_path):
     assert rows[0].split(',')[:3] == ['run_index', 'status', 'equal_time']
     assert any(row.split(',')[2] == 'no' and 'Ended early' in row for row in rows[1:])
     assert any(row.split(',')[2] == 'yes' for row in rows[1:])
+
+
+def test_qt_analysis_csv_covers_hidden_world_and_every_member(tmp_path, monkeypatch):
+    from PyQt6.QtWidgets import QApplication, QFileDialog
+    from simulations.star_system.player_window import PlayerShell
+
+    app = QApplication.instance() or QApplication([])
+    worlds = []
+    for number in range(1, 6):
+        runs = [_run(index, variable={'parameter': 'mass', 'body': 'sun', 'value': index + 1})
+                for index in range(2)]
+        worlds.append(dict(name=f'World {number}', physics={}, runs=runs))
+    hidden_member = worlds[-1]['runs'][1]
+    hidden_member['branch_point'] = {'time': .5}
+    hidden_member['bodies'][1]['id'] = 'hidden-planet'
+    for sample in hidden_member['samples']:
+        sample['ids'][1] = 'hidden-planet'
+    source = tmp_path / 'worlds.sidereel'
+    source.write_text(json.dumps(dict(schema='sidereel-playback-v2', worlds=worlds)))
+    destination = tmp_path / 'analysis.csv'
+    monkeypatch.setattr(PlayerShell, '_redraw', lambda self: None)
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', lambda *args: (str(destination), 'CSV (*.csv)'))
+    window = PlayerShell(source)
+    window.timer.stop()
+    try:
+        assert window.panel_worlds == [0, 1, 2, 3]
+        analysis_menu = window.menus['File'].actions()[2].menu()
+        export = next(action for action in analysis_menu.actions() if action.text() == 'Overlay CSV...')
+        export.trigger()
+        original = destination.read_bytes()
+        with destination.open(encoding='utf-8', newline='') as handle:
+            rows = list(csv.DictReader(handle))
+        assert len(rows) == 100
+        assert {(row['world'], row['run_index']) for row in rows if row['body_id'] == 'sun'} == {
+            (world['name'], str(index)) for world in worlds for index in range(2)
+        }
+        assert {(row['world'], row['run_index'], row['swept_value'])
+                for row in rows if row['body_id'] == 'hidden-planet'} == {('World 5', '1', '2')}
+        assert window.worlds[5]['name'] == 'World 5 · branch 2'
+        window._swap_world(0, 5)
+        export.trigger()
+        assert destination.read_bytes() == original
+    finally:
+        window.close()
+        app.processEvents()
 
 
 def test_inner_outer_limits_stay_fixed_and_export(tmp_path):

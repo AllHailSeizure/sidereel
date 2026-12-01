@@ -67,7 +67,7 @@ the numerical method.
 
 **Sweep** is the default. Up to four synced top-down world panels with orbit trails and one shared time display. The plots use dark space navy (`#070d18` surrounding `#0b1422` plot faces) interiors. A three-dimensional recording uses the same view: the first two components, a top-down projection.
 
-**Overlay** draws every equal-time run on one plot, colored by swept value, with the observable you choose: heliocentric distance (the default), speed, or trajectories only. A halted, cancelled, or otherwise shorter member stays labeled and is omitted from that overlay. A completed run that recorded a collision stays in the overlay and is marked with when and why. **File > Export analysis** exports PNG, SVG, and CSV.
+**Overlay** draws every equal-time run on one plot, colored by swept value, with the observable you choose: heliocentric distance (the default), speed, or trajectories only. A halted, cancelled, or otherwise shorter member stays labeled and is omitted from that overlay. A completed run that recorded a collision stays in the overlay and is marked with when and why. **File > Export analysis** offers PNG and SVG images of the overlay and a CSV covering every recorded world and sweep member. The CSV's `world` column identifies the source world for each row.
 
 Overlay distance and speed use all recorded components relative to the primary in each sample. The CSV uses the same frame for `x_au`, `y_au`, and `z_au`, keeping the recorded axis directions and leaving `z_au` blank for planar samples. The primary is the most massive recorded star in the sample, or the first body if no star is present.
 
