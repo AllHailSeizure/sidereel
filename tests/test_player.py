@@ -268,10 +268,10 @@ def test_comparison_splits_one_chosen_run_from_another():
     assert figure.axes[0].get_xticks().size == 0
 
 
-def test_player_window_opens_a_file_on_sweep_with_the_control_board(tmp_path):
+def test_player_window_opens_a_file_on_sweep_with_the_control_board(tmp_path, monkeypatch):
     import os
     os.environ['QT_QPA_PLATFORM'] = 'offscreen'
-    from PyQt6.QtWidgets import QApplication
+    from PyQt6.QtWidgets import QApplication, QLabel
     from simulations.star_system.player_window import PlayerShell, launch
     playback = _playback(
         _run(0, variable={'parameter': 'mass', 'body': 'sun', 'value': 1.0, 'unit': 'solar_mass'}),
@@ -301,15 +301,23 @@ def test_player_window_opens_a_file_on_sweep_with_the_control_board(tmp_path):
     assert window.player.view == 'overlay'
     assert not window.view_actions['sweep'].isChecked()
     window.close()
+    monkeypatch.chdir(tmp_path)
     home = PlayerShell(None)
     home.show()
     application.processEvents()
     assert home.player is None
     assert home.stack.currentWidget() is home.home
+    assert home.open_button.text() == 'Open playback file'
     from simulations.star_system.preset_sweeps import PRESETS
     assert home.preset_list.count() == len(PRESETS)
-    labels = home.findChildren(type(home.preset_summary))
-    assert any('does not calculate' in label.text() for label in labels)
+    home.preset_list.setCurrentRow(1)
+    assert home.preset_summary.text() == PRESETS[1].summary
+    labels = [label.text() for label in home.home.findChildren(QLabel)]
+    assert 'Open a finished .sidereel playback file.' in labels
+    assert [label for label in labels if label.startswith('sidereel --build ')] == [
+        'sidereel --build "path/to/experiment.json"',
+    ]
+    assert 'Example experiment files from the source checkout' in labels
     home.close()
     assert launch(['--help']) == 0
     assert launch([str(tmp_path / 'notes.json')]) == 2

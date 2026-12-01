@@ -110,7 +110,7 @@ def launch(arguments):
 
 
 class PlayerShell(QMainWindow):
-    """Home list of preset sweep files, or the player for one playback."""
+    """Playback chooser or the player for one recording."""
 
     def __init__(self, path=None):
         super().__init__()
@@ -213,20 +213,24 @@ class PlayerShell(QMainWindow):
         title = QLabel('Sidereel')
         title.setProperty('role', 'title')
         layout.addWidget(title)
-        note = QLabel(
-            'Open a finished .sidereel playback file. Experiments are built with '
-            'sidereel --build. This window does not calculate them.')
+        note = QLabel('Open a finished .sidereel playback file.')
         note.setWordWrap(True)
         note.setProperty('role', 'muted')
         layout.addWidget(note)
         self.open_button = QPushButton('Open playback file')
         self.open_button.clicked.connect(self._choose_file)
         layout.addWidget(self.open_button)
-        layout.addWidget(QLabel('Preset sweep files'))
+        build_note = QLabel(
+            'To build a recording, run this command with the path to your experiment JSON. '
+            'Open the .sidereel file created beside it.')
+        build_note.setWordWrap(True)
+        layout.addWidget(build_note)
+        build_command = QLabel('sidereel --build "path/to/experiment.json"')
+        build_command.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(build_command)
+        layout.addWidget(QLabel('Example experiment files from the source checkout'))
         self.preset_summary = QLabel('')
         self.preset_summary.setWordWrap(True)
-        self.preset_command = QLabel('')
-        self.preset_command.setProperty('role', 'muted')
         self.preset_list = QListWidget()
         self.preset_list.currentRowChanged.connect(self._describe_preset)
         for item in PRESETS:
@@ -236,7 +240,6 @@ class PlayerShell(QMainWindow):
             self.preset_list.addItem(entry)
         layout.addWidget(self.preset_list, 1)
         layout.addWidget(self.preset_summary)
-        layout.addWidget(self.preset_command)
         if self.preset_list.currentRow() < 0:
             self.preset_list.setCurrentRow(0)
         else:
@@ -248,7 +251,6 @@ class PlayerShell(QMainWindow):
             return
         item = PRESETS[row]
         self.preset_summary.setText(item.summary)
-        self.preset_command.setText(f'sidereel --build experiments/{item.key}.json')
 
     def _board(self):
         page = QWidget()

@@ -9,7 +9,7 @@ that launcher uses `pythonw`, so no console window stays open).
 ```powershell
 sidereel experiment.sidereel
 sidereel
-sidereel --build experiments/heavier-star.json
+sidereel --build "path/to/experiment.json"
 sidereel-cli --star sun --planet earth --planet jupiter --years 1 --output output/sidereel.png
 python -m simulations.star_system experiment.sidereel
 python -m simulations.star_system --star sun --planet earth --planet jupiter --years 1 --output output/sidereel.png
@@ -21,13 +21,13 @@ legacy Matplotlib controller or headless export described below.
 
 | Entry | Example | First screen |
 | --- | --- | --- |
-| Player (default) | `sidereel` or `sidereel experiment.sidereel` | Home list of preset sweep files, or **Sweep** of that playback |
+| Player (default) | `sidereel` or `sidereel experiment.sidereel` | Playback chooser, or **Sweep** of that recording |
 | Legacy Matplotlib GUI | `python -m simulations.star_system --star sun --planet earth --planet jupiter` | Overhead scene in **PREP** at t=0; **Menu [M]** toggles the sidebar |
 | Headless PNG | `python -m simulations.star_system --load output/experiment.json --years 0.01 --output output/restored.png` | No window; Agg writes the file |
 
 ## Playing a .sidereel file
 
-`sidereel experiment.sidereel` opens the player on a finished recording. The player reads the samples in the file. It does not call the integrator. `sidereel` with no file opens a home screen: the preset sweep files under `experiments/`, the `sidereel --build` command for the one you select, and **Open playback file**. A source `.json` is refused until `--build` has written the `.sidereel` file beside it.
+`sidereel experiment.sidereel` opens a finished recording. Run `sidereel` with no file to choose one with **Open playback file**. To build a recording, run `sidereel --build "path/to/experiment.json"` with the path to your experiment JSON, then open the `.sidereel` file created beside it. The examples listed on the home screen come from the [source checkout](../../experiments/).
 
 Capture watch events assign one host per body at each sampled time. A
 non-primary host must have negative two-body specific energy relative to the

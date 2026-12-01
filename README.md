@@ -13,7 +13,7 @@ One year of the Sun, Earth, and Jupiter, rendered by `sidereel-cli`.
 - Unsoftened Newtonian gravity. Regular presets store three components. An explicit star-and-planet system can stay planar. Masses pull on each other. Test particles only fall.
 - A fixed-step Yoshida integrator. A close encounter halts the run and keeps the last good state.
 - A player for a finished `.sidereel` file. Sweep is the default: up to four top-down world panels with orbit trails and a shared clock. Overlay is optional. A three-dimensional recording is the same top-down projection.
-- The same current presets as sweep files under `experiments/`. `sidereel --build` records them. The player does not calculate.
+- The same current presets as sweep files under `experiments/` in the source checkout. `sidereel --build` records them.
 - The earlier Observatory sandbox is still in the package: a PyQt6 window, a sidebar (Menu, or M), and live insertion. `sidereel` opens the player.
 - Add a moon by choosing its planet and a center-to-center distance in kilometers. Gravity moves the moon after that; the planet does not hold it in place.
 - Add a catalog or custom body while a run is paused. Drop it in the scene, drag the velocity arrow, then confirm. The clock and the other bodies stay put. Reset returns to the starting setup.
@@ -57,21 +57,23 @@ Play a finished recording:
 sidereel experiment.sidereel
 ```
 
-With no file, `sidereel` opens the player home. It lists the preset sweep files under `experiments/` and an **Open playback file** button. It does not calculate. Pass a `.sidereel` playback file. A source `.json` is refused with a message to run `--build` first.
+Run `sidereel` with no file to choose a finished recording with **Open playback file**.
 
 ```bash
 sidereel
 ```
 
-Build an experiment from a file:
+Build a recording from your experiment JSON by replacing `path/to/experiment.json` with its path.
 
 ```bash
-sidereel --new experiment.json
-sidereel --build experiment.json
-sidereel --build experiments/heavier-star.json
+sidereel --build "path/to/experiment.json"
 ```
 
-`--new` writes a blank experiment: dimensions, a list of named worlds (catalog or custom bodies and opt-in physics), and one shared experiment. [Compare worlds](docs/worlds.md) in up to four synced panels, expand any world, or browse event summaries and swap worlds into panels. One output contains every world and variable value. Existing single-world experiment and playback files keep loading. Newtonian gravity is what Sidereel uses. Edit that file, then `--build` checks it and writes `experiment.sidereel` beside it. The playback file holds the samples and duration for one run, or for each run of a sweep or an open scan. Preset files use that same `--build` command. `sidereel-cli` still renders a catalog system, and it accepts `--new` and `--build`.
+`--build` checks the JSON and writes a `.sidereel` file beside it. To start from a blank experiment, run `sidereel --new experiment.json` and edit the result. It contains dimensions, a list of named worlds (catalog or custom bodies and opt-in physics), and one shared experiment. `sidereel-cli` renders a catalog system and accepts `--new` and `--build`.
+
+The playback file holds the samples and duration for one run, or for each run of a sweep or an open scan. One output contains every world and variable value. Existing single-world experiment and playback files keep loading. Compare worlds in up to four synced panels, expand any world, or browse event summaries and swap worlds into panels. See [Comparing worlds](docs/worlds.md).
+
+The examples listed on the player home screen are JSON files you can build with the same command. Find them in the [source checkout](experiments/).
 
 `physics.relativistic_corrections` adds pairwise 1PN and 2.5PN terms (perihelion precession and gravitational-wave inspiral) and stays off until set true. `physics.stellar_mass_loss` lets each star lose mass in an isotropic wind that leaves the system, and stays off until set true. A top-level gravity-model field is refused.
 
@@ -95,7 +97,7 @@ Play/Pause, the playback progress slider and one elapsed/total time display sit 
 | Pause | Hold the playhead. The button then reads Play |
 | Run slider | Switch which recorded member is on screen. Hidden when the file has one run. Moving it does not recalculate |
 
-The shipped preset files are one controlled variable each, and they follow the three-dimensional presets. The capture flyby example stays on the planar legacy setup. Where a range was left open, the file is a single run at the value that preset already uses. The duration written in those files is a proposal: one year, and half a year for the capture flyby.
+The preset files in the source checkout are one controlled variable each, and they follow the three-dimensional presets. The capture flyby example stays on the planar legacy setup. Where a range was left open, the file is a single run at the value that preset already uses. The duration written in those files is a proposal: one year, and half a year for the capture flyby.
 
 | File | Swept value |
 | --- | --- |
