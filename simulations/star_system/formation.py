@@ -1833,9 +1833,9 @@ def playback(experiment):
 
 def as_recorded_run(experiment):
     frames = tuple(_state_frame(sample, experiment.prepared.system.dt) for sample in experiment.samples)
-    if experiment.status == 'complete':
-        status, reason = 'complete', experiment.reason
-    elif experiment.status in ('halted', 'stopped'):
+    if experiment.status in ('complete', 'stopped'):
+        status, reason = experiment.status, experiment.reason
+    elif experiment.status == 'halted':
         status, reason = 'halted', experiment.reason or 'Formation run halted.'
     else:
         status, reason = 'cancelled', 'Partial formation recording; the run is not finished.'

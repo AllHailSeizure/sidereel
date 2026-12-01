@@ -62,7 +62,7 @@ class RecordedRun:
 
     def __post_init__(self):
         object.__setattr__(self, 'frames', tuple(self.frames))
-        if self.status not in ('complete', 'halted', 'cancelled') or not self.frames:
+        if self.status not in ('complete', 'stopped', 'halted', 'cancelled') or not self.frames:
             raise ValueError('A recording needs frames and an explicit terminal status.')
         if any(b.time < a.time for a, b in zip(self.frames, self.frames[1:])):
             raise ValueError('Recorded sample times must be nondecreasing.')
@@ -247,6 +247,9 @@ class Calculation:
             if sampled:
                 self._frames.append(candidate)
                 self._bytes += candidate_bytes
+            if outcome.stopped:
+                self._finish('stopped', candidate.events[-1].message)
+                break
             reached = self.completed_steps == self.total_steps
             if self.adaptive:
                 target = self.request.duration_years

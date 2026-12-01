@@ -490,7 +490,6 @@ def _record(setup, years, index, variable, watch, base_digest):
         calculation.advance(250)
     result = calculation.result
     primary = next((body.id for body in setup.bodies if body.spec.kind == 'star'), setup.bodies[0].id)
-    user_collision = 'stop_on_contact' if setup.collision_mode == 'none' else setup.collision_mode
     return {
         'index': index,
         'variable': variable,
@@ -509,9 +508,7 @@ def _record(setup, years, index, variable, watch, base_digest):
         'dissipated_kinetic': 0.0,
         'bodies': _body_definitions(result.frames),
         'samples': [_sample(frame) for frame in result.frames],
-        'events': collect_watch_events(
-            result.frames, watch, status=result.status, reason=result.reason,
-            user_collision=user_collision, primary_id=primary),
+        'events': collect_watch_events(result.frames, watch, primary_id=primary),
     }
 
 

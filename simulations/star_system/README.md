@@ -51,6 +51,14 @@ Event times use the recorded samples, without interpolation; each body logs at
 most one escape per run. An open scan waiting for escape can therefore reach its
 run limit when each run starts unbound.
 
+An explicit `stop_on_contact` ends the run at the first surface contact found
+by the swept solver. The run records status `stopped` and a native `stop` event
+with the physical time and both `parent_ids`. Calculation-backed runs store
+this event in `collision_events`, and formation runs store it in
+`formation_events`. Watching `collision` also adds a watch row with the same
+time and participant IDs. A numerical resolution failure records status
+`halted` and a run error reason.
+
 **Sweep** is the default. Up to four synced top-down world panels with orbit trails and one shared time display. The plots use dark space navy (`#070d18` surrounding `#0b1422` plot faces) interiors. A three-dimensional recording uses the same view: the first two components, a top-down projection.
 
 **Overlay** draws every equal-time run on one plot, colored by swept value, with the observable you choose: heliocentric distance (the default), speed, or trajectories only. A halted, cancelled, or otherwise shorter member stays labeled and is omitted from that overlay. A completed run that recorded a collision stays in the overlay and is marked with when and why. **File > Export analysis** exports PNG, SVG, and CSV.

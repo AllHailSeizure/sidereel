@@ -24,7 +24,7 @@ import math
 import os
 import sys
 import tempfile
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from itertools import groupby
 from operator import attrgetter
 from pathlib import Path
@@ -62,6 +62,7 @@ _CONTACT_KINDS = {
     'graze': ('graze', 'collision'),
     'absorption': ('collision',),
     'unmodeled': ('collision',),
+    'stop': ('collision',),
     'close_encounter': ('close_encounter',),
 }
 _MAX_RUNS = 100
@@ -351,7 +352,7 @@ def _gravity_note(experiment):
     )
 
 
-def collect_watch_events(frames, watch, *, status, reason, user_collision, primary_id):
+def collect_watch_events(frames, watch, *, primary_id):
     """Watch-for rows from one finished run, in time order.
 
     Engine collision and tide events keep their own times. Escape is the first
@@ -366,9 +367,6 @@ def collect_watch_events(frames, watch, *, status, reason, user_collision, prima
         for event in frames[-1].events:
             found.extend(_engine_watch(event, wanted))
         found.extend(_trajectory_watch(frames, wanted, primary_id))
-    if user_collision == 'stop_on_contact' and status == 'halted' and 'collision' in wanted and _encounter_halt(reason):
-        when = float(frames[-1].time) if frames else 0.0
-        found.append({'time': when, 'kind': 'collision', 'bodies': [], 'message': reason})
     found.sort(key=lambda item: (item['time'], item['kind'], tuple(item['bodies']), item['message']))
     unique = []
     seen = set()
@@ -701,9 +699,7 @@ def _engine_mode(experiment):
             return experiment.collision
         # A blank collision module does not merge and does not let bodies pass through.
         return 'stop_on_contact'
-    if experiment.collision in (None, 'stop_on_contact'):
-        return 'none'
-    return experiment.collision
+    return experiment.collision or 'none'
 
 
 def _initial_setup(experiment):
@@ -870,7 +866,7 @@ def _one_run(experiment, base, value, index, years):
 def _yoshida_record(experiment, setup, years, index):
     result, flybys = _integrate(setup, years, experiment.outside, index)
     primary = next(body.id for body in setup.bodies if body.id in STARS)
-    return {
+    record = {
         'status': result.status,
         'reason': result.reason,
         'requested_years': result.requested_end_time,
@@ -884,10 +880,12 @@ def _yoshida_record(experiment, setup, years, index):
         'dissipated_kinetic': 0.0,
         'bodies': _body_definitions(result.frames),
         'samples': [_sample(frame) for frame in result.frames],
-        'events': collect_watch_events(
-            result.frames, experiment.watch_for, status=result.status, reason=result.reason,
-            user_collision=experiment.collision, primary_id=primary),
-    }, flybys
+        'events': collect_watch_events(result.frames, experiment.watch_for, primary_id=primary),
+    }
+    collision_events = [asdict(event) for event in result.frames[-1].events if isinstance(event, CollisionEvent)]
+    if collision_events:
+        record['collision_events'] = collision_events
+    return record, flybys
 
 
 def _formation_record(experiment, setup, years, index):
@@ -958,9 +956,7 @@ def _physics_report(experiment, runs):
         if mode is None:
             note += ' No collision module was selected, so contact ends the run and does not merge.'
     elif mode == 'stop_on_contact':
-        note = (
-            'stop_on_contact uses the existing Yoshida integrator (collision mode none). '
-            'An unresolved close encounter halts the run and keeps the last good state.')
+        note = 'stop_on_contact uses the swept contact solver and ends the run at the first surface contact.'
     elif mode in ('perfect_merge', 'speed_angle'):
         note = f'{mode} uses the existing contact solver. Contact does not end the run by itself.'
     else:
@@ -972,7 +968,8 @@ def _physics_report(experiment, runs):
     elif not experiment.adaptive and not combined:
         note += ' The run uses a fixed step.'
     if experiment.tides_on and not combined:
-        path = 'Yoshida path' if experiment.adaptive else 'fixed-step planar path'
+        path = 'swept contact path' if engine == 'stop_on_contact' else (
+            'Yoshida path' if experiment.adaptive else 'fixed-step planar path')
         note += f' Tides use close-pass-energy-dissipation-v1 on the {path}.'
     if experiment.relativistic_on:
         note += (
@@ -1122,6 +1119,8 @@ def _engine_watch(event, wanted):
     if isinstance(event, CollisionEvent):
         kinds = _CONTACT_KINDS.get(event.kind, ())
         bodies = [body_id for body_id in event.parent_ids if isinstance(body_id, str)]
+        if len(set(bodies)) < 2:
+            return []
         message = event.message
         when = float(event.time)
     elif isinstance(event, TideEvent):
@@ -1233,11 +1232,6 @@ def _specific_energy(frame, primary, secondary, *, max_distance=math.inf):
     if not math.isfinite(energy):
         return None
     return energy
-
-
-def _encounter_halt(reason):
-    text = reason.lower()
-    return 'unresolved' in text or 'close encounter' in text
 
 
 def _sweep_values(start, stop, step):
