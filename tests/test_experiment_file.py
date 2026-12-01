@@ -1,4 +1,5 @@
 """CLI experiment files: a blank JSON template and a .sidereel playback file."""
+import hashlib
 import json
 import math
 from dataclasses import replace
@@ -139,6 +140,71 @@ def test_build_rejects_a_malformed_custom_body(tmp_path, capsys):
     error = _refuse(tmp_path, capsys, custom={'name': 'rock'})
     assert 'must be a list' in error
     assert 'bodies.new' in error
+
+
+def _colored_planet():
+    return dict(id='rock7', name='Seven', mass=1e-6, radius=1e-5, color='#123456',
+                r=[1., 0., 0.], v=[0., 10., 0.])
+
+
+@pytest.mark.parametrize(('drag', 'solver'), [(False, 'yoshida'), (True, 'formation')])
+def test_build_stores_authored_body_metadata_for_view(tmp_path, drag, solver):
+    from simulations.star_system.panel_visuals import body_colors
+    from simulations.star_system.player import load_playback
+
+    _, path = _build(tmp_path, dimensions=3, bodies=('sun',), custom=[_colored_planet()], drag=drag)
+    playback = load_playback(path)
+    run, = playback['runs']
+    assert run['solver']['path'] == solver
+    assert run['samples'][0]['ids'] == ['sun', 'rock7']
+    body = next(body for body in run['bodies'] if body['id'] == 'rock7')
+    assert (body['name'], body['color'], body['catalog_key']) == ('Seven', '#123456', None)
+    assert body_colors(playback)['Seven'] == '#123456'
+
+
+@pytest.mark.parametrize('legacy', [False, True], ids=['current', 'legacy'])
+def test_formation_checkpoint_retains_body_metadata_for_playback_and_watches(tmp_path, legacy):
+    from simulations.star_system.experiment_file import (
+        _FormationView, _initial_setup, _setup_for_value, _trajectory_watch, load_experiment,
+    )
+    from simulations.star_system.formation import FormationExperiment, VelocityChange, load_checkpoint, save_checkpoint
+    from simulations.star_system.observatory import formation_run
+
+    source = _write(tmp_path / 'experiment.json', dimensions=3, bodies=('sun',),
+                    custom=[_colored_planet()], drag=True)
+    experiment = load_experiment(source)
+    setup = _setup_for_value(experiment, _initial_setup(experiment), None)
+    initial = FormationExperiment(setup, ejection_radius=100.).integrate(.01)
+    checkpoint = tmp_path / 'checkpoint.json'
+    checkpoint_id = save_checkpoint(initial, checkpoint)
+    if legacy:
+        document = json.loads(checkpoint.read_text())
+        del document['id']
+        for body in document['active']:
+            body.pop('color', None)
+        for sample in document['samples']:
+            for body in sample['bodies']:
+                body.pop('color', None)
+        canonical = json.dumps(document, sort_keys=True, separators=(',', ':'))
+        checkpoint_id = document['id'] = hashlib.sha256(canonical.encode()).hexdigest()
+        checkpoint.write_text(json.dumps(document))
+
+    restored = load_checkpoint(checkpoint)
+    assert restored.checkpoint_id == checkpoint_id
+    captured = restored.branch(VelocityChange('rock7', (0., -5., 0.), 'Slow down')).integrate(.01)
+    escaped = captured.branch(VelocityChange('rock7', (0., 10., 0.), 'Speed up'))
+    color = None if legacy else '#123456'
+    assert all((body.name, body.color) == ('Seven', color)
+               for sample in escaped.samples for body in sample.bodies if body.id == 'rock7')
+
+    run = formation_run(escaped)
+    bodies = {body['id']: body for body in run['bodies']}
+    assert (bodies['rock7']['name'], bodies['rock7']['color']) == ('Seven', color)
+    assert bodies['sun']['color'] == setup.bodies[0].spec.color
+    assert _trajectory_watch([_FormationView(sample) for sample in escaped.samples], {'capture', 'escape'}, 'sun') == [
+        {'time': restored.time, 'kind': 'capture', 'bodies': ['rock7', 'sun'], 'message': 'Seven captured by Sun'},
+        {'time': captured.time, 'kind': 'escape', 'bodies': ['rock7'], 'message': 'Seven is unbound from Sun.'},
+    ]
 
 
 def _authored_tracer(dimensions=2, **overrides):

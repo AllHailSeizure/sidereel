@@ -1104,7 +1104,7 @@ def _formation_bodies(samples):
                 'name': body.name,
                 'kind': body.kind,
                 'catalog_key': body.id if catalog is not None else None,
-                'color': None if catalog is None else catalog.color,
+                'color': body.color if body.color is not None else getattr(catalog, 'color', None),
                 'radius': None if body.radius is None else float(body.radius),
                 'mass': None if body.mass is None else float(body.mass),
             })

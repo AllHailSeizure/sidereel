@@ -173,6 +173,7 @@ class SampleBody:
     contributions: tuple[Contribution, ...]
     status: str = 'active'
     reference_id: str | None = None
+    color: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1309,7 +1310,8 @@ class FormationExperiment:
                 body_id, spec.name, spec.kind, _num(frame.masses[index]), _num(spec.radius),
                 tuple(_num(component) for component in frame.r[index]),
                 tuple(_num(component) for component in frame.v[index]),
-                _contributions(self.composition[body_id]), 'active', frame.reference_ids[index]))
+                _contributions(self.composition[body_id]), reference_id=frame.reference_ids[index],
+                color=spec.color))
         return Sample(_num(frame.time), phase, tuple(bodies), dt)
 
     def _active_records(self):
@@ -1419,12 +1421,16 @@ def _same_state(left, right):
 
 
 def _body_document(body):
-    return {'id': body.id, 'name': body.name, 'kind': body.kind, 'mass': _num(body.mass), 'radius': _num(body.radius),
-            'status': body.status, 'r': [_num(component) for component in body.r],
-            'v': [_num(component) for component in body.v],
-            'contributions': [{'parcel_id': item.parcel_id, 'mass': _num(item.mass)}
-                              for item in sorted(body.contributions, key=lambda item: item.parcel_id)],
-            'reference_id': body.reference_id}
+    value = {'id': body.id, 'name': body.name, 'kind': body.kind, 'mass': _num(body.mass), 'radius': _num(body.radius),
+             'status': body.status, 'r': [_num(component) for component in body.r],
+             'v': [_num(component) for component in body.v],
+             'contributions': [{'parcel_id': item.parcel_id, 'mass': _num(item.mass)}
+                               for item in sorted(body.contributions, key=lambda item: item.parcel_id)],
+             'reference_id': body.reference_id}
+    # Older checkpoints omit color, so keep their serialized body and digest intact.
+    if body.color is not None:
+        value['color'] = body.color
+    return value
 
 
 def _event_document(event):
@@ -1670,7 +1676,7 @@ def _experiment_from_document(document):
         raise ValueError('Checkpoint samples must be nonempty and nondecreasing in time.')
     if samples[-1].time > time_value+1e-9*max(1., abs(time_value)):
         raise ValueError('A sample is later than the checkpoint time.')
-    shell_bodies = tuple(InitialBody(body.id, BodySpec(body.name, body.kind, body.mass, body.radius), body.r, body.v, body.reference_id)
+    shell_bodies = tuple(InitialBody(body.id, body_spec(body), body.r, body.v, body.reference_id)
                          for body in active)
     mode = _mode_from_collision_model(provenance['collision_model'])
     tides = _tides_from_document(document.get('tides'))
@@ -1773,7 +1779,7 @@ def _experiment_from_document(document):
 
 
 def body_spec(body):
-    return BodySpec(body.name, body.kind, body.mass, body.radius)
+    return BodySpec(body.name, body.kind, body.mass, body.radius, color=body.color)
 
 
 def _provenance_from_document(value):
@@ -1806,14 +1812,16 @@ def _provenance_from_document(value):
 
 
 def _body_from_document(value, label):
-    _object(value, _BODY_KEYS, label)
+    keys = (*_BODY_KEYS, 'color') if isinstance(value, dict) and 'color' in value else _BODY_KEYS
+    _object(value, keys, label)
     contributions = tuple(_contribution_from_document(item) for item in _list(value['contributions'], 'Contributions'))
     if not contributions or len({item.parcel_id for item in contributions}) != len(contributions):
         raise ValueError('Contributions need unique parcel ids.')
     body = SampleBody(_string(value['id'], 'Body id'), _string(value['name'], 'Body name'),
                       _string(value['kind'], 'Body kind'), _positive('Mass', value['mass']), _positive('Radius', value['radius']),
                       _vector(value['r'], 'Position'), _vector(value['v'], 'Velocity'), contributions, value['status'],
-                      _string(value['reference_id'], 'Reference', nullable=True))
+                      _string(value['reference_id'], 'Reference', nullable=True),
+                      _string(value['color'], 'Body color') if 'color' in value else None)
     if body.kind not in ('star', 'planet', 'moon', 'asteroid'):
         raise ValueError('Unsupported formation body kind.')
     if body.status not in ('active', 'merged', 'ejected', 'fragmented'):
