@@ -61,14 +61,18 @@ A `bodies` list can mix catalog keys and custom objects:
 
 Custom objects require `id`, `name`, `mass` (solar masses), `radius` (AU),
 `r` (position in AU), and `v` (velocity in AU per Julian year). Both vectors
-must contain exactly `dimensions` finite numbers. Mass and radius must be
-finite and positive. IDs and names must be nonempty strings; IDs must be unique
-within a world and cannot use any catalog key. Unknown and missing fields are
-errors. Optional `kind` defaults to `planet` and accepts `star`, `planet`,
-`moon`, `asteroid`, or `particle`. Optional `color` is a matplotlib color string
-or null. Each world still requires one placed catalog star. Custom stars can be
-companions with explicit states. A catalog star with only custom companions is
-also supported.
+must contain exactly `dimensions` finite numbers. IDs and names must be
+nonempty strings. IDs must be unique within a world and cannot use any catalog
+key. Unknown and missing fields are errors. Optional `kind` defaults to
+`planet` and accepts `star`, `planet`, `moon`, `asteroid`, or `particle`.
+Mass and radius must be finite and positive for massive bodies. For a test
+particle, use `"kind": "particle"`, `"mass": 0`, and `"radius": null` for a
+point tracer. A particle may also specify a positive radius. Test particles run
+on the calculation path, including collision-only comparisons. Formation
+requires massive bodies in every world. Optional `color` is a matplotlib color
+string or null. Each world requires one placed catalog star. Custom stars can
+be companions with explicit states. A catalog star with only custom companions
+is also supported.
 
 The existing object form, `"bodies": {"catalog": ["sun"], "new": [...]}`,
 accepts the same custom objects in `new`; null continues to mean none. Saved
@@ -83,8 +87,9 @@ legacy single-world files without custom bodies keep their original placement.
 A custom ID shared by worlds must have an identical definition (including name,
 kind, radius, color, and state) wherever it appears. It may be absent from other
 worlds unless it is the independent variable's target. A variable target must
-exist in every world. Mass sweeps keep its vectors fixed; distance and speed
-use the existing star-relative distance and velocity scaling.
+exist in every world. Mass sweeps target massive bodies and keep their vectors
+fixed. Distance and speed use the existing star-relative distance and velocity
+scaling.
 
 Build the four-world example with
 `sidereel --build experiments/flyby-worlds.json`. It sweeps Visitor mass from
@@ -92,9 +97,14 @@ Build the four-world example with
 + Gas drag, and + Saturn. The visitor radius of 0.05 AU is a disclosed drag
 cross-section, not a rocky surface. The drag world uses
 `"gas_dust_drag": {"enabled": true, "disk": "giant"}` to select the existing
-Jupiter-orbit disk. Boolean/null drag settings keep the default `annular` disk;
-`disk` accepts `annular` or `giant`. This file is registered as an example,
-excluded from the preset menu. The home catalog lists it alongside other files.
+Jupiter-orbit disk from 4.2 to 6.4 AU. Boolean/null drag settings keep the
+default `annular` disk from 0.8 to 2.4 AU. The home catalog lists this file
+alongside other examples.
+
+Each member initializes its disk with the selected primary's mass and keeps
+that point-mass potential fixed as the disk follows the primary's position.
+The playback member's `gas_disk` record stores its model, radial bounds,
+primary ID, potential mass in solar masses, and sound speed.
 
 Solver selection applies to the whole file. If any world needs the formation
 path (drag, supported close-pass tides, or body detail), every world uses it.

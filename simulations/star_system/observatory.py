@@ -23,23 +23,37 @@ def formation_metadata(experiment):
         'common_state': asdict(experiment.samples[branch_index - 1]),
         'changed_state': asdict(experiment.samples[branch_index]),
     }
-    return {
+    metadata = {
         'branch_point': branch_point,
+        'dt_max': float(experiment.dt_max),
         'assumptions': list(experiment.assumptions),
         'provenance': provenance,
         'formation_events': [asdict(event) for event in experiment.events],
         'removed_bodies': [asdict(body) for body in experiment.removed.values()],
     }
+    if experiment.drag_policy.enabled:
+        primary = next(body for body in experiment.samples[0].bodies if body.kind == 'star')
+        metadata['gas_disk'] = {
+            'model': experiment.drag_policy.disk,
+            'inner_au': float(experiment.zones[0].r_inner),
+            'outer_au': float(experiment.zones[-1].r_outer),
+            'primary_id': primary.id,
+            'star_mass': float(experiment.drag_star_mass),
+            'potential': 'fixed_point_mass',
+            'sound_speed_au_per_year': float(experiment.drag_parameters.sound_speed),
+        }
+    return metadata
 
 
 def formation_run(experiment):
     """Export a calculated prototype or branch as an ordinary playback member."""
     from .experiment_file import _formation_bodies, _formation_sample
-    samples = [_formation_sample(sample, experiment.dt_max) for sample in experiment.samples]
+    recorded_samples = experiment.recorded_samples()
+    samples = [_formation_sample(sample, experiment.dt_max) for sample in recorded_samples]
     return dict(formation_metadata(experiment), status=experiment.status, reason=experiment.reason,
                 setup_digest=experiment.provenance['setup_digest'],
                 time_start=samples[0]['time'], time_end=samples[-1]['time'],
-                bodies=_formation_bodies(experiment.samples), samples=samples, events=[])
+                bodies=_formation_bodies(recorded_samples), samples=samples, events=[])
 
 
 def formation_playback(*experiments):

@@ -141,6 +141,54 @@ def test_build_rejects_a_malformed_custom_body(tmp_path, capsys):
     assert 'bodies.new' in error
 
 
+def _authored_tracer(dimensions=2, **overrides):
+    return dict(id='tracer', name='Tracer', kind='particle', mass=0, radius=None,
+                r=[1., 0.] + [0.] * (dimensions - 2),
+                v=[0., 6.] + [0.] * (dimensions - 2)) | overrides
+
+
+@pytest.mark.parametrize(('dimensions', 'collision', 'radius'), [
+    (2, None, None), (3, 'perfect_merge', 1e-5),
+])
+def test_build_authored_tracer_receives_gravity_without_feedback(tmp_path, dimensions, collision, radius):
+    from simulations.star_system.player import load_playback
+
+    tracer = _authored_tracer(dimensions, radius=radius)
+    playback, path = _build(tmp_path, dimensions=dimensions, collision=collision,
+                            bodies=('sun',), custom=[tracer])
+    assert playback['experiment']['bodies']['new'] == [dict(tracer, color=None)]
+    run, = load_playback(path)['runs']
+    assert run['status'] == 'complete'
+    initial, final = run['samples'][0], run['samples'][-1]
+    assert final['ids'] == ['sun', 'tracer']
+    assert final['mass'][1] == 0
+    assert final['r'][0] == initial['r'][0]
+    assert final['v'][0] == initial['v'][0]
+    assert final['v'][1][0] < initial['v'][1][0]
+
+
+@pytest.mark.parametrize(('kind', 'mass', 'message'), [
+    ('particle', 1e-9, '.mass must be zero'),
+    ('particle', -1e-9, '.mass must be zero'),
+    ('planet', 0, '.mass must be a finite number greater than 0'),
+])
+def test_build_checks_custom_mass_by_kind(tmp_path, capsys, kind, mass, message):
+    error = _refuse(tmp_path, capsys, bodies=('sun',),
+                    custom=[_authored_tracer(kind=kind, mass=mass)])
+    assert message in error
+
+
+def test_build_refuses_tracer_mass_sweeps(tmp_path, capsys):
+    error = _refuse(tmp_path, capsys, bodies=('sun',), custom=[_authored_tracer()],
+                    variable={'parameter': 'mass', 'body': 'tracer', 'start': 0., 'stop': 1e-9, 'step': 1e-9})
+    assert 'A mass sweep cannot target a test particle' in error
+
+
+def test_build_refuses_tracers_on_formation_path(tmp_path, capsys):
+    error = _refuse(tmp_path, capsys, bodies=('sun',), custom=[_authored_tracer()], drag=True)
+    assert 'Formation bodies must be massive' in error
+
+
 def test_build_rejects_a_catalog_body_without_a_placed_orbit(tmp_path, capsys):
     error = _refuse(tmp_path, capsys, bodies=('sun', 'moon'))
     assert 'not implemented yet' in error
@@ -162,6 +210,29 @@ def test_build_runs_tides_with_a_contact_rule(tmp_path, collision):
     assert playback['physics']['engine_collision_mode'] == collision
     assert playback['physics']['path'] == 'formation'
     assert '#84' not in playback['physics']['note']
+
+
+def test_build_formation_playback_records_actual_adaptive_steps(tmp_path):
+    from simulations.star_system.player import load_playback
+
+    source = _write(tmp_path / 'adaptive.json', bodies=('sun',), collision='perfect_merge',
+                    tides=True, years=.035, custom=[
+                        dict(id='visitor', name='Visitor', mass=1e-7, radius=1e-5, r=[.8, 0.], v=[-15., 0.]),
+                    ])
+    document = json.loads(source.read_text())
+    document['experiment']['adaptive'] = True
+    source.write_text(json.dumps(document))
+    assert main(['--build', str(source)]) == 0
+
+    run, = load_playback(source.with_suffix('.sidereel'))['runs']
+    assert run['solver']['path'] == 'formation'
+    assert run['status'] == 'complete'
+    samples = run['samples']
+    assert samples[0]['dt'] == 0.
+    assert min(sample['dt'] for sample in samples[1:]) < run['dt_max']
+    assert max(sample['dt'] for sample in samples[1:]) == run['dt_max']
+    assert [sample['dt'] for sample in samples[1:]] == pytest.approx(np.diff([sample['time'] for sample in samples]))
+    assert run['time_end'] == samples[-1]['time'] >= .035
 
 
 def test_build_runs_tides_in_three_dimensions(tmp_path):
@@ -186,6 +257,27 @@ def test_build_runs_gas_dust_drag_with_a_collision_rule(tmp_path):
     assert playback['physics']['path'] == 'formation'
     assert run['dissipated_kinetic'] > 0
     assert '#84' not in playback['physics']['note']
+
+
+@pytest.mark.parametrize(('model', 'bounds'), [('annular', (.8, 2.4)), ('giant', (4.2, 6.4))])
+def test_build_records_effective_gas_disk_for_each_primary_mass(tmp_path, model, bounds):
+    from simulations.star_system.player import load_playback
+
+    _, path = _build(tmp_path, bodies=('sun', 'earth'), drag={'enabled': True, 'disk': model},
+                     variable={'parameter': 'mass', 'body': 'sun', 'start': 1., 'stop': 2., 'step': 1.})
+    playback = load_playback(path)
+    for mass, run in enumerate(playback['runs'], start=1):
+        disk = run['gas_disk']
+        assert disk['model'] == model
+        assert (disk['inner_au'], disk['outer_au']) == bounds
+        assert disk['primary_id'] == 'sun'
+        assert disk['star_mass'] == mass
+        assert disk['potential'] == 'fixed_point_mass'
+        assert disk['sound_speed_au_per_year'] > 0
+    note = playback['physics']['note']
+    assert f'gas drag {model} ({bounds[0]}–{bounds[1]} AU)' in note
+    assert 'fixed point-mass potential' in note
+    assert '1–2 solar masses across the sweep' in note
 
 
 def test_build_runs_collision_drag_and_tides_in_three_dimensions(tmp_path):
@@ -300,6 +392,25 @@ def test_escape_requires_a_bound_to_unbound_transition(speeds, escape_time):
         }]
 
 
+def test_tracer_can_be_captured_and_escape_but_cannot_host():
+    from types import SimpleNamespace
+
+    from simulations.star_system.experiment_file import collect_watch_events
+
+    frames = [SimpleNamespace(
+        time=float(index), body_ids=('sun', 'tracer'),
+        body_specs=(SimpleNamespace(name='Sun'), SimpleNamespace(name='Tracer')),
+        masses=np.array([1., 0.]), r=np.array([[0., 0.], [1., 0.]]),
+        v=np.array([[0., 0.], [0., speed]]), events=(),
+    ) for index, speed in enumerate((9., 8., 9.))]
+    watch = ('capture', 'escape')
+    assert collect_watch_events(frames, watch, primary_id='sun') == [
+        {'time': 1., 'kind': 'capture', 'bodies': ['tracer', 'sun'], 'message': 'Tracer captured by Sun'},
+        {'time': 2., 'kind': 'escape', 'bodies': ['tracer'], 'message': 'Tracer is unbound from Sun.'},
+    ]
+    assert collect_watch_events(frames, watch, primary_id='tracer') == []
+
+
 @pytest.mark.parametrize(('pair_ids', 'masses', 'captured', 'host'), [
     (('jupiter', 'visitor'), (0.75, 0.25), 'visitor', 'jupiter'),
     (('visitor', 'jupiter'), (0.25, 0.75), 'visitor', 'jupiter'),
@@ -332,7 +443,7 @@ def test_capture_records_one_unbound_to_bound_pair(pair_ids, masses, captured, h
     assert collect_watch_events(frames, ('capture',), primary_id='sun') == expected
 
 
-def _capture_frames(samples):
+def _capture_frames(samples, *, visitor_mass=.001):
     from types import SimpleNamespace
 
     from simulations.star_system.core import G
@@ -346,22 +457,23 @@ def _capture_frames(samples):
                             r=(0., 0., 0.), v=(0., 0., 0.)),
             SimpleNamespace(id='jupiter', name='Giant', mass=.03 / G,
                             r=(10., 0., 0.), v=(0., 0., 0.)),
-            SimpleNamespace(id='visitor', name='Passing Visitor', mass=.001 / G,
+            SimpleNamespace(id='visitor', name='Passing Visitor', mass=visitor_mass / G,
                             r=(10., 0., distance), v=(speed, 0., 0.)),
         )))
         for time, distance, speed in samples
     ]
 
 
+@pytest.mark.parametrize('visitor_mass', [.001, 0.])
 @pytest.mark.parametrize(('distance', 'speed', 'expected_host', 'host_name'), [
     (.5, .05, 'jupiter', 'Giant'),  # Inside the Hill sphere and bound to both in energy.
     (1.5, .05, 'sun', 'Sun'),  # Outside the Hill sphere, with negative energy relative to both.
     (.5, .5, 'sun', 'Sun'),  # Inside the Hill sphere, with positive planet-relative energy.
 ])
-def test_capture_requires_hill_membership_and_negative_energy(distance, speed, expected_host, host_name):
+def test_capture_requires_hill_membership_and_negative_energy(distance, speed, expected_host, host_name, visitor_mass):
     from simulations.star_system.experiment_file import _trajectory_watch
 
-    frames = _capture_frames([(0., .5, 2.), (1., distance, speed)])
+    frames = _capture_frames([(0., .5, 2.), (1., distance, speed)], visitor_mass=visitor_mass)
     assert _trajectory_watch(frames, {'capture'}, 'sun') == [{
         'time': 1., 'kind': 'capture', 'bodies': ['visitor', expected_host],
         'message': f'Passing Visitor captured by {host_name}',

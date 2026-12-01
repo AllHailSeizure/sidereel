@@ -1,4 +1,5 @@
 """Headless player: recorded samples, views, and the control-board transport."""
+import csv
 import json
 from pathlib import Path
 
@@ -147,6 +148,57 @@ def test_three_dimensional_playback_draws_the_horizontal_projection():
     assert all(value != pytest.approx(5.0) for value in list(earth.get_xdata()) + list(earth.get_ydata()))
 
 
+@pytest.mark.parametrize(
+    'primary_r,primary_v,offset,delta_v,radius,speed',
+    [
+        ((0, 0, 8), (0, 0, 2), (0, 0, 4), (0, 0, 3), 4, 3),
+        ((7, -4, 8), (5, -4, 2), (-3, 4, 12), (-2, 3, 6), 13, 7),
+        ((7, -4), (5, -4), (-3, 4), (-5, 12), 5, 13),
+    ],
+    ids=['vertical', 'spatial', 'planar'],
+)
+def test_overlay_and_csv_use_full_primary_relative_frame(tmp_path, primary_r, primary_v, offset, delta_v, radius, speed):
+    run = _run(0)
+    for sample in run['samples']:
+        origin = [position + velocity * sample['time'] for position, velocity in zip(primary_r, primary_v)]
+        sample.update(
+            ids=['earth', 'sun'],
+            mass=[3e-6, 1.0],
+            r=[[position + delta for position, delta in zip(origin, offset)], origin],
+            v=[[velocity + delta for velocity, delta in zip(primary_v, delta_v)], primary_v],
+        )
+    player = Player(_playback(run))
+    player.set_view(VIEW_OVERLAY)
+    player.time = run['time_end']
+    times = [sample['time'] for sample in run['samples']]
+    figure = Figure()
+    for observable, expected in [('radius', radius), ('speed', speed)]:
+        player.observable = observable
+        render(player, figure)
+        earth_trail = figure.axes[0].lines[1]
+        assert earth_trail.get_xdata() == pytest.approx([offset[0]] * len(times))
+        assert earth_trail.get_ydata() == pytest.approx([offset[1]] * len(times))
+        (scalar_line,) = figure.axes[1].lines
+        assert scalar_line.get_xdata() == pytest.approx(times)
+        assert scalar_line.get_ydata() == pytest.approx([expected] * len(times))
+
+    path = tmp_path / 'overlay.csv'
+    export_overlay_csv(player, path)
+    with path.open(encoding='utf-8', newline='') as handle:
+        rows = list(csv.DictReader(handle))
+    assert {row['world'] for row in rows} == {'Recorded world'}
+    fields = ('x_au', 'y_au', 'z_au', 'radius_au', 'speed_au_per_year')
+    earth_z = str(offset[2]) if len(offset) == 3 else ''
+    sun_z = '0' if len(offset) == 3 else ''
+    earth_rows = [row for row in rows if row['body_id'] == 'earth']
+    sun_rows = [row for row in rows if row['body_id'] == 'sun']
+    assert [float(row['time_years']) for row in earth_rows] == times
+    assert [tuple(row[field] for field in fields) for row in earth_rows] == [
+        (str(offset[0]), str(offset[1]), earth_z, str(radius), str(speed)),
+    ] * len(times)
+    assert [tuple(row[field] for field in fields) for row in sun_rows] == [('0', '0', sun_z, '0', '0')] * len(times)
+
+
 def test_overlay_omits_a_shorter_run_and_exports_it_as_not_equal_time(tmp_path):
     finished = _run(0, variable={'parameter': 'mass', 'body': 'sun', 'value': 1.0, 'unit': 'solar_mass'})
     other = _run(1, variable={'parameter': 'mass', 'body': 'sun', 'value': 1.1, 'unit': 'solar_mass'})
@@ -172,6 +224,51 @@ def test_overlay_omits_a_shorter_run_and_exports_it_as_not_equal_time(tmp_path):
     assert rows[0].split(',')[:3] == ['run_index', 'status', 'equal_time']
     assert any(row.split(',')[2] == 'no' and 'Ended early' in row for row in rows[1:])
     assert any(row.split(',')[2] == 'yes' for row in rows[1:])
+
+
+def test_qt_analysis_csv_covers_hidden_world_and_every_member(tmp_path, monkeypatch):
+    from PyQt6.QtWidgets import QApplication, QFileDialog
+    from simulations.star_system.player_window import PlayerShell
+
+    app = QApplication.instance() or QApplication([])
+    worlds = []
+    for number in range(1, 6):
+        runs = [_run(index, variable={'parameter': 'mass', 'body': 'sun', 'value': index + 1})
+                for index in range(2)]
+        worlds.append(dict(name=f'World {number}', physics={}, runs=runs))
+    hidden_member = worlds[-1]['runs'][1]
+    hidden_member['branch_point'] = {'time': .5}
+    hidden_member['bodies'][1]['id'] = 'hidden-planet'
+    for sample in hidden_member['samples']:
+        sample['ids'][1] = 'hidden-planet'
+    source = tmp_path / 'worlds.sidereel'
+    source.write_text(json.dumps(dict(schema='sidereel-playback-v2', worlds=worlds)))
+    destination = tmp_path / 'analysis.csv'
+    monkeypatch.setattr(PlayerShell, '_redraw', lambda self: None)
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', lambda *args: (str(destination), 'CSV (*.csv)'))
+    window = PlayerShell(source)
+    window.timer.stop()
+    try:
+        assert window.panel_worlds == [0, 1, 2, 3]
+        analysis_menu = window.menus['File'].actions()[2].menu()
+        export = next(action for action in analysis_menu.actions() if action.text() == 'Overlay CSV...')
+        export.trigger()
+        original = destination.read_bytes()
+        with destination.open(encoding='utf-8', newline='') as handle:
+            rows = list(csv.DictReader(handle))
+        assert len(rows) == 100
+        assert {(row['world'], row['run_index']) for row in rows if row['body_id'] == 'sun'} == {
+            (world['name'], str(index)) for world in worlds for index in range(2)
+        }
+        assert {(row['world'], row['run_index'], row['swept_value'])
+                for row in rows if row['body_id'] == 'hidden-planet'} == {('World 5', '1', '2')}
+        assert window.worlds[5]['name'] == 'World 5 · branch 2'
+        window._swap_world(0, 5)
+        export.trigger()
+        assert destination.read_bytes() == original
+    finally:
+        window.close()
+        app.processEvents()
 
 
 def test_inner_outer_limits_stay_fixed_and_export(tmp_path):
@@ -217,10 +314,10 @@ def test_comparison_splits_one_chosen_run_from_another():
     assert figure.axes[0].get_xticks().size == 0
 
 
-def test_player_window_opens_a_file_on_sweep_with_the_control_board(tmp_path):
+def test_player_window_opens_a_file_on_sweep_with_the_control_board(tmp_path, monkeypatch):
     import os
     os.environ['QT_QPA_PLATFORM'] = 'offscreen'
-    from PyQt6.QtWidgets import QApplication
+    from PyQt6.QtWidgets import QApplication, QLabel
     from simulations.star_system.player_window import PlayerShell, launch
     playback = _playback(
         _run(0, variable={'parameter': 'mass', 'body': 'sun', 'value': 1.0, 'unit': 'solar_mass'}),
@@ -250,15 +347,23 @@ def test_player_window_opens_a_file_on_sweep_with_the_control_board(tmp_path):
     assert window.player.view == 'overlay'
     assert not window.view_actions['sweep'].isChecked()
     window.close()
+    monkeypatch.chdir(tmp_path)
     home = PlayerShell(None)
     home.show()
     application.processEvents()
     assert home.player is None
     assert home.stack.currentWidget() is home.home
+    assert home.open_button.text() == 'Open playback file'
     from simulations.star_system.preset_sweeps import PRESETS
     assert home.preset_list.count() == len(PRESETS)
-    labels = home.findChildren(type(home.preset_summary))
-    assert any('does not calculate' in label.text() for label in labels)
+    home.preset_list.setCurrentRow(1)
+    assert home.preset_summary.text() == PRESETS[1].summary
+    labels = [label.text() for label in home.home.findChildren(QLabel)]
+    assert 'Open a finished .sidereel playback file.' in labels
+    assert [label for label in labels if label.startswith('sidereel --build ')] == [
+        'sidereel --build "path/to/experiment.json"',
+    ]
+    assert 'Example experiment files from the source checkout' in labels
     home.close()
     assert launch(['--help']) == 0
     assert launch([str(tmp_path / 'notes.json')]) == 2

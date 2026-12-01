@@ -13,7 +13,7 @@ Custom bodies use authored AU and AU/year states. Collision mode ``ignore`` is r
 Collision rules, gas-dust drag, and tides, including a 3D state, run
 together on the combined formation path. Post-Newtonian terms are
 ``physics.relativistic_corrections``. The relativistic and mass-loss
-modules run on that path and on the Yoshida path. Outside pulls are an opt-in
+modules run with either integrator. Outside pulls are an opt-in
 galactic tide plus optional seeded stellar flybys, off unless the physics
 section stores them, and they run only in three dimensions.
 Body detail and lasting tides are separate opt-in keys in the same physics section.
@@ -31,7 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .collisions import CollisionEvent
+from .collisions import CollisionEvent, integrator_for
 from .core import ADAPTIVE_DT_MIN, ADAPTIVE_GROWTH, G, SOLAR_RADIUS_AU, make_system
 from .display_names import system_names
 from .data import CATALOG, PLANETS, STARS
@@ -167,6 +167,8 @@ class Experiment:
     combined_path: bool = False
     custom: tuple[InitialBody, ...] = ()
     gas_disk: str = 'annular'
+    # Select the comparison's numerical method independently of its collision rules.
+    force_verlet: bool = False
 
     @property
     def tides_on(self):
@@ -304,12 +306,13 @@ def _build_worlds(experiment):
                 r=tuple(np.asarray(secondary.r)-primary.r),
                 v=tuple(np.asarray(secondary.v)-primary.v)))
     combined = any(_uses_combined_path(world) for _, world in experiment.worlds)
+    force_verlet = not combined and any(world.collision is not None for _, world in experiment.worlds)
     shared_adaptive = experiment.adaptive or (len(experiment.worlds) > 1 and combined)
     worlds = []
     values = (None,) if experiment.variable is None else experiment.variable.values(
         experiment.scan.max_runs if experiment.scan else _MAX_RUNS)
     for name, world in experiment.worlds:
-        world = replace(world, combined_path=combined, adaptive=shared_adaptive)
+        world = replace(world, combined_path=combined, adaptive=shared_adaptive, force_verlet=force_verlet)
         base = _catalog_setup(world.catalog, world.dimensions)
         base = replace(base, bodies=tuple(placements[key] for key in world.catalog) + world.custom)
         worlds.append((name, world, base, []))
@@ -496,15 +499,22 @@ def _custom_body(value, dimensions, label):
             raise ValueError(f'{label}.{key} must be a nonempty string.')
     if filled['id'] in CATALOG:
         raise ValueError(f"{label}.id {filled['id']!r} clashes with a catalog name.")
-    for key in ('mass', 'radius'):
-        filled[key] = _positive(filled[key], f'{label}.{key}')
+    kind = filled['kind']
+    if kind not in ('star', 'planet', 'moon', 'asteroid', 'particle'):
+        raise ValueError(f'{label}.kind must be star, planet, moon, asteroid, or particle.')
+    if kind == 'particle':
+        filled['mass'] = _finite(filled['mass'], f'{label}.mass')
+        if filled['mass'] != 0:
+            raise ValueError(f'{label}.mass must be zero for a test particle.')
+    else:
+        filled['mass'] = _positive(filled['mass'], f'{label}.mass')
+    if kind != 'particle' or filled['radius'] is not None:
+        filled['radius'] = _positive(filled['radius'], f'{label}.radius')
     for key in ('r', 'v'):
         vector = filled[key]
         if type(vector) is not list or len(vector) != dimensions:
             raise ValueError(f'{label}.{key} must have {dimensions} components.')
         filled[key] = tuple(_finite(x, f'{label}.{key}[{i}]') for i, x in enumerate(vector))
-    if filled['kind'] not in ('star', 'planet', 'moon', 'asteroid', 'particle'):
-        raise ValueError(f'{label}.kind must be star, planet, moon, asteroid, or particle.')
     from matplotlib.colors import is_color_like
     if filled['color'] is not None and (type(filled['color']) is not str or not is_color_like(filled['color'])):
         raise ValueError(f'{label}.color must be a matplotlib color string or null.')
@@ -787,6 +797,8 @@ def _apply_variable(setup, parameter, body_id, value):
             raise ValueError(f'{body_id} has no direction from the star to move along.')
         updated = replace(original, r=tuple(float(component) for component in (np.asarray(star.r) + offset / norm * value)))
     elif parameter == 'mass':
+        if original.spec.kind == 'particle':
+            raise ValueError('A mass sweep cannot target a test particle. Its mass must be zero.')
         if not math.isfinite(value) or value <= 0:
             raise ValueError('mass must be a finite solar mass greater than 0.')
         updated = replace(original, spec=_with_mass(original.spec, value))
@@ -808,8 +820,8 @@ def _with_mass(spec, mass):
     return replace(spec, mass=float(mass), sources=sources, provenance='User-edited ' + (spec.catalog_key or spec.name))
 
 
-def _integrate(setup, years, outside, run_index):
-    calculation = Calculation(setup, CalculationRequest(years, 1))
+def _integrate(setup, years, outside, run_index, *, force_verlet=False):
+    calculation = Calculation(setup, CalculationRequest(years, 1), force_verlet=force_verlet)
     flybys = ()
     if outside is not None:
         flybys = attach(calculation.prepared.system, outside, run_index, years)
@@ -830,12 +842,13 @@ def _integrate_formation(setup, years, outside, run_index):
 
 
 def _one_run(experiment, base, value, index, years):
+    combined = _uses_combined_path(experiment)
     try:
         setup = _setup_for_value(experiment, base, value)
-        if _uses_combined_path(experiment):
+        if combined:
             record, flybys = _formation_record(experiment, setup, years, index)
         else:
-            record, flybys = _yoshida_record(experiment, setup, years, index)
+            record, flybys = _calculation_record(experiment, setup, years, index)
     except ValueError as exc:
         if value is None:
             raise
@@ -843,7 +856,9 @@ def _one_run(experiment, base, value, index, years):
     if experiment.outside is not None:
         record['outside_pulls'] = run_document(experiment.outside, index, flybys)
         if 'flyby' in experiment.watch_for and experiment.outside.seed is not None:
-            record['events'].extend(flyby.watch_event() for flyby in flybys)
+            time_start, time_end = record['time_start'], record['time_end']
+            record['events'].extend(
+                flyby.watch_event() for flyby in flybys if time_start <= flyby.time_years <= time_end)
             record['events'].sort(key=lambda item: (item['time'], item['kind'], tuple(item['bodies']), item['message']))
     variable = None
     if experiment.variable is not None:
@@ -854,7 +869,9 @@ def _one_run(experiment, base, value, index, years):
             'unit': PARAMETER_UNITS[experiment.variable.parameter],
         }
     record['solver'] = {
-        'path': 'formation' if _uses_combined_path(experiment) else 'yoshida',
+        # Retain the historical path label for the calculation recorder.
+        'path': 'formation' if combined else 'yoshida',
+        'integrator': integrator_for(setup, force_verlet=experiment.force_verlet),
         'adaptive': setup.adaptive,
         'collision_mode': setup.collision_mode,
     }
@@ -863,8 +880,8 @@ def _one_run(experiment, base, value, index, years):
     return record
 
 
-def _yoshida_record(experiment, setup, years, index):
-    result, flybys = _integrate(setup, years, experiment.outside, index)
+def _calculation_record(experiment, setup, years, index):
+    result, flybys = _integrate(setup, years, experiment.outside, index, force_verlet=experiment.force_verlet)
     primary = next(body.id for body in setup.bodies if body.id in STARS)
     record = {
         'status': result.status,
@@ -897,13 +914,14 @@ def _formation_record(experiment, setup, years, index):
     events = _formation_watch(result.events, wanted)
     events.extend(_trajectory_watch(views, wanted, primary))
     events.sort(key=lambda event: (event['time'], event['kind'], event['bodies']))
+    time_start, time_end = views[0].time, result.time
     return {
         'status': result.status,
         'reason': result.reason,
         'requested_years': float(years),
-        'duration_years': float(views[-1].time - views[0].time),
-        'time_start': float(views[0].time),
-        'time_end': float(views[-1].time),
+        'duration_years': time_end - time_start,
+        'time_start': time_start,
+        'time_end': time_end,
         'completed_steps': result.completed_steps,
         'sample_stride': result.sample_stride,
         'setup_digest': result.provenance['setup_digest'],
@@ -948,17 +966,26 @@ def _physics_report(experiment, runs):
     combined = _uses_combined_path(experiment)
     step = _step_text(experiment)
     if combined:
-        drag = 'annular' if experiment.drag_on else 'off'
+        disk = runs[0].get('gas_disk')
+        drag = f"{disk['model']} ({disk['inner_au']:g}–{disk['outer_au']:g} AU)" if disk else 'off'
         tides = 'close-pass-energy-dissipation-v1' if experiment.tides_on else 'off'
         note = (
             f'Combined formation path: collision {engine}, gas drag {drag}, tides {tides}, '
             f'{experiment.dimensions}D, {step}.')
+        if disk:
+            masses = [run['gas_disk']['star_mass'] for run in runs]
+            low, high = min(masses), max(masses)
+            mass = f'{low:.8g} solar masses' if low == high else f'{low:.8g}–{high:.8g} solar masses across the sweep'
+            note += f' Each disk uses a fixed point-mass potential set to its initial primary ({mass}).'
         if mode is None:
             note += ' No collision module was selected, so contact ends the run and does not merge.'
     elif mode == 'stop_on_contact':
         note = 'stop_on_contact uses the swept contact solver and ends the run at the first surface contact.'
     elif mode in ('perfect_merge', 'speed_angle'):
         note = f'{mode} uses the existing contact solver. Contact does not end the run by itself.'
+    elif experiment.force_verlet:
+        note = ('The run uses the shared positive-time velocity-Verlet integrator with contact handling disabled. '
+                'An unresolved close encounter halts the run.')
     else:
         note = (
             'No collision module was selected. The run uses the existing Yoshida integrator '
@@ -968,8 +995,12 @@ def _physics_report(experiment, runs):
     elif not experiment.adaptive and not combined:
         note += ' The run uses a fixed step.'
     if experiment.tides_on and not combined:
-        path = 'swept contact path' if engine == 'stop_on_contact' else (
-            'Yoshida path' if experiment.adaptive else 'fixed-step planar path')
+        if engine == 'stop_on_contact':
+            path = 'swept contact path'
+        elif experiment.force_verlet:
+            path = 'positive-time velocity-Verlet path'
+        else:
+            path = 'Yoshida path' if experiment.adaptive else 'fixed-step planar path'
         note += f' Tides use close-pass-energy-dissipation-v1 on the {path}.'
     if experiment.relativistic_on:
         note += (
@@ -995,6 +1026,7 @@ def _physics_report(experiment, runs):
         note += ' Lasting tides are on (constant-time-lag-v1).'
     if experiment.tides_on and lasting_on:
         note += ' Close-pass tides and lasting tides are both on. Their energy losses add.'
+    solver = runs[0]['solver']
     return {
         'collision': mode,
         'engine_collision_mode': engine,
@@ -1006,7 +1038,8 @@ def _physics_report(experiment, runs):
         'relativistic_corrections': experiment.relativistic_on,
         'stellar_mass_loss': experiment.mass_loss_on,
         'outside_pulls': playback_report(experiment.outside, runs),
-        'path': 'formation' if combined else 'yoshida',
+        'path': solver['path'],
+        'integrator': solver['integrator'],
         'note': note,
     }
 
@@ -1043,10 +1076,10 @@ class _FormationView:
         self.v = np.array([body.v for body in sample.bodies], dtype=float)
 
 
-def _formation_sample(sample, dt):
+def _formation_sample(sample, dt_max):
     return {
         'time': float(sample.time),
-        'dt': float(dt),
+        'dt': float(dt_max if sample.dt is None else sample.dt),
         'phase': sample.phase,
         'contributions': {body.id: [{'parcel_id': item.parcel_id, 'mass': float(item.mass)}
                                     for item in body.contributions] for body in sample.bodies},
@@ -1148,8 +1181,10 @@ def _trajectory_watch(frames, wanted, primary_id):
             if 'escape' not in wanted or primary_id not in frame.body_ids:
                 continue
             primary = frame.body_ids.index(primary_id)
+            if not 0 < frame.masses[primary]:
+                continue
             for index, body_id in enumerate(frame.body_ids):
-                if index == primary or frame.masses[index] <= 0 or body_id in escaped:
+                if index == primary or frame.masses[index] < 0 or body_id in escaped:
                     continue
                 energy = _specific_energy(frame, primary, index)
                 # Escape requires a sampled bound-to-unbound transition, so an
@@ -1192,31 +1227,31 @@ def _trajectory_watch(frames, wanted, primary_id):
 
 def _capture_hosts(frame, primary):
     """Yield the light-to-heavy binding with the lowest energy inside a Hill sphere."""
-    if frame.masses[primary] <= 0:
+    primary_mass = frame.masses[primary]
+    if not 0 < primary_mass:
         return
     ranked = sorted(
-        (index for index, mass in enumerate(frame.masses) if mass > 0),
+        (index for index, mass in enumerate(frame.masses) if mass >= 0),
         key=lambda index: (frame.masses[index], frame.body_ids[index]),
     )
+    host_ranks = {host: rank for rank, host in enumerate(ranked) if frame.masses[host] > 0}
     # Use the host's instantaneous distance from the primary for its Hill radius.
-    primary_mass = frame.masses[primary]
     hill_radii = {
         host: np.linalg.norm(frame.r[host] - frame.r[primary])
         * (frame.masses[host] / (3 * primary_mass)) ** (1 / 3)
-        for host in ranked if host != primary
+        for host in host_ranks if host != primary
     }
-    for position, body in enumerate(ranked):
-        heavier = ranked[position + 1:]
+    for rank, body in enumerate(ranked):
         candidates = []
-        for host in heavier:
-            if host == primary:
+        for host, hill_radius in hill_radii.items():
+            if host_ranks[host] <= rank:
                 continue
-            energy = _specific_energy(frame, host, body, max_distance=hill_radii[host])
+            energy = _specific_energy(frame, host, body, max_distance=hill_radius)
             if energy is not None and energy < 0:
                 candidates.append((energy, frame.body_ids[host]))
         if candidates:
             yield frame.body_ids[body], min(candidates)[1]
-        elif primary in heavier:
+        elif host_ranks[primary] > rank:
             energy = _specific_energy(frame, primary, body)
             if energy is not None and energy < 0:
                 yield frame.body_ids[body], frame.body_ids[primary]

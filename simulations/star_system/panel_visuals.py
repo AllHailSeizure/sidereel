@@ -1,5 +1,6 @@
 """Shared offline world-panel visuals, matching the Sun–Jupiter flyby reference."""
 from bisect import bisect_right
+import math
 from types import SimpleNamespace
 
 from matplotlib.patches import Circle, Wedge
@@ -15,6 +16,8 @@ AXIS = '#a9bdd0'
 TITLE = '#e7eff7'
 FOOTER_INK = '#8298b0'
 COLORS = {'sun': '#ffd56a', 'jupiter': '#d5aa85', 'visitor': '#7ed0ff'}
+GAS_DISK_COLOR = '#3d5a80'
+GAS_DISK_ALPHA = .22
 
 
 def body_color(key, stored, overrides=None, *, name=None):
@@ -48,6 +51,22 @@ def body_dot(ax, key, body, overrides=None):
     return dot
 
 
+def gas_disk_bounds(run):
+    """Return the recorded radial limits in AU, or the legacy limits for enabled drag."""
+    disk = run.get('gas_disk')
+    if isinstance(disk, dict):
+        inner, outer = disk.get('inner_au'), disk.get('outer_au')
+        if all(type(radius) in (int, float) and math.isfinite(radius) for radius in (inner, outer)) and 0 <= inner < outer:
+            return inner, outer
+    physics = run.get('physics') or {}
+    if physics.get('gas_dust_drag'):
+        from .gas_dust import DISK_INNER, DISK_OUTER, GIANT_DISK_INNER, GIANT_DISK_OUTER
+        if physics.get('gas_disk_model') == 'annular':
+            return DISK_INNER, DISK_OUTER
+        return GIANT_DISK_INNER, GIANT_DISK_OUTER
+    return None
+
+
 class PanelVisuals:
     """Retain decorations so movie frames only update their positions and badge."""
 
@@ -58,9 +77,15 @@ class PanelVisuals:
                             edgecolor=ORBIT, zorder=1, gid='jupiter-orbit')
         ax.add_patch(self.orbit)
         self.disk = None
-        if run.get('physics', {}).get('gas_dust_drag', False):
-            self.disk = Wedge((0, 0), 6.4, 0, 360, width=2.2, facecolor='#3d5a80',
-                              edgecolor='none', alpha=.22, zorder=0, gid='gas-disk')
+        bounds = gas_disk_bounds(run)
+        if bounds is not None:
+            inner, outer = bounds
+            disk = run.get('gas_disk')
+            primary = disk.get('primary_id') if isinstance(disk, dict) else None
+            self.disk_primary = primary or next(
+                (body['id'] for body in run.get('bodies', []) if body.get('kind') == 'star'), None)
+            self.disk = Wedge((0, 0), outer, 0, 360, width=outer - inner, facecolor=GAS_DISK_COLOR,
+                              edgecolor='none', alpha=GAS_DISK_ALPHA, zorder=0, gid='gas-disk')
             ax.add_patch(self.disk)
         self.glow = ax.scatter([], [], s=420, color='#ffb703', alpha=.18,
                                linewidths=0, zorder=4, gid='sun-glow')
@@ -75,7 +100,8 @@ class PanelVisuals:
         center = tuple(sun) if sun is not None else (0, 0)
         self.orbit.center = center
         if self.disk is not None:
-            self.disk.set_center(center)
+            primary = positions.get(self.disk_primary, center)
+            self.disk.set_center(tuple(primary))
         label = binding_state(self.run, time)
         color = '#90be6d' if label == 'Bound' else '#9aafc4'
         self.badge.set_text(label)

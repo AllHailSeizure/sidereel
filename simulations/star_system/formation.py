@@ -39,6 +39,7 @@ from .model import (
     FORMATION_COLLISION_MODES, SPEED_ANGLE_VERSION, BodySpec, DragPolicy, InitialBody, InitialSetup,
     RelativisticPolicy, StellarMassLossPolicy, TidalPolicy,
 )
+from .outside_pulls import FLYBY_MODEL, TIDE_MODEL, AttachedOutsidePulls, Flyby, parse_outside_pulls
 from .persistence import SOLVER_BUILD, setup_digest
 from .playback import Playback
 from .recording import RecordedRun
@@ -81,7 +82,7 @@ _ASSUMPTIONS = (
     'The collision rule is stored on the experiment setup. Perfect merge keeps one remnant and is unrealistic as a general law: it is not what a real Venus-Earth collision would do.',
     'Perfect merge, when selected, does not fragment. One remnant keeps the mass and linear momentum, and the relative kinetic energy is recorded as lost.',
     'The speed-angle rule merges at or below mutual escape, grazes a faster wider impact, and fragments a faster closer impact. Fragments are bodies. Lost mass is recorded and is not a body.',
-    'A nonstellar body is ejected when its two-body specific energy about the star is positive and its star-centric distance has reached the ejection radius. The check runs at macro steps. The body is removed from the active set and its last state is kept.',
+    'At each macro step, a nonstellar body at or beyond the star-centric ejection radius leaves the active set if it is moving away from the star and its two-body specific energy, computed with both masses, is positive. Its last state is kept.',
     'Ejection is a bookkeeping cut. After it, the frozen body no longer exchanges gravity with the active set.',
     'Stellar contact is logged as unmodeled and the run continues, including when gas drag is on. This prototype does not merge stars. Stop on contact is the only collision choice that ends the run.',
     'Gravity is unsoftened Newtonian gravity. A run is planar unless its positions have a third component. The authored dt is the fixed step, or the maximum step when adaptive control is on. During an unmodeled stellar overlap that pair is evaluated at the contact separation so the step can cross it.',
@@ -125,7 +126,7 @@ _DOCUMENT_KEYS = ('schema', 'id', 'model', 'name', 'time', 'dt', 'ejection_radiu
                   'removed', 'events', 'samples')
 _OPTIONAL_DOCUMENT_KEYS = (
     'adaptive', 'dt_max', 'dt_min', 'dimensions', 'tides', 'drag',
-    'body_detail', 'relativistic_corrections', 'stellar_mass_loss', 'stellar_wind_exposure')
+    'body_detail', 'relativistic_corrections', 'stellar_mass_loss', 'stellar_wind_exposure', 'outside_pulls')
 _COLLISION_MODEL_IDS = (COLLISION_MODEL_ID, SPEED_ANGLE_VERSION, IGNORE_CONTACT_ID, STOP_ON_CONTACT_ID)
 
 
@@ -145,7 +146,7 @@ class FormationSpecification:
 SPECIFICATION = FormationSpecification(
     'Late-stage assembly around an existing star, beginning with massive rocky embryos rather than a gas-and-dust disk.',
     'Each simulated object is one body. Every embryo begins as a single material parcel with a stable id and a mass. The prototype does not group parcels into a tree. Gas drag, when enabled, is the annular disk acting on those bodies; dust swarms stay in the gas-and-dust prototype.',
-    'The experiment stores one collision rule. Perfect merge (nonstellar-perfect-merge-v1) keeps one remnant and is unrealistic as a general law. The speed-angle rule (speed-angle-merge-graze-fragment-v1) merges, grazes, or fragments from impact speed and impact parameter. Ignore lets an overlap continue with no remnant. Stop on contact ends the run at the first contact and is the only collision choice that does. Fragments stay as bodies and lost mass is recorded. Gas drag and close-pass tides are separate opt-in switches and stay off unless the setup stores them. An unbound body outside the ejection radius leaves the active set and stays in the history.',
+    'The experiment stores one collision rule. Perfect merge (nonstellar-perfect-merge-v1) keeps one remnant and is unrealistic as a general law. The speed-angle rule (speed-angle-merge-graze-fragment-v1) merges, grazes, or fragments from impact speed and impact parameter. Ignore lets an overlap continue with no remnant. Stop on contact ends the run at the first contact and is the only collision choice that does. Fragments stay as bodies and lost mass is recorded. Gas drag and close-pass tides are separate opt-in switches and stay off unless the setup stores them. An outgoing unbound body at or beyond the ejection radius leaves the active set and stays in the history.',
     _QUESTIONS, _ASSUMPTIONS, _NOT_MODELED, _SCOPE, _GAS)
 
 
@@ -179,6 +180,7 @@ class Sample:
     time: float
     phase: str | None
     bodies: tuple[SampleBody, ...]
+    dt: float | None = None
 
 
 @dataclass(frozen=True)
@@ -786,7 +788,7 @@ class FormationExperiment:
         self.fluid_held = False
         if setup.drag.enabled:
             from .gas_dust import disk_for_policy
-            zones, parameters, star_mass = disk_for_policy(setup.drag)
+            zones, parameters, star_mass = disk_for_policy(setup.drag, star_mass=float(stars[0].spec.mass))
             self.zones = zones
             self.drag_parameters = parameters
             self.drag_star_mass = star_mass
@@ -872,6 +874,7 @@ class FormationExperiment:
         if finish and self.status == 'running':
             self.status = 'complete'
             self.reason = ''
+            self._record_current(None)
         return self
 
     def advance(self, max_steps):
@@ -897,13 +900,15 @@ class FormationExperiment:
                 self.status = 'halted'
                 self.reason = str(exc)
                 break
+            actual = float(outcome.prepared.system.time)-time_before
+            macro_dt = actual if outcome.stopped else float(scheduled)
             previous = event_count
             for frame in outcome.event_frames:
                 if frame.event_phase == 'pre':
-                    self.samples.append(self._sample_from_frame(frame, 'pre'))
+                    self.samples.append(self._sample_from_frame(frame, 'pre', macro_dt))
                 elif frame.event_phase == 'post':
                     self._consume_outcomes(frame)
-                    self.samples.append(self._sample_from_frame(frame, 'post'))
+                    self.samples.append(self._sample_from_frame(frame, 'post', macro_dt))
                 else:
                     raise ValueError('Unexpected collision frame.')
             for event in outcome.prepared.events[previous:]:
@@ -912,19 +917,20 @@ class FormationExperiment:
             self.prepared = outcome.prepared
             self._sync_composition_masses()
             self._record_tides(event_count)
-            actual = float(self.prepared.system.time)-time_before
             if outcome.stopped:
                 self.status = 'stopped'
                 stop = next((event for event in reversed(self.events) if event.kind == 'stop'), None)
                 self.reason = stop.message if stop is not None else 'Stop on contact.'
             elif self.drag_policy.enabled and actual > 0 and self.status == 'running':
                 self._apply_drag(actual)
+            self.accepted_steps.append(macro_dt)
             self._eject()
-            self.accepted_steps.append(float(self.prepared.system.dt))
             self.completed_steps += 1
             done += 1
-            if self.completed_steps % self.sample_stride == 0:
+            if self.status == 'running' and self.completed_steps % self.sample_stride == 0:
                 self._record_current(None)
+        if self.status != 'running':
+            self._record_current(None)
         return done
 
     def replay_ancestry(self, body_id):
@@ -1060,6 +1066,7 @@ class FormationExperiment:
         if len(change.delta_v) != system.v.shape[1]:
             raise ValueError(
                 f'delta_v has {len(change.delta_v)} components; this run stores {system.v.shape[1]}.')
+        self._record_current(None)
         velocity = system.v.copy()
         velocity[index] = velocity[index]+np.asarray(change.delta_v, dtype=float)
         updated = system.with_state(system.r.copy(), velocity, system.time, masses=system.masses.copy())
@@ -1069,7 +1076,7 @@ class FormationExperiment:
                            'run_id': _run_id(self.provenance['setup_digest'], self.provenance['seed'], parent_id, stored)}
         self.status = 'running'
         self.reason = ''
-        self._record_current('branch', force=True)
+        self._record_current('branch', force=True, dt=0.)
 
     def _consume_outcomes(self, frame):
         dynamic = [event for event in frame.events if isinstance(event, CollisionEvent)
@@ -1187,6 +1194,7 @@ class FormationExperiment:
     def _apply_drag(self, dt):
         """One annular fluid subcycle, then quadratic drag, for this macro step."""
         from .gas_dust import advance_annular_fluid, apply_body_drag
+        # The disk follows the star's motion in a potential fixed to the mass at setup.
         if not advance_annular_fluid(self.zones, dt, self.drag_star_mass, self.drag_parameters.sound_speed):
             self.fluid_held = True
         star = self._star_index()
@@ -1230,10 +1238,11 @@ class FormationExperiment:
             relative_r = system.r[index]-star_r
             relative_v = system.v[index]-star_v
             distance = float(np.linalg.norm(relative_r))
-            if distance == 0:
+            if distance < self.ejection_radius or np.dot(relative_r, relative_v) <= 0:
                 continue
-            energy = .5*float(np.dot(relative_v, relative_v))-G*star_mass/distance
-            if energy > 0 and distance >= self.ejection_radius:
+            mu = G*(star_mass+float(system.masses[index]))
+            energy = .5*float(np.dot(relative_v, relative_v))-mu/distance
+            if energy > 0:
                 leaving.append(body_id)
         if not leaving:
             return
@@ -1245,7 +1254,8 @@ class FormationExperiment:
             del self.composition[body_id]
             self.events.append(FormationEvent(
                 float(system.time), 'ejection', (body_id,), None, source.contributions, (body_id,), 0., 0., source.r,
-                f'{system_names(self.prepared)[body_id]} crossed the ejection radius with positive star-centric energy and left the active set.'))
+                f'{system_names(self.prepared)[body_id]} left the active set while moving outward '
+                'at or beyond the ejection radius with positive two-body specific energy.'))
         self._drop(set(leaving))
         self._record_current(None, force=True)
 
@@ -1270,13 +1280,28 @@ class FormationExperiment:
             raise ValueError('Formation ejection bookkeeping needs exactly one active star.')
         return matches[0]
 
-    def _record_current(self, phase, force=False):
-        sample = self._sample_from_frame(StateFrame.capture(self.prepared), phase)
+    def _current_sample(self, phase=None, *, dt=None):
+        if dt is None:
+            if self.accepted_steps:
+                dt = self.accepted_steps[-1]
+            else:
+                dt = float(self.prepared.system.dt) if self.completed_steps else 0.
+        return self._sample_from_frame(StateFrame.capture(self.prepared), phase, dt)
+
+    def recorded_samples(self):
+        """Return samples through the latest state without changing the output stride."""
+        current = self._current_sample()
+        if _same_state(self.samples[-1], current):
+            return self.samples
+        return [*self.samples, current]
+
+    def _record_current(self, phase, force=False, *, dt=None):
+        sample = self._current_sample(phase, dt=dt)
         if not force and self.samples and _same_state(self.samples[-1], sample):
             return
         self.samples.append(sample)
 
-    def _sample_from_frame(self, frame, phase):
+    def _sample_from_frame(self, frame, phase, dt=None):
         bodies = []
         for index, body_id in enumerate(frame.body_ids):
             spec = frame.body_specs[index]
@@ -1285,7 +1310,7 @@ class FormationExperiment:
                 tuple(_num(component) for component in frame.r[index]),
                 tuple(_num(component) for component in frame.v[index]),
                 _contributions(self.composition[body_id]), 'active', frame.reference_ids[index]))
-        return Sample(_num(frame.time), phase, tuple(bodies))
+        return Sample(_num(frame.time), phase, tuple(bodies), dt)
 
     def _active_records(self):
         return self._sample_from_frame(StateFrame.capture(self.prepared), None).bodies
@@ -1352,6 +1377,13 @@ class FormationExperiment:
                 fields['stellar_wind_exposure'] = {
                     body_id: {'initial_mass': _num(initial_mass), 'exposure': _num(exposure)}
                     for body_id, initial_mass, exposure in self.prepared.stellar_wind_exposure}
+        outside = self.prepared.system.external_acceleration
+        if isinstance(outside, AttachedOutsidePulls):
+            fields['outside_pulls'] = {
+                'galactic_tide': TIDE_MODEL, 'flyby_model': None if outside.policy.seed is None else FLYBY_MODEL,
+                'policy': outside.policy.document(), 'time_origin_years': _num(outside.time_origin_years),
+                'flybys': [flyby.document() for flyby in outside.flybys],
+            }
         if self.drag_policy.enabled:
             fields['drag'] = {
                 'enabled': True, 'version': self.drag_policy.version, 'disk': self.drag_policy.disk,
@@ -1383,8 +1415,7 @@ def _carriers(sample, parcels):
 
 
 def _same_state(left, right):
-    return (left.time == right.time and tuple((body.id, body.r, body.v) for body in left.bodies)
-            == tuple((body.id, body.r, body.v) for body in right.bodies))
+    return left.time == right.time and left.bodies == right.bodies
 
 
 def _body_document(body):
@@ -1408,7 +1439,11 @@ def _event_document(event):
 
 
 def _sample_document(sample):
-    return {'time': _num(sample.time), 'phase': sample.phase, 'bodies': [_body_document(body) for body in sample.bodies]}
+    document = {'time': _num(sample.time), 'phase': sample.phase,
+                'bodies': [_body_document(body) for body in sample.bodies]}
+    if sample.dt is not None:
+        document['dt'] = _num(sample.dt)
+    return document
 
 
 def _provenance_document(provenance):
@@ -1543,6 +1578,33 @@ def _wind_exposure_from_document(value, active, policy):
     return tuple(restored)
 
 
+def _outside_pulls_from_document(value):
+    _object(value, ('galactic_tide', 'flyby_model', 'policy', 'time_origin_years', 'flybys'), 'Checkpoint outside pulls')
+    policy = parse_outside_pulls(value['policy'])
+    if policy is None or value['galactic_tide'] != TIDE_MODEL:
+        raise ValueError('Unsupported checkpoint galactic tide.')
+    flyby_model = None if policy.seed is None else FLYBY_MODEL
+    if value['flyby_model'] != flyby_model:
+        raise ValueError('Checkpoint flyby model must match the outside-pulls policy.')
+    flybys = tuple(_flyby_from_document(item) for item in _list(value['flybys'], 'Checkpoint flybys'))
+    if policy.seed is None and flybys:
+        raise ValueError('Checkpoint flybys require a seeded outside-pulls policy.')
+    return AttachedOutsidePulls(policy, flybys, _finite_number(value['time_origin_years'], 'Flyby time origin'))
+
+
+def _flyby_from_document(value):
+    _object(value, ('time_years', 'closest_approach_au', 'speed_au_per_year', 'mass_solar',
+                    'impact_au', 'velocity_au_per_year'), 'Checkpoint flyby')
+    time = _finite_number(value['time_years'], 'Flyby time')
+    closest = _finite_number(value['closest_approach_au'], 'Flyby closest approach')
+    impact = _vector(value['impact_au'], 'Flyby impact')
+    velocity = _vector(value['velocity_au_per_year'], 'Flyby velocity')
+    if time < 0 or closest < 0 or len(impact) != 3 or len(velocity) != 3:
+        raise ValueError('A checkpoint flyby needs a nonnegative time and distance and three-dimensional vectors.')
+    return Flyby(time, closest, _positive('Flyby speed', value['speed_au_per_year']),
+                 _positive('Flyby mass', value['mass_solar']), impact, velocity)
+
+
 def _restore_drag(experiment, value):
     from .gas_dust import DiskParameters, Zone, default_parameters
     zones = []
@@ -1668,6 +1730,10 @@ def _experiment_from_document(document):
     if motion is not None and motion.level == 'spin' and dimension != 3:
         from .body_detail import SPIN_NEEDS_3D
         raise ValueError(SPIN_NEEDS_3D)
+    if 'outside_pulls' in document:
+        if dimension != 3:
+            raise ValueError('Checkpoint outside pulls require a three-dimensional system.')
+        system.external_acceleration = _outside_pulls_from_document(document['outside_pulls'])
     if 'dimensions' in document:
         stated = document['dimensions']
         if type(stated) is not int or isinstance(stated, bool) or stated != dimension:
@@ -1792,13 +1858,17 @@ def _event_from_document(value):
 
 
 def _sample_from_document(value):
-    _object(value, _SAMPLE_KEYS, 'Sample')
+    keys = (*_SAMPLE_KEYS, 'dt') if isinstance(value, dict) and 'dt' in value else _SAMPLE_KEYS
+    _object(value, keys, 'Sample')
+    dt = _finite_number(value['dt'], 'Sample dt') if 'dt' in value else None
+    if dt is not None and dt < 0:
+        raise ValueError('Sample dt must be nonnegative.')
     if value['phase'] not in (None, 'pre', 'post', 'ejection', 'branch'):
         raise ValueError('Unsupported sample phase.')
     bodies = tuple(_body_from_document(body, 'Sample body') for body in _list(value['bodies'], 'Sample bodies'))
     if any(body.status != 'active' for body in bodies):
         raise ValueError('Recorded samples contain active bodies.')
-    return Sample(_finite_number(value['time'], 'Sample time'), value['phase'], bodies)
+    return Sample(_finite_number(value['time'], 'Sample time'), value['phase'], bodies, dt)
 
 
 def _list(value, label):
@@ -1832,7 +1902,7 @@ def playback(experiment):
 
 
 def as_recorded_run(experiment):
-    frames = tuple(_state_frame(sample, experiment.prepared.system.dt) for sample in experiment.samples)
+    frames = tuple(_state_frame(sample, experiment.dt_max) for sample in experiment.recorded_samples())
     if experiment.status in ('complete', 'stopped'):
         status, reason = experiment.status, experiment.reason
     elif experiment.status == 'halted':
@@ -1845,8 +1915,9 @@ def as_recorded_run(experiment):
                        experiment.provenance['execution_environment'], experiment.provenance['solver_build'])
 
 
-def _state_frame(sample, dt):
+def _state_frame(sample, dt_max):
     phase = sample.phase if sample.phase in ('pre', 'post') else None
+    dt = dt_max if sample.dt is None else sample.dt
     return StateFrame(sample.time, dt, tuple(body.id for body in sample.bodies),
                       tuple(body_spec(body) for body in sample.bodies),
                       np.array([body.mass for body in sample.bodies], dtype=float),

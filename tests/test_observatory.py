@@ -1,5 +1,6 @@
 """Formation observatory exercises only stored samples after fixture creation."""
 import copy
+import hashlib
 import json
 import os
 
@@ -127,6 +128,73 @@ def test_headless_writer_preserves_prototype_metadata():
     json.dumps(metadata)
 
 
+def test_formation_player_preserves_accepted_adaptive_steps(tmp_path):
+    from simulations.star_system.formation import FormationExperiment, load_checkpoint, make_close_pass_setup, save_checkpoint
+    from simulations.star_system.observatory import formation_playback, recorded
+    from simulations.star_system.player import load_playback
+
+    setup = make_close_pass_setup(dt=.02)
+    experiment = FormationExperiment(setup, ejection_radius=80., adaptive=True).integrate(.4, finish=True)
+    checkpoint = tmp_path / 'adaptive.json'
+    save_checkpoint(experiment, checkpoint)
+    restored = load_checkpoint(checkpoint)
+    path = tmp_path / 'adaptive.sidereel'
+    path.write_text(json.dumps(formation_playback(restored)))
+    run, = load_playback(path)['runs']
+
+    assert run['dt_max'] == setup.dt
+    assert run['time_end'] == experiment.time
+    assert len(run['samples']) == experiment.completed_steps + 1
+    assert [sample['dt'] for sample in run['samples']] == [0., *experiment.accepted_steps]
+    assert min(experiment.accepted_steps) < setup.dt / 5
+    assert experiment.accepted_steps[-1] == setup.dt
+    assert [frame.dt for frame in recorded(run).frames] == [0., *experiment.accepted_steps]
+
+
+def test_formation_player_retains_both_sides_of_off_stride_stop_on_contact():
+    from simulations.star_system.formation import FormationExperiment, make_demonstration_setup
+    from simulations.star_system.model import with_collision_rule
+    from simulations.star_system.observatory import formation_run as export_formation_run, recorded
+
+    setup = with_collision_rule(make_demonstration_setup(), 'stop_on_contact')
+    experiment = FormationExperiment(setup, ejection_radius=100., sample_stride=10).integrate(.2, finish=True)
+    run = export_formation_run(experiment)
+
+    assert run['status'] == 'stopped'
+    assert 0 < experiment.completed_steps < experiment.sample_stride
+    _, pre, post = run['samples']
+    assert [pre['phase'], post['phase']] == ['pre', 'post']
+    assert pre['time'] == post['time'] == run['time_end'] == experiment.time
+    elapsed = experiment.time - (experiment.completed_steps - 1)*setup.dt
+    assert pre['dt'] == post['dt'] == pytest.approx(elapsed)
+    assert 0. < elapsed < run['dt_max']
+    assert [frame.event_phase for frame in recorded(run).frames] == [None, 'pre', 'post']
+
+
+def test_formation_player_exports_legacy_checkpoint_with_sparse_samples(tmp_path):
+    from simulations.star_system.formation import FormationExperiment, load_checkpoint, make_inclined_circular_setup, save_checkpoint
+    from simulations.star_system.observatory import formation_run as export_formation_run
+
+    setup = make_inclined_circular_setup(dt=.01)
+    experiment = FormationExperiment(setup, ejection_radius=8., sample_stride=5).integrate(.03, finish=True)
+    path = tmp_path / 'legacy.json'
+    save_checkpoint(experiment, path)
+    document = json.loads(path.read_text())
+    del document['id']
+    document['samples'] = document['samples'][:1]
+    del document['samples'][0]['dt']
+    canonical = json.dumps(document, sort_keys=True, separators=(',', ':'))
+    document['id'] = hashlib.sha256(canonical.encode()).hexdigest()
+    path.write_text(json.dumps(document))
+
+    restored = load_checkpoint(path)
+    assert restored.checkpoint_id == document['id']
+    run = export_formation_run(restored)
+    assert [sample['time'] for sample in run['samples']] == pytest.approx([0., .03])
+    assert run['samples'][0]['dt'] == setup.dt
+    assert run['time_end'] == restored.time
+
+
 @pytest.mark.parametrize('status,kind', [('merged', 'merge'), ('fragmented', 'fragment'), ('ejected', 'ejection')])
 def test_removed_body_history_includes_following_empty_region(status, kind):
     run = formation_run()
@@ -142,8 +210,8 @@ def test_calculated_branches_export_without_further_integration(monkeypatch, tmp
     from simulations.star_system.formation import FormationExperiment, VelocityChange, make_demonstration_setup
     from simulations.star_system.observatory import formation_playback
     from simulations.star_system.player import load_playback
-    parent = FormationExperiment(make_demonstration_setup(), ejection_radius=6.)
-    parent.integrate(.02, finish=True)
+    parent = FormationExperiment(make_demonstration_setup(), ejection_radius=6., sample_stride=5)
+    parent.integrate(.02)
     left = parent.branch(VelocityChange('alpha', (.01, 0.), 'left kick'))
     right = parent.branch(VelocityChange('beta', (-.01, 0.), 'right kick'))
     left.integrate(.2, finish=True)
@@ -163,6 +231,7 @@ def test_calculated_branches_export_without_further_integration(monkeypatch, tmp
     assert document['runs'][0]['formation_events']
     point = document['runs'][0]['branch_point']
     assert point['time'] == pytest.approx(.02)
+    assert point['common_state']['time'] == point['changed_state']['time'] == point['time']
     common = next(body for body in point['common_state']['bodies'] if body['id'] == 'alpha')
     changed = next(body for body in point['changed_state']['bodies'] if body['id'] == 'alpha')
     assert changed['v'][0] - common['v'][0] == pytest.approx(.01)

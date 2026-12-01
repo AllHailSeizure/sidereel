@@ -1,10 +1,12 @@
 """Collision, drag, and tides as separate switches on the formation path."""
+import math
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from simulations.star_system.core import SOLAR_RADIUS_AU
+from simulations.star_system.core import G, SOLAR_RADIUS_AU
 from simulations.star_system.formation import (
     ROCKY_YEAR_COUNT, FormationExperiment, VelocityChange, load_checkpoint, make_late_stage_setup,
     make_sun_giant_flyby, run_rocky_year, run_sun_giant_flyby, save_checkpoint, with_physics,
@@ -83,6 +85,31 @@ def test_drag_changes_a_body_inside_the_annulus():
     dragged = once(True)
     assert dragged.status == 'running' and dragged.dissipated_kinetic > 0
     assert not np.allclose(dragged.prepared.system.v, held.prepared.system.v)
+
+
+@pytest.mark.parametrize('disk, radius', [('annular', .85), ('giant', 4.26875)])
+@pytest.mark.parametrize('star_mass', [1., .122])
+def test_disk_equilibrium_fluid_and_vertical_drag_use_the_primary_mass(disk, radius, star_mass):
+    star = _star((0., 0., 0.))
+    star = replace(star, spec=replace(star.spec, mass=star_mass))
+    rock = InitialBody('rock', BodySpec('Rock', 'planet', 2e-6, .05), (radius, 0., .05), (0., 0., 0.))
+    dt = .001
+    setup = InitialSetup('Disk test', (star, rock), dt, collision_mode='perfect_merge',
+                         drag=DragPolicy(enabled=True, disk=disk))
+    experiment = FormationExperiment(setup, ejection_radius=20.)
+    zone = experiment.zones[0]
+    parameters = experiment.drag_parameters
+    speed = (6.804837 if disk == 'annular' else math.sqrt(G / zone.radius)) * math.sqrt(star_mass)
+    assert experiment.drag_star_mass == star_mass
+    assert zone.v_phi == pytest.approx(speed)
+
+    scale = parameters.sound_speed * math.sqrt(zone.radius**3 / (G * star_mass))
+    density = zone.sigma / (math.sqrt(2 * math.pi) * scale) * math.exp(-.5 * (.05 / scale)**2)
+    drag = parameters.drag_coefficient * density * math.pi * rock.spec.radius**2 / (2 * rock.spec.mass)
+    expected = zone.v_phi - zone.v_phi / (1 + drag * zone.v_phi * dt)
+    experiment._apply_drag(dt)
+    assert experiment.prepared.system.v[1, 1] == pytest.approx(expected)
+    assert [zone.v_r for zone in experiment.zones] == pytest.approx([0.] * len(experiment.zones), abs=1e-12)
 
 
 def test_noncontacting_pass_loses_energy_only_when_tides_are_on():

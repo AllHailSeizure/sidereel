@@ -10,6 +10,7 @@ from collections.abc import Mapping
 
 import numpy as np
 
+from .core import YOSHIDA_NUMERICAL
 from .model import (
     CONTACT_SOLVER_MODES, BodyDetailPolicy, LastingTidePolicy, BodySpec, CollisionPolicy, DragPolicy, InitialBody, InitialSetup,
     PopulationSpec, PropertySource, RelativisticPolicy, StellarMassLossPolicy, TidalPolicy,
@@ -21,7 +22,7 @@ SCHEMA_VERSION = 1
 SOURCE_VERSION = 'star-system-setup-v1'
 MODEL_VERSION = 'planar-newtonian-point-mass-v1'
 SPATIAL_MODEL_VERSION = 'newtonian-point-mass-v1'
-NUMERICAL_VERSION = 'fixed-yoshida4-v1'
+NUMERICAL_VERSION = YOSHIDA_NUMERICAL
 GENERATOR_VERSION = 'planar-circular-population-v1'
 SPATIAL_GENERATOR_VERSION = 'spatial-circular-population-v1'
 # Integrator implementation that produces a trajectory. Not written into setup

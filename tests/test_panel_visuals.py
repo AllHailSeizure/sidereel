@@ -7,7 +7,7 @@ from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
 
 from simulations.star_system.export import MovieScene
-from simulations.star_system.panel_visuals import BACKGROUND, ORBIT, PANEL, binding_state
+from simulations.star_system.panel_visuals import BACKGROUND, ORBIT, PANEL, binding_state, gas_disk_bounds
 from simulations.star_system.player import _draw_run, load_playback
 
 
@@ -79,3 +79,33 @@ def test_world_physics_reaches_rendering_without_name_inference():
     playback = load_playback(doc)
     assert playback['worlds'][0]['runs'][0]['physics']['gas_dust_drag']
     assert not playback['worlds'][1]['runs'][0]['physics']['gas_dust_drag']
+
+
+@pytest.mark.parametrize('movie', [False, True])
+def test_disk_uses_recorded_bounds_and_follows_non_solar_primary(movie):
+    member = run()
+    member['gas_disk'] = dict(model='annular', inner_au=.9, outer_au=2.5, primary_id='proxima')
+    member['bodies'][0]['id'] = 'proxima'
+    for sample in member['samples']:
+        sample['ids'][0] = 'proxima'
+        sample['r'][0] = [.2 + sample['time'], -.3]
+    if movie:
+        scene = MovieScene([('World', member)])
+        scene.draw(1)
+        axis = scene.figure.axes[0]
+    else:
+        axis = Figure().subplots()
+        _draw_run(axis, member, 1, axes_values=False, title='World')
+    disk = next(patch for patch in axis.patches if patch.get_gid() == 'gas-disk')
+    assert disk.r == 2.5
+    assert disk.width == pytest.approx(1.6)
+    assert disk.center == pytest.approx((1.2, -.3) if movie else (0., 0.))
+
+
+def test_legacy_world_disk_bounds_come_from_the_embedded_experiment():
+    doc = dict(schema='sidereel-playback-v2', experiment={'worlds': [
+        dict(name='Inner', physics={'gas_dust_drag': True}),
+        dict(name='Outer', physics={'gas_dust_drag': {'enabled': True, 'disk': 'giant'}}),
+    ]}, worlds=[dict(name=name, physics={'gas_dust_drag': True}, runs=[run()]) for name in ('Inner', 'Outer')])
+    playback = load_playback(doc)
+    assert [gas_disk_bounds(world['runs'][0]) for world in playback['worlds']] == [(.8, 2.4), (4.2, 6.4)]
