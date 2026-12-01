@@ -26,6 +26,16 @@ import math
 from dataclasses import replace
 
 
+def _mass_after_exposure(initial_mass, exposure):
+    if exposure <= 0.5:
+        # Compute the small loss without rounding the decay factor to one.
+        return initial_mass + initial_mass * math.expm1(-exposure)
+    if exposure > 700.0:
+        # The decay factor can underflow even when the remaining mass is representable.
+        return math.exp(math.log(initial_mass) - exposure)
+    return initial_mass * math.exp(-exposure)
+
+
 def apply_stellar_mass_loss(prepared, elapsed):
     """Reduce stellar masses over ``elapsed`` years. No-op when the module is off."""
     setup = prepared.setup
@@ -35,23 +45,34 @@ def apply_stellar_mass_loss(prepared, elapsed):
     if not math.isfinite(elapsed) or elapsed < 0.0:
         raise ValueError('Stellar mass loss needs a finite nonnegative step.')
     system = prepared.system
-    specs = list(prepared.body_specs)
+    previous = {body_id: (initial_mass, exposure)
+                for body_id, initial_mass, exposure in prepared.stellar_wind_exposure}
+    step_exposure = policy.rate_per_year * elapsed
+    accumulated = []
     updates = []
-    for index, spec in enumerate(specs):
+    for index, (body_id, spec) in enumerate(zip(prepared.body_ids, prepared.body_specs)):
         if spec.kind != 'star':
             continue
         mass = float(system.masses[index])
         if mass <= 0.0:
             continue
-        updated = mass * math.exp(-policy.rate_per_year * elapsed)
+        initial_mass, exposure = previous.get(body_id, (mass, 0.0))
+        exposure += step_exposure
+        updated = _mass_after_exposure(initial_mass, exposure)
         if not math.isfinite(updated) or updated <= 0.0:
             raise ValueError(
                 f'Stellar mass loss exhausted {spec.name} in one step. '
                 'Use a smaller rate or a shorter step. Lost mass leaves the system.')
-        updates.append((index, updated))
-    if not updates:
+        accumulated.append((body_id, initial_mass, exposure))
+        if updated != mass:
+            updates.append((index, updated))
+    if not accumulated:
         return prepared
-    for index, updated in updates:
-        system.masses[index] = updated
-        specs[index] = replace(specs[index], mass=updated)
-    return replace(prepared, body_specs=tuple(specs))
+    specs = prepared.body_specs
+    if updates:
+        changed_specs = list(specs)
+        for index, updated in updates:
+            system.masses[index] = updated
+            changed_specs[index] = replace(specs[index], mass=updated)
+        specs = tuple(changed_specs)
+    return replace(prepared, body_specs=specs, stellar_wind_exposure=tuple(accumulated))

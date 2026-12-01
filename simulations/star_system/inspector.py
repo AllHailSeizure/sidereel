@@ -94,9 +94,11 @@ def sections(run, world_name, variable=None, *, experiment=None, scan=None):
 
 
 def event_line(event, scenario_name, run, experiment=None):
-    """A category tab already supplies the event kind; show subject, time and run."""
+    """Show the subject, its capture host if recorded, the time and the run."""
     names = {body['id']: body for body in run.get('bodies', [])}
     bodies = event.get('bodies') or event.get('parent_ids') or []
     subject = event.get('body_id') or (bodies[0] if bodies else None)
     name = display_name(subject, names) if subject else 'No body recorded'
+    if event.get('kind') == 'capture' and len(bodies) > 1 and bodies[1]:
+        name = f'{name} captured by {display_name(bodies[1], names)}'
     return f"{name} • {format_years(event['time'])} • {run_label(scenario_name, run, experiment)}"
