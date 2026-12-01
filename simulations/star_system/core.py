@@ -161,6 +161,7 @@ class System:
                 h = w*self.dt
                 trial.v += .5*h*trial.accelerations()
                 trial.r += h*trial.v
+                trial.time += h
                 trial.validate_step()
                 trial.v += .5*h*trial.accelerations()
                 trial.validate_step()
@@ -169,7 +170,7 @@ class System:
                 raise ValueError('Yoshida numerical halt: timestep cannot advance clock; state preserved.')
             self.r[:] = trial.r
             self.v[:] = trial.v
-            self.time += self.dt
+            self.time = candidate
             if self.detail is not None:
                 self.detail.advance(self, self.dt)
 
