@@ -1,12 +1,14 @@
 """Shared offline world-panel visuals, matching the Sun–Jupiter flyby reference."""
 from bisect import bisect_right
 import math
+from operator import itemgetter
 from types import SimpleNamespace
 
 from matplotlib.patches import Circle, Wedge
 
 from .formation import _sample_energy
 from .display_names import display_name
+from .run_events import MERGER_KINDS, event_bodies, event_kind, iter_run_events
 
 BACKGROUND = '#070d18'
 PANEL = '#0b1422'
@@ -103,42 +105,65 @@ class PanelVisuals:
             primary = positions.get(self.disk_primary, center)
             self.disk.set_center(tuple(primary))
         label = binding_state(self.run, time)
+        self.badge.set_text(label or '')
+        self.badge.set_visible(label is not None)
+        if label is None:
+            return
         color = '#90be6d' if label == 'Bound' else '#9aafc4'
-        self.badge.set_text(label)
         self.badge.set_color(color)
         self.badge.get_bbox_patch().set_edgecolor(color)
 
 
 def binding_state(run, time):
-    """Use the reference's instantaneous two-body energy, in all recorded dimensions."""
+    """Return a recorded merger or the Sun–Visitor binding state when measurable."""
     samples = run['samples']
-    index = max(0, bisect_right([s['time'] for s in samples], time) - 1)
+    index = max(0, bisect_right(samples, time, key=itemgetter('time')) - 1)
     sample = samples[index]
     ids = [key.lower() for key in sample['ids']]
-    if 'visitor' not in ids:
-        merged = any(e.get('time', 0) <= time and
-                     'visitor' in [key.lower() for key in e.get('parent_ids', [])] and
-                     e.get('kind') in ('merge', 'merger', 'collision', 'absorption')
-                     for e in run.get('events', []))
-        return 'Merged' if merged else 'Unbound'
+    before_contact = sample['time'] == time and sample.get('phase') == 'pre' and 'visitor' in ids
+    for event in iter_run_events(run):
+        if (event_kind(event) in MERGER_KINDS and event['time'] <= time
+                and (event['time'] < time or not before_contact)
+                and any(key.lower() == 'visitor' for key in event_bodies(event))):
+            return 'Merged'
+
+    velocities = sample.get('v') or ()
+    masses = sample.get('mass') or ()
+    if not {'sun', 'visitor'}.issubset(ids) or len(velocities) != len(ids) or len(masses) != len(ids):
+        return None
+
     metadata = {b['id'].lower(): b for b in run.get('bodies', [])}
     bodies = []
-    for i, key in enumerate(ids):
-        if key not in ('sun', 'visitor'):
-            continue
-        if not sample.get('v') or not sample.get('mass'):
-            return 'Unbound'
-        r, v = sample['r'][i], sample['v'][i]
-        if index + 1 < len(samples):
+    dimensions = len(sample['r'][0])
+    for key in ('sun', 'visitor'):
+        i = ids.index(key)
+        r, v = sample['r'][i], velocities[i]
+        mass = masses[i] if masses[i] is not None else metadata.get(key, {}).get('mass')
+        if (not _valid_vector(r, dimensions) or not _valid_vector(v, dimensions)
+                or not isinstance(mass, (int, float)) or not math.isfinite(mass) or mass < 0):
+            return None
+        if index + 1 < len(samples) and time > sample['time']:
             right = samples[index + 1]
             matching = next((j for j, k in enumerate(right['ids']) if k.lower() == key), None)
-            if matching is not None and right.get('v') and time >= sample['time']:
+            right_velocities = right.get('v') or ()
+            if (matching is not None and matching < len(right_velocities)
+                    and _valid_vector(right['r'][matching], dimensions)
+                    and _valid_vector(right_velocities[matching], dimensions)):
                 fraction = (time - sample['time']) / (right['time'] - sample['time'])
                 r = [a + fraction * (b - a) for a, b in zip(r, right['r'][matching])]
-                v = [a + fraction * (b - a) for a, b in zip(v, right['v'][matching])]
-        bodies.append(SimpleNamespace(id=key, r=r, v=v,
-                                      mass=sample['mass'][i] or metadata.get(key, {}).get('mass', 0)))
-    if len(bodies) != 2 or bodies[0].r == bodies[1].r:
-        return 'Unbound'
-    energy, _ = _sample_energy(SimpleNamespace(bodies=bodies), 'sun', 'visitor')
-    return 'Bound' if energy is not None and energy < 0 else 'Unbound'
+                v = [a + fraction * (b - a) for a, b in zip(v, right_velocities[matching])]
+        bodies.append(SimpleNamespace(id=key, r=r, v=v, mass=mass))
+    if bodies[0].mass <= 0 or bodies[0].r == bodies[1].r:
+        return None
+    try:
+        energy, _ = _sample_energy(SimpleNamespace(bodies=bodies), 'sun', 'visitor')
+    except ZeroDivisionError:
+        return None
+    if energy is None or not math.isfinite(energy):
+        return None
+    return 'Bound' if energy < 0 else 'Unbound'
+
+
+def _valid_vector(vector, dimensions):
+    return (isinstance(vector, (tuple, list)) and len(vector) == dimensions
+            and all(isinstance(value, (int, float)) and math.isfinite(value) for value in vector))

@@ -2,6 +2,7 @@
 import json
 
 from simulations.star_system.inspector import recorded_events, sections
+from test_experiment_file import _approaching_planets, _build
 from test_player import _run
 
 
@@ -82,6 +83,54 @@ def test_qt_focused_panel_updates_inspector_and_event_link(tmp_path):
         window._focus_slot(1)
         window.inspection_pages['Flyby'].anchorClicked.emit(QUrl('event/1/0/1'))
         assert window.player.time == .25
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_qt_contact_stops_are_collisions_and_numerical_halts_are_errors(tmp_path):
+    from PyQt6.QtCore import QUrl
+    from PyQt6.QtWidgets import QApplication
+    from simulations.star_system.player_window import PlayerShell
+
+    contact_playback, _ = _build(tmp_path, bodies=('sun',), collision='stop_on_contact', years=.32,
+                                 watch=('collision',), custom=_approaching_planets(.1, 0.))
+    contact, = contact_playback['runs']
+    assert contact['status'] == 'stopped'
+    event, = contact['collision_events']
+    assert recorded_events(contact) == [event]
+    legacy_stop = dict(contact, status='halted')
+    del legacy_stop['collision_events']
+
+    halt_playback, _ = _build(tmp_path, bodies=('sun',), years=.6, watch=('collision',),
+                              custom=_approaching_planets(1e-5, .05))
+    halt, = halt_playback['runs']
+    assert halt['status'] == 'halted' and 'unresolved' in halt['reason']
+    assert not halt['events']
+    # Older files projected this numerical failure into the collision watch.
+    legacy_halt = dict(halt, events=[dict(time=halt['time_end'], kind='collision', bodies=[], message=halt['reason'])])
+    path = tmp_path / 'outcomes.sidereel'
+    worlds = [dict(name=name, physics=playback['physics'], runs=[run]) for name, playback, run in (
+        ('Contact world', contact_playback, contact), ('Older stop', contact_playback, legacy_stop),
+        ('Numerical halt', halt_playback, halt), ('Older halt', halt_playback, legacy_halt))]
+    path.write_text(json.dumps(dict(schema='sidereel-playback-v2', worlds=worlds)), encoding='utf-8')
+
+    app = QApplication.instance() or QApplication([])
+    window = PlayerShell(path)
+    window.timer.stop()
+    try:
+        collisions = window.inspection_pages['Collisions']
+        shown = collisions.toPlainText()
+        assert shown.count('Contact world') == shown.count('Older stop') == 1
+        assert 'Numerical halt' not in shown and 'Older halt' not in shown
+        collisions.anchorClicked.emit(QUrl('event/0/0/1'))
+        assert window.player.time == event['time']
+
+        errors = window.inspection_pages['Run errors'].toPlainText()
+        assert f'Numerical halt · {halt["reason"]}' in errors
+        assert f'Older halt · {halt["reason"]}' in errors
+        assert 'Contact world' not in errors and 'Older stop' not in errors
+        assert 'Older stop · Status\nEnded early at 0.30 yr of 0.32 yr · Stopped' in window.inspection.toPlainText()
     finally:
         window.close()
         app.processEvents()

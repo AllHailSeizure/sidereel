@@ -3,6 +3,8 @@ from dataclasses import dataclass
 
 from .display_names import display_name
 from .player import run_label
+from .recording import playback_provenance
+from .run_events import event_bodies, recorded_events, run_status
 
 
 @dataclass(frozen=True)
@@ -27,13 +29,6 @@ def format_years(value):
     return f'{float(value):.2f} yr'
 
 
-def recorded_events(run):
-    events = list(run.get('formation_events') or []) + list(run.get('events') or [])
-    if run.get('branch_point'):
-        events.append(dict(run['branch_point'], kind='branch', message='Disclosed branch change'))
-    return sorted(events, key=lambda event: event['time'])
-
-
 def flatten(value, prefix=''):
     """Flatten nested records and sequences without exposing JSON syntax."""
     if isinstance(value, dict):
@@ -56,7 +51,8 @@ def sections(run, world_name, variable=None, *, experiment=None, scan=None):
     start = run.get('time_start', 0)
     end = run.get('time_end', start + run.get('duration_years', 0))
     duration = run.get('duration_years', end - start)
-    status = run.get('status', 'incomplete')
+    stored_events = recorded_events(run)
+    status = run_status(run, stored_events)
     if status == 'complete':
         summary = f'Finished · {format_years(duration)}'
     else:
@@ -75,14 +71,11 @@ def sections(run, world_name, variable=None, *, experiment=None, scan=None):
                                                        'max_runs': 'maximum run count reached'}.get(reason, label(reason))))
     caption_run = dict(run, variable=variable if variable is not None else run.get('variable'))
     events = [Row(event_line(event, world_name, caption_run, experiment), event_index=index)
-              for index, event in enumerate(recorded_events(run), 1)]
+              for index, event in enumerate(stored_events, 1)]
     run_rows = [Row('World: ' + world_name), Row(run_label(world_name, caption_run, experiment)),
                 Row(f"Samples: {len(run.get('samples', []))} · Time span: {start:.6g}–{end:.6g} yr")]
     run_rows.extend(flatten(run.get('solver', {}), 'Solver'))
-    provenance = dict(run.get('provenance') or {})
-    for key in ('setup_digest', 'solver_build'):
-        if key not in provenance and key in run:
-            provenance[key] = run[key]
+    provenance = playback_provenance(run)
     if run.get('branch_point'):
         provenance['branch_change'] = run['branch_point']
     return (Section('Status', tuple(status_rows)),
@@ -96,7 +89,7 @@ def sections(run, world_name, variable=None, *, experiment=None, scan=None):
 def event_line(event, scenario_name, run, experiment=None):
     """Show the subject, its capture host if recorded, the time and the run."""
     names = {body['id']: body for body in run.get('bodies', [])}
-    bodies = event.get('bodies') or event.get('parent_ids') or []
+    bodies = event_bodies(event)
     subject = event.get('body_id') or (bodies[0] if bodies else None)
     name = display_name(subject, names) if subject else 'No body recorded'
     if event.get('kind') == 'capture' and len(bodies) > 1 and bodies[1]:

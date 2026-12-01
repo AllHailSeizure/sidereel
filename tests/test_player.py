@@ -1,6 +1,7 @@
 """Headless player: recorded samples, views, and the control-board transport."""
 import csv
 import json
+from math import hypot
 from pathlib import Path
 
 import pytest
@@ -8,7 +9,7 @@ from matplotlib.figure import Figure
 
 from simulations.star_system.player import (
     GOLD, INNER_LIMIT_AU, OUTER_LIMIT_AU, VIEW_INNER_OUTER, VIEW_SWEEP, VIEW_OVERLAY,
-    Player, equal_time, export_overlay_csv, export_overlay_png, export_overlay_svg,
+    Player, export_overlay_csv, export_overlay_png, export_overlay_svg,
     export_split_gif, export_split_png, load_playback, render, run_caption, run_notes,
 )
 
@@ -114,10 +115,8 @@ def test_a_finished_collision_is_not_an_early_end_and_a_halt_is():
     collision = {'time': 0.2, 'kind': 'collision', 'bodies': ['venus', 'earth'], 'message': 'Venus and Earth met'}
     finished = _run(0, events=[collision])
     halted = _run(1, status='halted', reason='step below the floor', end=0.3)
-    assert equal_time(finished)
     assert not any(note.startswith('Ended early') for note in run_notes(finished))
     assert any(note.startswith('Collision at 0.2 yr') for note in run_notes(finished))
-    assert not equal_time(halted)
     assert run_notes(halted)[0].startswith('Ended early (halted)')
 
 
@@ -224,6 +223,176 @@ def test_overlay_omits_a_shorter_run_and_exports_it_as_not_equal_time(tmp_path):
     assert rows[0].split(',')[:3] == ['run_index', 'status', 'equal_time']
     assert any(row.split(',')[2] == 'no' and 'Ended early' in row for row in rows[1:])
     assert any(row.split(',')[2] == 'yes' for row in rows[1:])
+
+
+def test_built_unequal_step_sweep_compares_at_the_shared_endpoint(tmp_path):
+    from PyQt6.QtWidgets import QApplication
+    from simulations.star_system.experiment_file import empty_experiment, main
+    from simulations.star_system.player_window import PlayerShell
+
+    document = empty_experiment()
+    document['dimensions'] = 2
+    document['worlds'][0]['bodies'] = {'catalog': ['sun'], 'new': [dict(
+        id='probe', name='Probe', kind='planet', mass=1e-6, radius=1e-5, r=[1, 0], v=[0, 6])]}
+    document['experiment']['independent_variable'] = dict(
+        parameter='distance', body='probe', start=.08, stop=1., step=.92)
+    document['experiment']['fixed_duration'] = {'years': .002}
+    source = tmp_path / 'unequal.json'
+    source.write_text(json.dumps(document), encoding='utf-8')
+    assert main(['--build', str(source)]) == 0
+
+    app = QApplication.instance() or QApplication([])
+    window = PlayerShell(source.with_suffix('.sidereel'))
+    window.timer.stop()
+    try:
+        player = window.player
+        inner, outer = player.runs
+        assert [run['status'] for run in player.runs] == ['complete', 'complete']
+        assert [run['completed_steps'] for run in player.runs] == [12, 1]
+        assert inner['time_end'] == pytest.approx(.002160766)
+        assert outer['time_end'] == pytest.approx(.01)
+        inner_end, outer_end = inner['time_end'], outer['time_end']
+        window.run_slider.setValue(1)
+        window.state_slider.setValue(window.state_slider.maximum())
+        assert player.time == outer_end
+        window.view_actions['overlay'].trigger()
+        assert player.time == outer_end
+
+        def relative(sample, field):
+            sun, probe = (sample[field][sample['ids'].index(key)] for key in ('sun', 'probe'))
+            return [b - a for a, b in zip(sun, probe)]
+
+        def common_value(field):
+            before, after = (relative(sample, field) for sample in outer['samples'])
+            return [a + inner_end / outer_end * (b - a) for a, b in zip(before, after)]
+
+        shared_xy = [relative(inner['samples'][-1], 'r'), common_value('r')]
+        shared_speed = [hypot(*relative(inner['samples'][-1], 'v')), hypot(*common_value('v'))]
+        _, _, canvas = window.world_canvases[0]
+        view, radius_chart = canvas.figure.axes
+        assert f'shared time {inner_end:.9g} yr' in view.title.get_text()
+        assert f'playhead {outer_end:.9g} yr' in view.title.get_text()
+        assert any('interpolated from 0–0.01 yr' in label.get_text() for label in view.get_legend().get_texts())
+        for line, xy in zip(view.lines[1::2], shared_xy, strict=True):
+            assert (line.get_xdata()[-1], line.get_ydata()[-1]) == pytest.approx(xy)
+        for line, xy in zip(radius_chart.lines, shared_xy, strict=True):
+            assert line.get_xdata()[-1] == inner_end
+            assert line.get_ydata()[-1] == pytest.approx(hypot(*xy))
+        player.set_observable('speed')
+        window._redraw()
+        for line, speed in zip(canvas.figure.axes[1].lines, shared_speed, strict=True):
+            assert line.get_xdata()[-1] == inner_end
+            assert line.get_ydata()[-1] == pytest.approx(speed)
+
+        destination = tmp_path / 'unequal.csv'
+        export_overlay_csv(player, destination)
+        with destination.open(encoding='utf-8', newline='') as handle:
+            rows = [row for row in csv.DictReader(handle) if row['body_id'] == 'probe']
+        for index, (run, xy, speed) in enumerate(zip(player.runs, shared_xy, shared_speed, strict=True)):
+            member = [row for row in rows if row['run_index'] == str(index)]
+            assert [float(row['time_years']) for row in member if row['row_type'] == 'native'] == [
+                sample['time'] for sample in run['samples']]
+            assert {float(row['comparison_time_years']) for row in member} == {inner_end}
+            (comparison,) = [row for row in member if row['equal_time'] == 'yes']
+            assert float(comparison['time_years']) == inner_end
+            assert [float(comparison[field]) for field in ('x_au', 'y_au')] == pytest.approx(xy)
+            assert float(comparison['radius_au']) == pytest.approx(hypot(*xy))
+            assert float(comparison['speed_au_per_year']) == pytest.approx(speed)
+            assert comparison['comparison_method'] == ('recorded' if index == 0 else 'interpolated')
+            assert comparison['row_type'] == ('native' if index == 0 else 'comparison')
+        assert float(comparison['comparison_sample_start_years']) == 0
+        assert float(comparison['comparison_sample_end_years']) == outer_end
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_overlay_uses_both_contact_sides_and_selects_post_contact_at_the_epoch(tmp_path):
+    run = _run(0, events=[dict(time=.5, kind='graze')])
+    initial, pre, post, final = (run['samples'][index] for index in (0, 2, 3, 4))
+    run['samples'] = [initial, pre, post, final]
+    pre['phase'] = 'pre'
+    post.update(phase='post', time=.5)
+    pre['v'][1][1] = 2
+    post['v'][1][1] = 8
+    final['v'][1][1] = 9
+    player = Player(_playback(run))
+    player.set_view(VIEW_OVERLAY)
+    player.set_observable('speed')
+    figure = Figure()
+    player.seek(.25)
+    render(player, figure)
+    (speed,) = figure.axes[1].lines
+    assert speed.get_xdata()[-1] == .25
+    assert speed.get_ydata()[-1] == pytest.approx(1.5)
+
+    player.seek_sample(1)
+    render(player, figure)
+    (speed,) = figure.axes[1].lines
+    assert list(speed.get_xdata()) == [0., .5, .5]
+    assert list(speed.get_ydata()) == [1., 2., 8.]
+    assert 'after contact' in figure.axes[0].get_legend().get_texts()[0].get_text()
+    destination = tmp_path / 'contact.csv'
+    export_overlay_csv(player, destination)
+    with destination.open(encoding='utf-8', newline='') as handle:
+        contact = [row for row in csv.DictReader(handle) if row['body_id'] == 'earth' and float(row['time_years']) == .5]
+    assert [(row['sample_phase'], row['equal_time'], float(row['speed_au_per_year'])) for row in contact] == [
+        ('pre', 'no', 2.), ('post', 'yes', 8.)]
+
+    player.seek(.75)
+    render(player, figure)
+    (speed,) = figure.axes[1].lines
+    assert speed.get_xdata()[-1] == .75
+    assert speed.get_ydata()[-1] == pytest.approx(8.5)
+
+    player.set_view(VIEW_SWEEP)
+    player.seek_sample(1)
+    render(player, figure)
+    assert figure.axes[0].lines[1].get_ydata()[-1] == pre['r'][1][1]
+    player.seek_sample(2)
+    render(player, figure)
+    assert figure.axes[0].lines[1].get_ydata()[-1] == post['r'][1][1]
+
+
+def test_overlay_and_csv_disclose_held_state_when_contact_has_no_matching_frames(tmp_path):
+    run = _run(0, events=[dict(time=.5, kind='graze')])
+    player = Player(_playback(run))
+    player.set_view(VIEW_OVERLAY)
+    player.seek(.4)
+    figure = Figure()
+    render(player, figure)
+    assert 'shared time 0.4 yr' in figure.axes[0].title.get_text()
+    assert 'held at 0.25 yr' in figure.axes[0].get_legend().get_texts()[0].get_text()
+    (radius,) = figure.axes[1].lines
+    assert radius.get_xdata()[-1] == .25
+    destination = tmp_path / 'held.csv'
+    export_overlay_csv(player, destination)
+    with destination.open(encoding='utf-8', newline='') as handle:
+        (state,) = [row for row in csv.DictReader(handle) if row['row_type'] == 'comparison' and row['body_id'] == 'earth']
+    assert state['comparison_method'] == 'held'
+    assert float(state['comparison_time_years']) == .4
+    assert float(state['time_years']) == float(state['comparison_sample_start_years']) == .25
+    assert state['equal_time'] == 'no'
+
+
+def test_overlay_and_csv_do_not_compare_members_with_disjoint_recordings(tmp_path):
+    first, second = _run(0), _run(1)
+    second.update(time_start=2., time_end=3.)
+    for sample in second['samples']:
+        sample['time'] += 2.
+    player = Player(_playback(first, second))
+    player.set_view(VIEW_OVERLAY)
+    figure = Figure()
+    render(player, figure)
+    assert 'no shared recorded time' in figure.axes[0].title.get_text()
+    assert not any(axis.lines for axis in figure.axes)
+    destination = tmp_path / 'disjoint.csv'
+    export_overlay_csv(player, destination)
+    with destination.open(encoding='utf-8', newline='') as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == 20
+    assert {(row['row_type'], row['equal_time'], row['comparison_time_years'], row['comparison_method'])
+            for row in rows} == {('native', 'no', '', 'no shared interval')}
 
 
 def test_qt_analysis_csv_covers_hidden_world_and_every_member(tmp_path, monkeypatch):

@@ -2,10 +2,14 @@
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 
+from simulations.star_system.core import YOSHIDA_NUMERICAL
 from simulations.star_system.data import CATALOG
 from simulations.star_system.experiment_file import load_experiment, main
+from simulations.star_system.model import CollisionPolicy
+from simulations.star_system.persistence import SOLVER_BUILD
 from simulations.star_system.player import Player
 from simulations.star_system.preset_sweeps import (
     PRESET_KEYS, build_preset_playback, document, menu_preset_keys, write_all,
@@ -75,6 +79,9 @@ def test_earth_moon_and_binary_merger_keep_their_shapes(tmp_path):
     assert len(run['samples'][0]['r'][0]) == 3
     assert run['variable']['value'] == pytest.approx(CATALOG['earth'].mass)
     assert run['collision_mode'] == 'none'
+    assert run['solver']['integrator'] == YOSHIDA_NUMERICAL
+    assert run['provenance'] == dict(setup_digest=run['setup_digest'], solver_build=SOLVER_BUILD,
+                                     execution_environment={'numpy': np.__version__})
     assert run['base_setup_digest'] == playback['base_setup']['digest']
     kinds = {body['id']: body['kind'] for body in run['bodies']}
     assert kinds['moon'] == 'moon'
@@ -84,6 +91,7 @@ def test_earth_moon_and_binary_merger_keep_their_shapes(tmp_path):
     assert len(built['runs']) == 1
     assert built['runs'][0]['variable'] is None
     assert built['runs'][0]['collision_mode'] == 'binary_star_merger'
+    assert built['runs'][0]['solver']['integrator'] == CollisionPolicy().numerical
     assert built['scan']['mode'] == 'fixed'
 
 

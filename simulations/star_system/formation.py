@@ -40,9 +40,11 @@ from .model import (
     RelativisticPolicy, StellarMassLossPolicy, TidalPolicy,
 )
 from .outside_pulls import FLYBY_MODEL, TIDE_MODEL, AttachedOutsidePulls, Flyby, parse_outside_pulls
-from .persistence import SOLVER_BUILD, setup_digest
+from .persistence import SOLVER_BUILD, _current_environment, setup_digest
 from .playback import Playback
-from .recording import RecordedRun
+from .recording import (
+    RECORDING_BUDGET_REACHED, RecordedRun, check_recording_estimate, recording_storage_bytes,
+)
 
 FORMATION_MODEL = 'late-stage-perfect-merge-v1'
 REPRESENTATION_ID = 'one-embryo-one-parcel-v1'
@@ -173,6 +175,7 @@ class SampleBody:
     contributions: tuple[Contribution, ...]
     status: str = 'active'
     reference_id: str | None = None
+    color: str | None = None
 
 
 @dataclass(frozen=True)
@@ -719,7 +722,7 @@ def _new_provenance(setup, seed):
     provenance = {'run_id': '', 'model': FORMATION_MODEL, 'representation': REPRESENTATION_ID,
                   'collision_model': collision_model_id(setup), 'seed': seed, 'setup_digest': setup_digest(setup),
                   'parent_checkpoint_id': None, 'change': None,
-                  'execution_environment': {'numpy': np.__version__}, 'solver_build': SOLVER_BUILD}
+                  'execution_environment': _current_environment(), 'solver_build': SOLVER_BUILD}
     provenance['run_id'] = _run_id(provenance['setup_digest'], seed, None, None)
     return provenance
 
@@ -727,7 +730,8 @@ def _new_provenance(setup, seed):
 class FormationExperiment:
     """One formation integration with a parcel ledger and recorded samples."""
 
-    def __init__(self, setup, *, ejection_radius, sample_stride=1, seed=None, adaptive=False, dt_min=None, composition=None):
+    def __init__(self, setup, *, ejection_radius, sample_stride=1, seed=None, adaptive=False, dt_min=None,
+                 composition=None, max_recording_bytes=None, observe_frame=None, retain_accepted_steps=True):
         if not isinstance(setup, InitialSetup):
             raise TypeError('Formation starts from an InitialSetup.')
         if setup.collision_mode not in FORMATION_COLLISION_MODES:
@@ -768,6 +772,11 @@ class FormationExperiment:
         self.completed_steps = 0
         self._applied_outcomes = 0
         self.accepted_steps = []
+        self._last_accepted_dt = None
+        self._retain_accepted_steps = retain_accepted_steps
+        self._observe_frame = observe_frame
+        self._max_recording_bytes = max_recording_bytes
+        self._recorded_bytes = 0
         self.dimensions = int(self.prepared.system.r.shape[1])
         self.dt_max = float(self.prepared.system.dt)
         if self.adaptive:
@@ -815,6 +824,8 @@ class FormationExperiment:
             extras.append(self.prepared.system.detail.disclosure)
         self.assumptions = _ASSUMPTIONS+tuple(extras)
         self._record_current(None, force=True)
+        if self._observe_frame is not None:
+            self._observe_frame(StateFrame.capture(self.prepared))
 
     def combination(self):
         """The collision, drag, and tide switches this run is actually using."""
@@ -865,6 +876,14 @@ class FormationExperiment:
         guard = 0
         nominal = self.dt_max if self.adaptive else self.prepared.system.dt
         floor = self.dt_min if self.adaptive else nominal
+        # Contact-stop runs can finish far before the requested horizon.
+        if self._max_recording_bytes is not None and self.prepared.setup.collision_mode != 'stop_on_contact':
+            ratio = years/nominal
+            if not math.isfinite(ratio):
+                raise ValueError('Duration exceeds the supported step count; reduce duration or increase output stride.')
+            check_recording_estimate(
+                math.ceil(ratio), self.sample_stride,
+                recording_storage_bytes(self.samples[-1]) + 256, self._max_recording_bytes - self._recorded_bytes)
         limit = min(math.ceil(years/floor)+2, math.ceil(years/nominal)*50000+2)
         while self.status == 'running' and self.time < target-1e-12*max(1., abs(target)):
             self.advance(1)
@@ -893,6 +912,7 @@ class FormationExperiment:
             self.prepared.system.dt = scheduled
             time_before = float(self.prepared.system.time)
             event_count = len(self.prepared.events)
+            formation_event_count = len(self.events)
             try:
                 outcome = advance_prepared(self.prepared)
             except ValueError as exc:
@@ -905,12 +925,14 @@ class FormationExperiment:
             previous = event_count
             for frame in outcome.event_frames:
                 if frame.event_phase == 'pre':
-                    self.samples.append(self._sample_from_frame(frame, 'pre', macro_dt))
+                    self._append_sample(self._sample_from_frame(frame, 'pre', macro_dt))
                 elif frame.event_phase == 'post':
                     self._consume_outcomes(frame)
-                    self.samples.append(self._sample_from_frame(frame, 'post', macro_dt))
+                    self._append_sample(self._sample_from_frame(frame, 'post', macro_dt))
                 else:
                     raise ValueError('Unexpected collision frame.')
+                if self._observe_frame is not None:
+                    self._observe_frame(frame)
             for event in outcome.prepared.events[previous:]:
                 if isinstance(event, CollisionEvent) and event.kind in ('close_encounter', 'orbital_change'):
                     self._record_passive(event)
@@ -923,10 +945,16 @@ class FormationExperiment:
                 self.reason = stop.message if stop is not None else 'Stop on contact.'
             elif self.drag_policy.enabled and actual > 0 and self.status == 'running':
                 self._apply_drag(actual)
-            self.accepted_steps.append(macro_dt)
+            self._last_accepted_dt = macro_dt
+            if self._retain_accepted_steps:
+                self.accepted_steps.append(macro_dt)
             self._eject()
+            if self._max_recording_bytes is not None and len(self.events) != formation_event_count:
+                self._charge_recording(self.events[formation_event_count:])
             self.completed_steps += 1
             done += 1
+            if self._observe_frame is not None:
+                self._observe_frame(StateFrame.capture(self.prepared))
             if self.status == 'running' and self.completed_steps % self.sample_stride == 0:
                 self._record_current(None)
         if self.status != 'running':
@@ -1246,6 +1274,8 @@ class FormationExperiment:
                 leaving.append(body_id)
         if not leaving:
             return
+        if self._observe_frame is not None:
+            self._observe_frame(StateFrame.capture(self.prepared))
         self._record_current('ejection', force=True)
         ejection_sample = self.samples[-1]
         for body_id in sorted(leaving):
@@ -1282,8 +1312,8 @@ class FormationExperiment:
 
     def _current_sample(self, phase=None, *, dt=None):
         if dt is None:
-            if self.accepted_steps:
-                dt = self.accepted_steps[-1]
+            if self._last_accepted_dt is not None:
+                dt = self._last_accepted_dt
             else:
                 dt = float(self.prepared.system.dt) if self.completed_steps else 0.
         return self._sample_from_frame(StateFrame.capture(self.prepared), phase, dt)
@@ -1299,7 +1329,17 @@ class FormationExperiment:
         sample = self._current_sample(phase, dt=dt)
         if not force and self.samples and _same_state(self.samples[-1], sample):
             return
+        self._append_sample(sample)
+
+    def _append_sample(self, sample):
+        if self._max_recording_bytes is not None:
+            self._charge_recording(sample)
         self.samples.append(sample)
+
+    def _charge_recording(self, value):
+        self._recorded_bytes += recording_storage_bytes(value) + 256
+        if self._recorded_bytes > self._max_recording_bytes:
+            raise ValueError(RECORDING_BUDGET_REACHED)
 
     def _sample_from_frame(self, frame, phase, dt=None):
         bodies = []
@@ -1309,7 +1349,8 @@ class FormationExperiment:
                 body_id, spec.name, spec.kind, _num(frame.masses[index]), _num(spec.radius),
                 tuple(_num(component) for component in frame.r[index]),
                 tuple(_num(component) for component in frame.v[index]),
-                _contributions(self.composition[body_id]), 'active', frame.reference_ids[index]))
+                _contributions(self.composition[body_id]), reference_id=frame.reference_ids[index],
+                color=spec.color))
         return Sample(_num(frame.time), phase, tuple(bodies), dt)
 
     def _active_records(self):
@@ -1419,12 +1460,16 @@ def _same_state(left, right):
 
 
 def _body_document(body):
-    return {'id': body.id, 'name': body.name, 'kind': body.kind, 'mass': _num(body.mass), 'radius': _num(body.radius),
-            'status': body.status, 'r': [_num(component) for component in body.r],
-            'v': [_num(component) for component in body.v],
-            'contributions': [{'parcel_id': item.parcel_id, 'mass': _num(item.mass)}
-                              for item in sorted(body.contributions, key=lambda item: item.parcel_id)],
-            'reference_id': body.reference_id}
+    value = {'id': body.id, 'name': body.name, 'kind': body.kind, 'mass': _num(body.mass), 'radius': _num(body.radius),
+             'status': body.status, 'r': [_num(component) for component in body.r],
+             'v': [_num(component) for component in body.v],
+             'contributions': [{'parcel_id': item.parcel_id, 'mass': _num(item.mass)}
+                               for item in sorted(body.contributions, key=lambda item: item.parcel_id)],
+             'reference_id': body.reference_id}
+    # Older checkpoints omit color, so keep their serialized body and digest intact.
+    if body.color is not None:
+        value['color'] = body.color
+    return value
 
 
 def _event_document(event):
@@ -1670,7 +1715,7 @@ def _experiment_from_document(document):
         raise ValueError('Checkpoint samples must be nonempty and nondecreasing in time.')
     if samples[-1].time > time_value+1e-9*max(1., abs(time_value)):
         raise ValueError('A sample is later than the checkpoint time.')
-    shell_bodies = tuple(InitialBody(body.id, BodySpec(body.name, body.kind, body.mass, body.radius), body.r, body.v, body.reference_id)
+    shell_bodies = tuple(InitialBody(body.id, body_spec(body), body.r, body.v, body.reference_id)
                          for body in active)
     mode = _mode_from_collision_model(provenance['collision_model'])
     tides = _tides_from_document(document.get('tides'))
@@ -1718,6 +1763,11 @@ def _experiment_from_document(document):
     experiment._applied_outcomes = sum(
         event.kind in ('merge', 'fragment', 'graze', 'unmodeled', 'ignored', 'stop') for event in collision_events)
     experiment.accepted_steps = []
+    experiment._last_accepted_dt = None
+    experiment._retain_accepted_steps = True
+    experiment._observe_frame = None
+    experiment._max_recording_bytes = None
+    experiment._recorded_bytes = 0
     widths = {len(body.r) for body in (*active, *removed_list)}
     widths.update(len(body.v) for body in (*active, *removed_list))
     for sample in samples:
@@ -1773,7 +1823,7 @@ def _experiment_from_document(document):
 
 
 def body_spec(body):
-    return BodySpec(body.name, body.kind, body.mass, body.radius)
+    return BodySpec(body.name, body.kind, body.mass, body.radius, color=body.color)
 
 
 def _provenance_from_document(value):
@@ -1806,14 +1856,16 @@ def _provenance_from_document(value):
 
 
 def _body_from_document(value, label):
-    _object(value, _BODY_KEYS, label)
+    keys = (*_BODY_KEYS, 'color') if isinstance(value, dict) and 'color' in value else _BODY_KEYS
+    _object(value, keys, label)
     contributions = tuple(_contribution_from_document(item) for item in _list(value['contributions'], 'Contributions'))
     if not contributions or len({item.parcel_id for item in contributions}) != len(contributions):
         raise ValueError('Contributions need unique parcel ids.')
     body = SampleBody(_string(value['id'], 'Body id'), _string(value['name'], 'Body name'),
                       _string(value['kind'], 'Body kind'), _positive('Mass', value['mass']), _positive('Radius', value['radius']),
                       _vector(value['r'], 'Position'), _vector(value['v'], 'Velocity'), contributions, value['status'],
-                      _string(value['reference_id'], 'Reference', nullable=True))
+                      _string(value['reference_id'], 'Reference', nullable=True),
+                      _string(value['color'], 'Body color') if 'color' in value else None)
     if body.kind not in ('star', 'planet', 'moon', 'asteroid'):
         raise ValueError('Unsupported formation body kind.')
     if body.status not in ('active', 'merged', 'ejected', 'fragmented'):

@@ -53,6 +53,68 @@ def test_world_model_roundtrip_and_unshifted_shared_bodies(tmp_path, dimensions)
     assert playback['worlds'][1]['physics']['tides'] is True
 
 
+def test_adaptive_world_sweep_retains_sparse_accepted_states(tmp_path):
+    value = document(dimensions=3)
+    visitor = dict(id='visitor', name='Visitor', mass=1e-7, radius=1e-5, r=[.8, 0., 0.], v=[-15., 0., 0.])
+    for world in value['worlds']:
+        world['bodies'] = {'catalog': ['sun'], 'new': [visitor]}
+        world['physics']['collision'] = 'perfect_merge'
+    value['experiment'].update(
+        fixed_duration={'years': .035},
+        independent_variable=dict(parameter='mass', body='visitor', start=1e-7, stop=2e-7, step=1e-7))
+
+    source = tmp_path / 'adaptive-worlds.json'
+    source.write_text(json.dumps(value))
+    assert main(['--build', str(source)]) == 0
+    output = source.with_suffix('.sidereel')
+    dense = load_playback(output)
+
+    value['experiment'].update(sample_stride=4, max_recording_mib=1)
+    source.write_text(json.dumps(value))
+    assert main(['--build', str(source)]) == 0
+    sparse = load_playback(output)
+    for thin_world, full_world in zip(sparse['worlds'], dense['worlds'], strict=True):
+        for thin, full in zip(thin_world['runs'], full_world['runs'], strict=True):
+            assert thin['solver']['adaptive'] and thin['solver']['path'] == 'formation'
+            assert thin['status'] == full['status'] == 'complete'
+            assert thin['variable'] == full['variable']
+            assert thin['time_end'] == full['time_end'] >= .035
+            assert thin['sample_stride'] == 4
+            assert thin['completed_steps'] == full['completed_steps']
+            assert thin['events'] == full['events']
+            assert min(sample['dt'] for sample in full['samples'][1:]) < full['dt_max']
+            expected = full['samples'][::4]
+            if expected[-1] != full['samples'][-1]:
+                expected.append(full['samples'][-1])
+            assert thin['samples'] == expected
+            assert len(thin['samples']) < len(full['samples'])
+
+
+def test_world_sweep_shares_recording_budget(tmp_path, capsys):
+    value = document(count=4)
+    for world in value['worlds']:
+        world['bodies']['catalog'] = ['sun', 'earth', 'jupiter']
+        world['physics']['tides'] = False
+    value['experiment'].update(max_recording_mib=1, fixed_duration={'years': .05},
+                               independent_variable=dict(parameter='speed', body='earth', start=1., stop=1.9, step=.1))
+
+    source = tmp_path / 'sweep-budget.json'
+    source.write_text(json.dumps(value))
+    output = source.with_suffix('.sidereel')
+    assert main(['--build', str(source)]) == 2
+    error = capsys.readouterr().err
+    assert 'available' in error and 'stride' in error
+    assert not output.exists()
+    value['experiment']['sample_stride'] = 10
+    source.write_text(json.dumps(value))
+    assert main(['--build', str(source)]) == 0
+    playback = load_playback(output)
+    assert len(playback['worlds']) == 4
+    assert all(len(world['runs']) == 10 for world in playback['worlds'])
+    assert all(run['status'] == 'complete' and run['samples'][-1]['time'] == run['time_end']
+               for world in playback['worlds'] for run in world['runs'])
+
+
 def test_variable_missing_from_world_names_body_and_world(tmp_path, capsys):
     value = document()
     value['experiment']['independent_variable']['body'] = 'jupiter'
