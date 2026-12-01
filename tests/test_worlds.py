@@ -1,11 +1,13 @@
 """Controlled world comparisons, persisted batches, and recorded-only Qt views."""
 import copy
+from collections import Counter
 import json
 import os
 
 import numpy as np
 import pytest
 
+from simulations.star_system import collisions
 from simulations.star_system.experiment_file import (
     _decode, build_experiment, empty_experiment, load_experiment, main,
 )
@@ -246,10 +248,13 @@ def test_build_selects_one_solver_for_every_world(module, scan):
         value['experiment']['independent_variable'] = dict(parameter='speed', body='earth', start=1.)
         value['experiment']['open_scan'] = dict(increment=0.01, until='escape', years=0.002, max_runs=2)
     playback = build_experiment(_decode(value))
-    expected = dict(path='yoshida', adaptive=False, collision_mode='none') if module == 'none' else dict(
-        path='formation', adaptive=True, collision_mode='stop_on_contact')
+    expected = dict(path='yoshida', integrator='fixed-yoshida4-v1', adaptive=False,
+                    collision_mode='none') if module == 'none' else dict(
+        path='formation', integrator='positive-verlet-swept-parabola-v1', adaptive=True,
+        collision_mode='stop_on_contact')
     for world in playback['worlds']:
         assert world['physics']['path'] == expected['path']
+        assert world['physics']['integrator'] == expected['integrator']
         assert world['physics']['adaptive'] == expected['adaptive']
         assert world['physics']['engine_collision_mode'] == expected['collision_mode']
         assert len(world['runs']) == 2
@@ -265,4 +270,76 @@ def test_single_world_retains_solver_and_step_control(module):
     playback = build_experiment(_decode(value))
     assert playback['runs'][0]['solver'] == dict(
         path='formation' if module else 'yoshida', adaptive=False,
+        integrator='positive-verlet-swept-parabola-v1' if module else 'fixed-yoshida4-v1',
         collision_mode='stop_on_contact' if module else 'none')
+
+
+@pytest.mark.parametrize('collision_first', [False, True])
+def test_collision_only_worlds_take_identical_no_contact_steps(tmp_path, monkeypatch, collision_first):
+    value = document()
+    control, treatment = value['worlds']
+    treatment['bodies'] = copy.deepcopy(control['bodies'])
+    treatment['physics'].update(tides=None, collision='perfect_merge')
+    value['experiment'].update(fixed_duration={'years': .1}, independent_variable=None)
+    if collision_first:
+        value['worlds'].reverse()
+
+    steps = Counter()
+    advance_verlet = collisions._advance_verlet
+
+    def observe_step(prepared):
+        steps[prepared.setup.collision_mode] += 1
+        return advance_verlet(prepared)
+
+    monkeypatch.setattr(collisions, '_advance_verlet', observe_step)
+    source = tmp_path / 'collision-comparison.json'
+    source.write_text(json.dumps(value))
+    assert main(['--build', str(source)]) == 0
+    playback = load_playback(source.with_suffix('.sidereel'))
+    runs = [world['runs'][0] for world in playback['worlds']]
+    assert steps == {'none': 60, 'perfect_merge': 60}
+    for world, run in zip(playback['worlds'], runs):
+        assert run['status'] == 'complete'
+        assert run['completed_steps'] == 60
+        assert not run.get('collision_events')
+        assert run['events'] == []
+        assert run['solver']['path'] == 'yoshida'
+        assert world['physics']['integrator'] == run['solver']['integrator'] == 'positive-verlet-swept-parabola-v1'
+        assert run['solver']['adaptive'] is False
+    assert runs[0]['samples'] == runs[1]['samples']
+
+
+@pytest.mark.parametrize('mode', ['perfect_merge', 'stop_on_contact'])
+def test_collision_only_worlds_keep_their_contact_outcomes(mode):
+    value = document()
+    value['experiment'].update(fixed_duration={'years': .52}, independent_variable=None)
+    bodies = dict(catalog=['sun'], new=[
+        dict(id='visitor', name='Visitor', mass=1e-7, radius=.08, r=[10., 0.], v=[.5, 0.]),
+        dict(id='target', name='Target', mass=1e-7, radius=.08, r=[10.5, .05], v=[-.5, 0.]),
+    ])
+    for world, collision in zip(value['worlds'], (None, mode)):
+        world['bodies'] = bodies
+        world['physics'].update(tides=None, collision=collision)
+
+    playback = build_experiment(_decode(value))
+    control, treatment = [world['runs'][0] for world in playback['worlds']]
+    assert control['solver']['collision_mode'] == 'none'
+    assert treatment['solver']['collision_mode'] == mode
+    assert control['solver']['integrator'] == treatment['solver']['integrator'] == 'positive-verlet-swept-parabola-v1'
+    assert control['status'] == 'complete'
+    assert not control.get('collision_events')
+    positions = np.asarray([sample['r'] for sample in control['samples']])
+    assert np.linalg.norm(positions[:, 1] - positions[:, 2], axis=1).min() < .16
+    assert control['samples'][-1]['ids'] == ['sun', 'visitor', 'target']
+    contact, = [event for event in treatment['collision_events'] if event['kind'] in ('merge', 'stop')]
+    assert set(contact['parent_ids']) == {'visitor', 'target'}
+    assert contact['rule'] == mode
+    if mode == 'perfect_merge':
+        assert contact['kind'] == 'merge'
+        assert treatment['status'] == 'complete'
+        assert treatment['samples'][-1]['ids'] == ['sun', contact['remnant_id']]
+    else:
+        assert contact['kind'] == 'stop'
+        assert treatment['status'] == 'stopped'
+        assert treatment['time_end'] == contact['time']
+        assert treatment['samples'][-1]['ids'] == control['samples'][-1]['ids']

@@ -18,7 +18,7 @@ from collections.abc import Mapping
 import numpy as np
 
 from .display_names import system_names
-from .core import G
+from .core import G, YOSHIDA_NUMERICAL
 from .model import BodySpec
 from .initialization import PreparedSystem
 from .history import StateFrame
@@ -808,50 +808,62 @@ def _step_trial(prepared):
     return replace(prepared, system=system)
 
 
-def advance_prepared(prepared):
+def integrator_for(setup, *, force_verlet=False):
+    """Numerical method selected for this setup and comparison schedule."""
+    if setup is not None and (force_verlet or setup.collision_mode != 'none'):
+        return setup.collision_policy.numerical
+    return YOSHIDA_NUMERICAL
+
+
+def advance_prepared(prepared, *, force_verlet=False):
     """One configured macro step, including opt-in relativistic terms and stellar mass loss.
 
-    Both modules are off unless the setup enables them. The Newtonian step is
-    unchanged when they are off.
+    A comparison can select positive-time Verlet independently of contact handling.
     """
     setup = prepared.setup
+    integrator = integrator_for(setup, force_verlet=force_verlet)
+    step = _advance_yoshida if integrator == YOSHIDA_NUMERICAL else _advance_verlet
     relativistic = setup is not None and setup.relativistic.enabled
     mass_loss = setup is not None and setup.stellar_mass_loss.enabled
     if not relativistic and not mass_loss:
-        return _advance_prepared(prepared)
+        return step(prepared)
     from .mass_loss import apply_stellar_mass_loss
     started = float(prepared.system.time)
-    if mass_loss and setup.collision_mode == 'none':
+    if mass_loss and integrator == YOSHIDA_NUMERICAL:
         # Yoshida commits to its input system. Keep that step provisional until
-        # the wind can be applied, as the contact solver already does.
+        # the wind can be applied, as the positive-time solver already does.
         prepared = _step_trial(prepared)
     with relativistic_context(setup):
-        result = _advance_prepared(prepared)
+        result = step(prepared)
     elapsed = float(result.prepared.system.time) - started
     if mass_loss and elapsed > 0.0:
         result = AdvanceResult(apply_stellar_mass_loss(result.prepared, elapsed), result.event_frames, result.stopped)
     return result
 
 
-def _advance_prepared(prepared):
-    """One configured macro dt, or no mutation on collision-mode rejection.
+def _advance_yoshida(prepared):
+    if prepared.setup is not None and prepared.setup.tides.enabled:
+        from .tides import dissipate_close_passes
+        start_r = prepared.system.r.copy()
+        start_v = prepared.system.v.copy()
+        prepared.system.step()
+        prepared = dissipate_close_passes(prepared, start_r, start_v)
+    else:
+        prepared.system.step()
+    return AdvanceResult(prepared)
+
+
+def _advance_verlet(prepared):
+    """One macro dt using positive Verlet substeps and the configured contact rule.
 
     All actual positive Verlet substeps obey half the existing start/end gravity
     and crossing limit. Contact is checked before computing endpoint forces.
     Event clipping uses the same drift polynomial and then integrates remainder.
     A resolved collision does not end the step. Numerical failure still raises.
     """
-    if prepared.setup is None or prepared.setup.collision_mode == 'none':
-        if prepared.setup is not None and prepared.setup.tides.enabled:
-            from .tides import dissipate_close_passes
-            start_r = prepared.system.r.copy()
-            start_v = prepared.system.v.copy()
-            prepared.system.step()
-            prepared = dissipate_close_passes(prepared, start_r, start_v)
-            return AdvanceResult(prepared)
-        prepared.system.step()
-        return AdvanceResult(prepared)
-    validate_collision_state(prepared)
+    with_contacts = prepared.setup.collision_mode != 'none'
+    if with_contacts:
+        validate_collision_state(prepared)
     velocity_dependent = relativistic_enabled()
     policy = prepared.setup.collision_policy
     old = prepared.system
@@ -859,18 +871,23 @@ def _advance_prepared(prepared):
     end = old.time+old.dt
     if not math.isfinite(end) or end <= old.time:
         raise ValueError('Collision numerical halt: macro timestep cannot advance clock; state preserved.')
-    start_state = {body_id: (old.r[index].copy(), old.v[index].copy()) for index, body_id in enumerate(prepared.body_ids)}
+    start_state = {}
+    if with_contacts:
+        start_state = {body_id: (old.r[index].copy(), old.v[index].copy())
+                       for index, body_id in enumerate(prepared.body_ids)}
     approaches, resolved = {}, set()
     event_frames = []
     attempts = 0
     stopped = False
     initial_events = len(prepared.events)
     while trial.system.time < end:
-        trial = _refresh_passages(trial)
-        floor = _passage_floor(trial)
-        _note_approaches(trial, approaches)
+        floor = None
+        if with_contacts:
+            trial = _refresh_passages(trial)
+            floor = _passage_floor(trial)
+            _note_approaches(trial, approaches)
         s = trial.system
-        immediate = _without_passages(trial, _contacts(trial, np.zeros_like(s.r), 0., policy))
+        immediate = _without_passages(trial, _contacts(trial, np.zeros_like(s.r), 0., policy)) if with_contacts else []
         if immediate:
             attempts += 1
             if attempts > policy.max_substeps:
@@ -895,7 +912,7 @@ def _advance_prepared(prepared):
             attempts += 1
             if attempts > policy.max_substeps:
                 raise ValueError('Collision numerical halt: bounded substep/refinement budget exceeded; state preserved.')
-            contacts = _without_passages(trial, _contacts(trial, acceleration, h, policy))
+            contacts = _without_passages(trial, _contacts(trial, acceleration, h, policy)) if with_contacts else []
             elapsed = contacts[0][0] if contacts else h
             r = s.r+s.v*elapsed+.5*acceleration*elapsed**2
             vhalf = s.v+.5*acceleration*elapsed
@@ -946,13 +963,16 @@ def _advance_prepared(prepared):
                 break
         elif remaining == h:
             trial.system.time = end
-    if not stopped:
+    if with_contacts and not stopped:
         trial = _refresh_passages(trial)
         _note_approaches(trial, approaches)
-        if prepared.setup is not None and prepared.setup.tides.enabled:
+        if prepared.setup.tides.enabled:
             from .tides import dissipate_surviving_passes
             trial = dissipate_surviving_passes(trial, start_state, _contacted_ids(trial.events[initial_events:]))
         trial = _append_passage_logs(trial, start_state, approaches, resolved)
+    elif not with_contacts and prepared.setup.tides.enabled:
+        from .tides import dissipate_close_passes
+        trial = dissipate_close_passes(trial, old.r, old.v)
     return AdvanceResult(trial, tuple(event_frames), stopped)
 
 

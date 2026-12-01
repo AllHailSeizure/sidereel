@@ -59,6 +59,12 @@ this event in `collision_events`, and formation runs store it in
 time and participant IDs. A numerical resolution failure records status
 `halted` and a run error reason.
 
+When any world in a collision-only comparison selects a collision rule, every
+world uses positive-time velocity Verlet. A blank `collision` disables contact
+handling in that comparison. `solver.path` identifies the recorder (`formation`
+or `yoshida` for the calculation recorder), and `solver.integrator` identifies
+the numerical method.
+
 **Sweep** is the default. Up to four synced top-down world panels with orbit trails and one shared time display. The plots use dark space navy (`#070d18` surrounding `#0b1422` plot faces) interiors. A three-dimensional recording uses the same view: the first two components, a top-down projection.
 
 **Overlay** draws every equal-time run on one plot, colored by swept value, with the observable you choose: heliocentric distance (the default), speed, or trajectories only. A halted, cancelled, or otherwise shorter member stays labeled and is omitted from that overlay. A completed run that recorded a collision stays in the overlay and is marked with when and why. **File > Export analysis** exports PNG, SVG, and CSV.

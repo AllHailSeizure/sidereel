@@ -111,11 +111,12 @@ class Calculation:
     A checkpoint is kept for every accepted whole step, even off the output
     stride, so cancellation/halting always includes the last valid state.
     """
-    def __init__(self, setup, request):
+    def __init__(self, setup, request, *, force_verlet=False):
         self.request = request
         self.source_setup = setup
         self.prepared = build_system(setup)
         self.adaptive = setup.adaptive
+        self._force_verlet = force_verlet
         self.dt_max = float(self.prepared.system.dt)
         # A Yoshida macro that fails its own mid-step check is retried smaller.
         # The cap climbs back through the shared growth rule after a step lands.
@@ -195,7 +196,7 @@ class Calculation:
                     break
                 self.prepared.system.dt = scheduled
             try:
-                outcome = advance_prepared(self.prepared)
+                outcome = advance_prepared(self.prepared, force_verlet=self._force_verlet)
             except ValueError as exc:
                 failed = float(self.prepared.system.dt)
                 self.prepared.system.dt = previous_dt

@@ -23,6 +23,7 @@ ADAPTIVE_DT_MIN = 1e-10
 ADAPTIVE_GROWTH = 2.0
 
 # Yoshida fourth-order composition weights for velocity Verlet.
+YOSHIDA_NUMERICAL = 'fixed-yoshida4-v1'
 _YOSHIDA_W1 = 1.0 / (2.0 - 2.0 ** (1.0 / 3.0))
 _YOSHIDA_W0 = -(2.0 ** (1.0 / 3.0)) * _YOSHIDA_W1
 # Set by the opt-in relativistic module. None leaves this file's Newtonian sum unchanged.

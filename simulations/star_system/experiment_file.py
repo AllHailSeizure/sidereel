@@ -13,7 +13,7 @@ Custom bodies use authored AU and AU/year states. Collision mode ``ignore`` is r
 Collision rules, gas-dust drag, and tides, including a 3D state, run
 together on the combined formation path. Post-Newtonian terms are
 ``physics.relativistic_corrections``. The relativistic and mass-loss
-modules run on that path and on the Yoshida path. Outside pulls are an opt-in
+modules run with either integrator. Outside pulls are an opt-in
 galactic tide plus optional seeded stellar flybys, off unless the physics
 section stores them, and they run only in three dimensions.
 Body detail and lasting tides are separate opt-in keys in the same physics section.
@@ -31,7 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .collisions import CollisionEvent
+from .collisions import CollisionEvent, integrator_for
 from .core import ADAPTIVE_DT_MIN, ADAPTIVE_GROWTH, G, SOLAR_RADIUS_AU, make_system
 from .display_names import system_names
 from .data import CATALOG, PLANETS, STARS
@@ -167,6 +167,8 @@ class Experiment:
     combined_path: bool = False
     custom: tuple[InitialBody, ...] = ()
     gas_disk: str = 'annular'
+    # Select the comparison's numerical method independently of its collision rules.
+    force_verlet: bool = False
 
     @property
     def tides_on(self):
@@ -304,12 +306,13 @@ def _build_worlds(experiment):
                 r=tuple(np.asarray(secondary.r)-primary.r),
                 v=tuple(np.asarray(secondary.v)-primary.v)))
     combined = any(_uses_combined_path(world) for _, world in experiment.worlds)
+    force_verlet = not combined and any(world.collision is not None for _, world in experiment.worlds)
     shared_adaptive = experiment.adaptive or (len(experiment.worlds) > 1 and combined)
     worlds = []
     values = (None,) if experiment.variable is None else experiment.variable.values(
         experiment.scan.max_runs if experiment.scan else _MAX_RUNS)
     for name, world in experiment.worlds:
-        world = replace(world, combined_path=combined, adaptive=shared_adaptive)
+        world = replace(world, combined_path=combined, adaptive=shared_adaptive, force_verlet=force_verlet)
         base = _catalog_setup(world.catalog, world.dimensions)
         base = replace(base, bodies=tuple(placements[key] for key in world.catalog) + world.custom)
         worlds.append((name, world, base, []))
@@ -808,8 +811,8 @@ def _with_mass(spec, mass):
     return replace(spec, mass=float(mass), sources=sources, provenance='User-edited ' + (spec.catalog_key or spec.name))
 
 
-def _integrate(setup, years, outside, run_index):
-    calculation = Calculation(setup, CalculationRequest(years, 1))
+def _integrate(setup, years, outside, run_index, *, force_verlet=False):
+    calculation = Calculation(setup, CalculationRequest(years, 1), force_verlet=force_verlet)
     flybys = ()
     if outside is not None:
         flybys = attach(calculation.prepared.system, outside, run_index, years)
@@ -830,12 +833,13 @@ def _integrate_formation(setup, years, outside, run_index):
 
 
 def _one_run(experiment, base, value, index, years):
+    combined = _uses_combined_path(experiment)
     try:
         setup = _setup_for_value(experiment, base, value)
-        if _uses_combined_path(experiment):
+        if combined:
             record, flybys = _formation_record(experiment, setup, years, index)
         else:
-            record, flybys = _yoshida_record(experiment, setup, years, index)
+            record, flybys = _calculation_record(experiment, setup, years, index)
     except ValueError as exc:
         if value is None:
             raise
@@ -854,7 +858,9 @@ def _one_run(experiment, base, value, index, years):
             'unit': PARAMETER_UNITS[experiment.variable.parameter],
         }
     record['solver'] = {
-        'path': 'formation' if _uses_combined_path(experiment) else 'yoshida',
+        # Retain the historical path label for the calculation recorder.
+        'path': 'formation' if combined else 'yoshida',
+        'integrator': integrator_for(setup, force_verlet=experiment.force_verlet),
         'adaptive': setup.adaptive,
         'collision_mode': setup.collision_mode,
     }
@@ -863,8 +869,8 @@ def _one_run(experiment, base, value, index, years):
     return record
 
 
-def _yoshida_record(experiment, setup, years, index):
-    result, flybys = _integrate(setup, years, experiment.outside, index)
+def _calculation_record(experiment, setup, years, index):
+    result, flybys = _integrate(setup, years, experiment.outside, index, force_verlet=experiment.force_verlet)
     primary = next(body.id for body in setup.bodies if body.id in STARS)
     record = {
         'status': result.status,
@@ -959,6 +965,9 @@ def _physics_report(experiment, runs):
         note = 'stop_on_contact uses the swept contact solver and ends the run at the first surface contact.'
     elif mode in ('perfect_merge', 'speed_angle'):
         note = f'{mode} uses the existing contact solver. Contact does not end the run by itself.'
+    elif experiment.force_verlet:
+        note = ('The run uses the shared positive-time velocity-Verlet integrator with contact handling disabled. '
+                'An unresolved close encounter halts the run.')
     else:
         note = (
             'No collision module was selected. The run uses the existing Yoshida integrator '
@@ -968,8 +977,12 @@ def _physics_report(experiment, runs):
     elif not experiment.adaptive and not combined:
         note += ' The run uses a fixed step.'
     if experiment.tides_on and not combined:
-        path = 'swept contact path' if engine == 'stop_on_contact' else (
-            'Yoshida path' if experiment.adaptive else 'fixed-step planar path')
+        if engine == 'stop_on_contact':
+            path = 'swept contact path'
+        elif experiment.force_verlet:
+            path = 'positive-time velocity-Verlet path'
+        else:
+            path = 'Yoshida path' if experiment.adaptive else 'fixed-step planar path'
         note += f' Tides use close-pass-energy-dissipation-v1 on the {path}.'
     if experiment.relativistic_on:
         note += (
@@ -995,6 +1008,7 @@ def _physics_report(experiment, runs):
         note += ' Lasting tides are on (constant-time-lag-v1).'
     if experiment.tides_on and lasting_on:
         note += ' Close-pass tides and lasting tides are both on. Their energy losses add.'
+    solver = runs[0]['solver']
     return {
         'collision': mode,
         'engine_collision_mode': engine,
@@ -1006,7 +1020,8 @@ def _physics_report(experiment, runs):
         'relativistic_corrections': experiment.relativistic_on,
         'stellar_mass_loss': experiment.mass_loss_on,
         'outside_pulls': playback_report(experiment.outside, runs),
-        'path': 'formation' if combined else 'yoshida',
+        'path': solver['path'],
+        'integrator': solver['integrator'],
         'note': note,
     }
 
