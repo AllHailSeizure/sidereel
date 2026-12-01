@@ -45,3 +45,10 @@ and `branch_point` retain the prototype's disclosed metadata. Each formation sam
 preserve compatibility with existing playback documents; `events` keeps its
 existing watch-filtered meaning while `formation_events` retains all formation
 outcomes, including events outside the watch filter. No physics changes are needed.
+
+Formation runs record the configured macro step ceiling in `dt_max`. Each sample
+stores the accepted macro timestep in `dt`, with zero for the opening and branch
+states. Both sides of a contact carry the enclosing macro timestep, including a
+step shortened by stop on contact. The final accepted state is retained even when
+it falls between output strides. Checkpoints from before per-sample timesteps
+were stored use the ceiling when exporting those older samples.

@@ -1064,10 +1064,10 @@ class _FormationView:
         self.v = np.array([body.v for body in sample.bodies], dtype=float)
 
 
-def _formation_sample(sample, dt):
+def _formation_sample(sample, dt_max):
     return {
         'time': float(sample.time),
-        'dt': float(dt),
+        'dt': float(dt_max if sample.dt is None else sample.dt),
         'phase': sample.phase,
         'contributions': {body.id: [{'parcel_id': item.parcel_id, 'mass': float(item.mass)}
                                     for item in body.contributions] for body in sample.bodies},

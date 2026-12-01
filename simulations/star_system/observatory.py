@@ -25,6 +25,7 @@ def formation_metadata(experiment):
     }
     metadata = {
         'branch_point': branch_point,
+        'dt_max': float(experiment.dt_max),
         'assumptions': list(experiment.assumptions),
         'provenance': provenance,
         'formation_events': [asdict(event) for event in experiment.events],
@@ -47,11 +48,12 @@ def formation_metadata(experiment):
 def formation_run(experiment):
     """Export a calculated prototype or branch as an ordinary playback member."""
     from .experiment_file import _formation_bodies, _formation_sample
-    samples = [_formation_sample(sample, experiment.dt_max) for sample in experiment.samples]
+    recorded_samples = experiment.recorded_samples()
+    samples = [_formation_sample(sample, experiment.dt_max) for sample in recorded_samples]
     return dict(formation_metadata(experiment), status=experiment.status, reason=experiment.reason,
                 setup_digest=experiment.provenance['setup_digest'],
                 time_start=samples[0]['time'], time_end=samples[-1]['time'],
-                bodies=_formation_bodies(experiment.samples), samples=samples, events=[])
+                bodies=_formation_bodies(recorded_samples), samples=samples, events=[])
 
 
 def formation_playback(*experiments):

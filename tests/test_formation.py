@@ -237,6 +237,21 @@ def test_playback_scrubs_recorded_frames_without_integrating():
     assert experiment.prepared.system.r is not frame.r
 
 
+@pytest.mark.parametrize('steps, finish', [(3, True), (5, True), (3, False)])
+def test_off_stride_formation_recording_reaches_latest_state(steps, finish):
+    experiment = FormationExperiment(make_inclined_circular_setup(dt=.01), ejection_radius=8., sample_stride=5)
+    experiment.integrate(steps*.01, finish=finish)
+
+    assert experiment.completed_steps == steps
+    recording = playback(experiment).recording
+    assert recording.status == ('complete' if finish else 'cancelled')
+    assert recording.actual_end_time == pytest.approx(steps*.01)
+    assert [frame.time for frame in recording.frames] == pytest.approx([0., steps*.01])
+    np.testing.assert_array_equal(recording.frames[-1].r, experiment.prepared.system.r)
+    assert [frame.dt for frame in recording.frames] == [0., .01]
+    assert len(experiment.samples) == (2 if finish else 1)
+
+
 def test_accounting_matches_mass_momentum_and_merge_energy():
     experiment = demonstration()
     experiment.integrate(1., finish=True)
@@ -474,6 +489,17 @@ def test_adaptive_floor_halts_before_taking_a_step():
     assert 'floor' in experiment.reason.lower()
     np.testing.assert_array_equal(experiment.prepared.system.r, positions)
     assert experiment.time == 0.
+
+
+def test_adaptive_floor_halt_retains_last_accepted_step_between_strides():
+    experiment = FormationExperiment(make_close_pass_setup(), ejection_radius=80., sample_stride=10,
+                                     adaptive=True, dt_min=.006)
+    assert experiment.advance(10) == experiment.completed_steps
+    assert experiment.status == 'halted'
+    assert 0 < experiment.completed_steps < experiment.sample_stride
+    assert [sample.time for sample in experiment.samples] == [0., experiment.time]
+    assert experiment.samples[-1].dt == experiment.accepted_steps[-1]
+    np.testing.assert_array_equal([body.r for body in experiment.samples[-1].bodies], experiment.prepared.system.r)
 
 
 def test_spatial_merge_conserves_vector_momentum():

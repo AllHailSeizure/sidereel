@@ -179,6 +179,7 @@ class Sample:
     time: float
     phase: str | None
     bodies: tuple[SampleBody, ...]
+    dt: float | None = None
 
 
 @dataclass(frozen=True)
@@ -872,6 +873,7 @@ class FormationExperiment:
         if finish and self.status == 'running':
             self.status = 'complete'
             self.reason = ''
+            self._record_current(None)
         return self
 
     def advance(self, max_steps):
@@ -897,13 +899,15 @@ class FormationExperiment:
                 self.status = 'halted'
                 self.reason = str(exc)
                 break
+            actual = float(outcome.prepared.system.time)-time_before
+            macro_dt = actual if outcome.stopped else float(scheduled)
             previous = event_count
             for frame in outcome.event_frames:
                 if frame.event_phase == 'pre':
-                    self.samples.append(self._sample_from_frame(frame, 'pre'))
+                    self.samples.append(self._sample_from_frame(frame, 'pre', macro_dt))
                 elif frame.event_phase == 'post':
                     self._consume_outcomes(frame)
-                    self.samples.append(self._sample_from_frame(frame, 'post'))
+                    self.samples.append(self._sample_from_frame(frame, 'post', macro_dt))
                 else:
                     raise ValueError('Unexpected collision frame.')
             for event in outcome.prepared.events[previous:]:
@@ -912,19 +916,20 @@ class FormationExperiment:
             self.prepared = outcome.prepared
             self._sync_composition_masses()
             self._record_tides(event_count)
-            actual = float(self.prepared.system.time)-time_before
             if outcome.stopped:
                 self.status = 'stopped'
                 stop = next((event for event in reversed(self.events) if event.kind == 'stop'), None)
                 self.reason = stop.message if stop is not None else 'Stop on contact.'
             elif self.drag_policy.enabled and actual > 0 and self.status == 'running':
                 self._apply_drag(actual)
+            self.accepted_steps.append(macro_dt)
             self._eject()
-            self.accepted_steps.append(float(self.prepared.system.dt))
             self.completed_steps += 1
             done += 1
-            if self.completed_steps % self.sample_stride == 0:
+            if self.status == 'running' and self.completed_steps % self.sample_stride == 0:
                 self._record_current(None)
+        if self.status != 'running':
+            self._record_current(None)
         return done
 
     def replay_ancestry(self, body_id):
@@ -1060,6 +1065,7 @@ class FormationExperiment:
         if len(change.delta_v) != system.v.shape[1]:
             raise ValueError(
                 f'delta_v has {len(change.delta_v)} components; this run stores {system.v.shape[1]}.')
+        self._record_current(None)
         velocity = system.v.copy()
         velocity[index] = velocity[index]+np.asarray(change.delta_v, dtype=float)
         updated = system.with_state(system.r.copy(), velocity, system.time, masses=system.masses.copy())
@@ -1069,7 +1075,7 @@ class FormationExperiment:
                            'run_id': _run_id(self.provenance['setup_digest'], self.provenance['seed'], parent_id, stored)}
         self.status = 'running'
         self.reason = ''
-        self._record_current('branch', force=True)
+        self._record_current('branch', force=True, dt=0.)
 
     def _consume_outcomes(self, frame):
         dynamic = [event for event in frame.events if isinstance(event, CollisionEvent)
@@ -1273,13 +1279,28 @@ class FormationExperiment:
             raise ValueError('Formation ejection bookkeeping needs exactly one active star.')
         return matches[0]
 
-    def _record_current(self, phase, force=False):
-        sample = self._sample_from_frame(StateFrame.capture(self.prepared), phase)
+    def _current_sample(self, phase=None, *, dt=None):
+        if dt is None:
+            if self.accepted_steps:
+                dt = self.accepted_steps[-1]
+            else:
+                dt = float(self.prepared.system.dt) if self.completed_steps else 0.
+        return self._sample_from_frame(StateFrame.capture(self.prepared), phase, dt)
+
+    def recorded_samples(self):
+        """Return samples through the latest state without changing the output stride."""
+        current = self._current_sample()
+        if _same_state(self.samples[-1], current):
+            return self.samples
+        return [*self.samples, current]
+
+    def _record_current(self, phase, force=False, *, dt=None):
+        sample = self._current_sample(phase, dt=dt)
         if not force and self.samples and _same_state(self.samples[-1], sample):
             return
         self.samples.append(sample)
 
-    def _sample_from_frame(self, frame, phase):
+    def _sample_from_frame(self, frame, phase, dt=None):
         bodies = []
         for index, body_id in enumerate(frame.body_ids):
             spec = frame.body_specs[index]
@@ -1288,7 +1309,7 @@ class FormationExperiment:
                 tuple(_num(component) for component in frame.r[index]),
                 tuple(_num(component) for component in frame.v[index]),
                 _contributions(self.composition[body_id]), 'active', frame.reference_ids[index]))
-        return Sample(_num(frame.time), phase, tuple(bodies))
+        return Sample(_num(frame.time), phase, tuple(bodies), dt)
 
     def _active_records(self):
         return self._sample_from_frame(StateFrame.capture(self.prepared), None).bodies
@@ -1386,8 +1407,7 @@ def _carriers(sample, parcels):
 
 
 def _same_state(left, right):
-    return (left.time == right.time and tuple((body.id, body.r, body.v) for body in left.bodies)
-            == tuple((body.id, body.r, body.v) for body in right.bodies))
+    return left.time == right.time and left.bodies == right.bodies
 
 
 def _body_document(body):
@@ -1411,7 +1431,11 @@ def _event_document(event):
 
 
 def _sample_document(sample):
-    return {'time': _num(sample.time), 'phase': sample.phase, 'bodies': [_body_document(body) for body in sample.bodies]}
+    document = {'time': _num(sample.time), 'phase': sample.phase,
+                'bodies': [_body_document(body) for body in sample.bodies]}
+    if sample.dt is not None:
+        document['dt'] = _num(sample.dt)
+    return document
 
 
 def _provenance_document(provenance):
@@ -1795,13 +1819,17 @@ def _event_from_document(value):
 
 
 def _sample_from_document(value):
-    _object(value, _SAMPLE_KEYS, 'Sample')
+    keys = (*_SAMPLE_KEYS, 'dt') if isinstance(value, dict) and 'dt' in value else _SAMPLE_KEYS
+    _object(value, keys, 'Sample')
+    dt = _finite_number(value['dt'], 'Sample dt') if 'dt' in value else None
+    if dt is not None and dt < 0:
+        raise ValueError('Sample dt must be nonnegative.')
     if value['phase'] not in (None, 'pre', 'post', 'ejection', 'branch'):
         raise ValueError('Unsupported sample phase.')
     bodies = tuple(_body_from_document(body, 'Sample body') for body in _list(value['bodies'], 'Sample bodies'))
     if any(body.status != 'active' for body in bodies):
         raise ValueError('Recorded samples contain active bodies.')
-    return Sample(_finite_number(value['time'], 'Sample time'), value['phase'], bodies)
+    return Sample(_finite_number(value['time'], 'Sample time'), value['phase'], bodies, dt)
 
 
 def _list(value, label):
@@ -1835,7 +1863,7 @@ def playback(experiment):
 
 
 def as_recorded_run(experiment):
-    frames = tuple(_state_frame(sample, experiment.prepared.system.dt) for sample in experiment.samples)
+    frames = tuple(_state_frame(sample, experiment.dt_max) for sample in experiment.recorded_samples())
     if experiment.status in ('complete', 'stopped'):
         status, reason = experiment.status, experiment.reason
     elif experiment.status == 'halted':
@@ -1848,8 +1876,9 @@ def as_recorded_run(experiment):
                        experiment.provenance['execution_environment'], experiment.provenance['solver_build'])
 
 
-def _state_frame(sample, dt):
+def _state_frame(sample, dt_max):
     phase = sample.phase if sample.phase in ('pre', 'post') else None
+    dt = dt_max if sample.dt is None else sample.dt
     return StateFrame(sample.time, dt, tuple(body.id for body in sample.bodies),
                       tuple(body_spec(body) for body in sample.bodies),
                       np.array([body.mass for body in sample.bodies], dtype=float),

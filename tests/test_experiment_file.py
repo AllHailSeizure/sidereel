@@ -164,6 +164,29 @@ def test_build_runs_tides_with_a_contact_rule(tmp_path, collision):
     assert '#84' not in playback['physics']['note']
 
 
+def test_build_formation_playback_records_actual_adaptive_steps(tmp_path):
+    from simulations.star_system.player import load_playback
+
+    source = _write(tmp_path / 'adaptive.json', bodies=('sun',), collision='perfect_merge',
+                    tides=True, years=.035, custom=[
+                        dict(id='visitor', name='Visitor', mass=1e-7, radius=1e-5, r=[.8, 0.], v=[-15., 0.]),
+                    ])
+    document = json.loads(source.read_text())
+    document['experiment']['adaptive'] = True
+    source.write_text(json.dumps(document))
+    assert main(['--build', str(source)]) == 0
+
+    run, = load_playback(source.with_suffix('.sidereel'))['runs']
+    assert run['solver']['path'] == 'formation'
+    assert run['status'] == 'complete'
+    samples = run['samples']
+    assert samples[0]['dt'] == 0.
+    assert min(sample['dt'] for sample in samples[1:]) < run['dt_max']
+    assert max(sample['dt'] for sample in samples[1:]) == run['dt_max']
+    assert [sample['dt'] for sample in samples[1:]] == pytest.approx(np.diff([sample['time'] for sample in samples]))
+    assert run['time_end'] == samples[-1]['time'] >= .035
+
+
 def test_build_runs_tides_in_three_dimensions(tmp_path):
     playback, _output = _build(
         tmp_path, dimensions=3, bodies=('sun', 'earth'), tides=True, collision='stop_on_contact', years=0.005)
