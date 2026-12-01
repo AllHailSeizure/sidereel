@@ -786,7 +786,7 @@ class FormationExperiment:
         self.fluid_held = False
         if setup.drag.enabled:
             from .gas_dust import disk_for_policy
-            zones, parameters, star_mass = disk_for_policy(setup.drag)
+            zones, parameters, star_mass = disk_for_policy(setup.drag, star_mass=float(stars[0].spec.mass))
             self.zones = zones
             self.drag_parameters = parameters
             self.drag_star_mass = star_mass
@@ -1187,6 +1187,7 @@ class FormationExperiment:
     def _apply_drag(self, dt):
         """One annular fluid subcycle, then quadratic drag, for this macro step."""
         from .gas_dust import advance_annular_fluid, apply_body_drag
+        # The disk follows the star's motion in a potential fixed to the mass at setup.
         if not advance_annular_fluid(self.zones, dt, self.drag_star_mass, self.drag_parameters.sound_speed):
             self.fluid_held = True
         star = self._star_index()

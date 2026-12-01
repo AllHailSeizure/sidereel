@@ -954,11 +954,17 @@ def _physics_report(experiment, runs):
     combined = _uses_combined_path(experiment)
     step = _step_text(experiment)
     if combined:
-        drag = 'annular' if experiment.drag_on else 'off'
+        disk = runs[0].get('gas_disk')
+        drag = f"{disk['model']} ({disk['inner_au']:g}–{disk['outer_au']:g} AU)" if disk else 'off'
         tides = 'close-pass-energy-dissipation-v1' if experiment.tides_on else 'off'
         note = (
             f'Combined formation path: collision {engine}, gas drag {drag}, tides {tides}, '
             f'{experiment.dimensions}D, {step}.')
+        if disk:
+            masses = [run['gas_disk']['star_mass'] for run in runs]
+            low, high = min(masses), max(masses)
+            mass = f'{low:.8g} solar masses' if low == high else f'{low:.8g}–{high:.8g} solar masses across the sweep'
+            note += f' Each disk uses a fixed point-mass potential set to its initial primary ({mass}).'
         if mode is None:
             note += ' No collision module was selected, so contact ends the run and does not merge.'
     elif mode == 'stop_on_contact':

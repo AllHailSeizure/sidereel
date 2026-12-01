@@ -94,6 +94,24 @@ def test_old_experiment_and_old_playback_still_load(tmp_path):
     assert Player(load_playback(output)).current['variable']['value'] == 1
 
 
+def test_worlds_record_each_gas_disk_with_its_catalog_primary():
+    from simulations.star_system.data import CATALOG
+
+    value = document()
+    value['experiment']['independent_variable'] = None
+    choices = [('sun', 'earth', 'annular'), ('proxima', 'jupiter', 'giant')]
+    for world, (primary, planet, model) in zip(value['worlds'], choices):
+        world['bodies']['catalog'] = [primary, planet]
+        world['physics']['gas_dust_drag'] = {'enabled': True, 'disk': model}
+    playback = load_playback(build_experiment(_decode(value)))
+    for world, (primary, _, model) in zip(playback['worlds'], choices):
+        disk = world['runs'][0]['gas_disk']
+        assert disk['model'] == model
+        assert disk['primary_id'] == primary
+        assert disk['star_mass'] == CATALOG[primary].mass
+        assert f"gas drag {model}" in world['physics']['note']
+
+
 def test_world_recording_rejects_misaligned_values():
     playback = build_experiment(_decode(document()))
     playback['worlds'][1]['runs'][1]['variable']['value'] = 3

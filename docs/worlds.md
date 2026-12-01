@@ -92,9 +92,14 @@ Build the four-world example with
 + Gas drag, and + Saturn. The visitor radius of 0.05 AU is a disclosed drag
 cross-section, not a rocky surface. The drag world uses
 `"gas_dust_drag": {"enabled": true, "disk": "giant"}` to select the existing
-Jupiter-orbit disk. Boolean/null drag settings keep the default `annular` disk;
-`disk` accepts `annular` or `giant`. This file is registered as an example,
-excluded from the preset menu. The home catalog lists it alongside other files.
+Jupiter-orbit disk from 4.2 to 6.4 AU. Boolean/null drag settings keep the
+default `annular` disk from 0.8 to 2.4 AU. The home catalog lists this file
+alongside other examples.
+
+Each member initializes its disk with the selected primary's mass and keeps
+that point-mass potential fixed as the disk follows the primary's position.
+The playback member's `gas_disk` record stores its model, radial bounds,
+primary ID, potential mass in solar masses, and sound speed.
 
 Solver selection applies to the whole file. If any world needs the formation
 path (drag, supported close-pass tides, or body detail), every world uses it.

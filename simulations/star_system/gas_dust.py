@@ -425,7 +425,7 @@ def default_parameters(*, sound_speed, drag_enabled=True):
 
 
 def make_disk_setup(*, seed=DISK_SEED, zone_count=DISK_ZONE_COUNT, swarm_count=DISK_SWARM_COUNT,
-                    include_ready=True, dt=DISK_DT):
+                    include_ready=True, dt=DISK_DT, star_mass=1.):
     """Power-law gas annulus and seeded Keplerian swarms.
 
     Angles come from PCG64. One optional swarm starts past the body rule so a
@@ -437,7 +437,7 @@ def make_disk_setup(*, seed=DISK_SEED, zone_count=DISK_ZONE_COUNT, swarm_count=D
         raise ValueError('Zone count must be an integer of at least 2.')
     if type(swarm_count) is not int or isinstance(swarm_count, bool) or swarm_count < 0:
         raise ValueError('Swarm count must be a nonnegative integer.')
-    star_mass = 1.
+    star_mass = _positive('Disk star mass', star_mass)
     reference = DISK_REFERENCE_RADIUS
     omega = math.sqrt(G*star_mass/reference**3)
     sound_speed = DISK_SCALE_HEIGHT_RATIO*reference*omega
@@ -471,11 +471,11 @@ def make_uniform_disk(*, inner=1., outer=2., zones=8, sigma=1e-4, sound_speed=.2
     return DiskSetup('Uniform annular disk', 0, dt, star_mass, float(SOLAR_RADIUS_AU), parameters, tuple(built), (), ())
 
 
-def make_capture_setup(*, drag=True):
-    """Gaussian envelope and one hyperbolic intruder. `drag` is the only switch."""
+def make_capture_setup(*, drag=True, star_mass=1.):
+    """Gaussian envelope and one hyperbolic intruder."""
     if type(drag) is not bool:
         raise ValueError('drag must be true or false.')
-    star_mass = 1.
+    star_mass = _positive('Disk star mass', star_mass)
     zones = _gaussian_zones(CAPTURE_ZONES, CAPTURE_INNER, CAPTURE_OUTER, CAPTURE_SIGMA0, CAPTURE_SCALE)
     assign_equilibrium(zones, star_mass, CAPTURE_SOUND_SPEED)
     position = np.array(CAPTURE_POSITION, dtype=float)
@@ -1371,22 +1371,23 @@ GIANT_DISK_SOUND = 0.35
 GIANT_DISK_ZONES = 16
 
 
-def make_giant_orbit_disk():
+def make_giant_orbit_disk(*, star_mass=1.):
     """Uniform annular disk on a giant planet's orbit. Same isothermal method."""
+    star_mass = _positive('Disk star mass', star_mass)
     zones = _uniform_zones(GIANT_DISK_ZONES, GIANT_DISK_INNER, GIANT_DISK_OUTER, GIANT_DISK_SIGMA)
-    assign_equilibrium(zones, 1., GIANT_DISK_SOUND)
+    assign_equilibrium(zones, star_mass, GIANT_DISK_SOUND)
     parameters = default_parameters(sound_speed=GIANT_DISK_SOUND, drag_enabled=True)
-    return zones, parameters, 1.
+    return zones, parameters, star_mass
 
 
-def disk_for_policy(policy):
+def disk_for_policy(policy, *, star_mass=1.):
     """Zones, parameters, and star mass for one stored drag disk. Zones are copies."""
     if policy.disk == 'annular':
-        setup = make_disk_setup(swarm_count=0, include_ready=False)
+        setup = make_disk_setup(swarm_count=0, include_ready=False, star_mass=star_mass)
     elif policy.disk == 'envelope':
-        setup = make_capture_setup(drag=True)
+        setup = make_capture_setup(drag=True, star_mass=star_mass)
     elif policy.disk == 'giant':
-        zones, parameters, star_mass = make_giant_orbit_disk()
+        zones, parameters, star_mass = make_giant_orbit_disk(star_mass=star_mass)
         return [replace(zone) for zone in zones], parameters, star_mass
     else:
         raise ValueError("Drag disk must be 'annular', 'envelope', or 'giant'.")

@@ -188,6 +188,27 @@ def test_build_runs_gas_dust_drag_with_a_collision_rule(tmp_path):
     assert '#84' not in playback['physics']['note']
 
 
+@pytest.mark.parametrize(('model', 'bounds'), [('annular', (.8, 2.4)), ('giant', (4.2, 6.4))])
+def test_build_records_effective_gas_disk_for_each_primary_mass(tmp_path, model, bounds):
+    from simulations.star_system.player import load_playback
+
+    _, path = _build(tmp_path, bodies=('sun', 'earth'), drag={'enabled': True, 'disk': model},
+                     variable={'parameter': 'mass', 'body': 'sun', 'start': 1., 'stop': 2., 'step': 1.})
+    playback = load_playback(path)
+    for mass, run in enumerate(playback['runs'], start=1):
+        disk = run['gas_disk']
+        assert disk['model'] == model
+        assert (disk['inner_au'], disk['outer_au']) == bounds
+        assert disk['primary_id'] == 'sun'
+        assert disk['star_mass'] == mass
+        assert disk['potential'] == 'fixed_point_mass'
+        assert disk['sound_speed_au_per_year'] > 0
+    note = playback['physics']['note']
+    assert f'gas drag {model} ({bounds[0]}–{bounds[1]} AU)' in note
+    assert 'fixed point-mass potential' in note
+    assert '1–2 solar masses across the sweep' in note
+
+
 def test_build_runs_collision_drag_and_tides_in_three_dimensions(tmp_path):
     playback, _output = _build(
         tmp_path, dimensions=3, bodies=('sun', 'earth'), collision='speed_angle',

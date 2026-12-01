@@ -23,13 +23,25 @@ def formation_metadata(experiment):
         'common_state': asdict(experiment.samples[branch_index - 1]),
         'changed_state': asdict(experiment.samples[branch_index]),
     }
-    return {
+    metadata = {
         'branch_point': branch_point,
         'assumptions': list(experiment.assumptions),
         'provenance': provenance,
         'formation_events': [asdict(event) for event in experiment.events],
         'removed_bodies': [asdict(body) for body in experiment.removed.values()],
     }
+    if experiment.drag_policy.enabled:
+        primary = next(body for body in experiment.samples[0].bodies if body.kind == 'star')
+        metadata['gas_disk'] = {
+            'model': experiment.drag_policy.disk,
+            'inner_au': float(experiment.zones[0].r_inner),
+            'outer_au': float(experiment.zones[-1].r_outer),
+            'primary_id': primary.id,
+            'star_mass': float(experiment.drag_star_mass),
+            'potential': 'fixed_point_mass',
+            'sound_speed_au_per_year': float(experiment.drag_parameters.sound_speed),
+        }
+    return metadata
 
 
 def formation_run(experiment):

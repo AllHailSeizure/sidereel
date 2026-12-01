@@ -56,6 +56,8 @@ def load_playback(source):
         document = dict(source)
     else:
         raise ValueError('Playback must be a .sidereel path or a document.')
+    authored = document.get('experiment')
+    authored = authored if isinstance(authored, dict) else {}
     if document.get('schema') == 'sidereel-playback-v2':
         worlds = document.get('worlds')
         if type(worlds) is not list or not worlds:
@@ -66,6 +68,11 @@ def load_playback(source):
         document['worlds'] = worlds
         names = set()
         values = None
+        authored_worlds = authored.get('worlds')
+        if not isinstance(authored_worlds, list):
+            authored_worlds = []
+        authored_worlds = {world['name']: world for world in authored_worlds
+                           if isinstance(world, dict) and isinstance(world.get('name'), str)}
         for world in worlds:
             if not isinstance(world, dict) or not isinstance(world.get('name'), str) or not world['name'].strip():
                 raise ValueError('Each recorded world needs a name.')
@@ -75,6 +82,7 @@ def load_playback(source):
             load_playback(dict(document, schema=PLAYBACK_SCHEMA, runs=world.get('runs')))
             for run in world['runs']:
                 run['physics'] = world.get('physics', run.get('physics', {}))
+                _legacy_gas_disk(run, authored_worlds.get(world['name'], {}))
             member_values = [run.get('variable') for run in world['runs']]
             if values is not None and member_values != values:
                 raise ValueError('Worlds must record the same variable values in the same order.')
@@ -89,6 +97,7 @@ def load_playback(source):
     document['runs'] = runs
     for run in runs:
         run.setdefault('physics', document.get('physics', {}))
+        _legacy_gas_disk(run, authored)
         if run.get('status') not in ('complete', 'halted', 'cancelled', 'stopped', 'running'):
             raise ValueError('Each run needs a status of complete, halted, cancelled, stopped, or running.')
         samples = run.get('samples')
@@ -101,6 +110,21 @@ def load_playback(source):
             if not rows or len(rows) != len(sample['ids']) or len(rows[0]) not in (2, 3):
                 raise ValueError('Sample positions must align with ids and have two or three components.')
     return document
+
+
+def _legacy_gas_disk(run, authored):
+    """Recover the profile from the embedded experiment when no disk state was recorded."""
+    physics = run.get('physics')
+    if 'gas_disk' in run or not isinstance(physics, dict) or not physics.get('gas_dust_drag'):
+        return
+    authored_physics = authored.get('physics')
+    if not isinstance(authored_physics, dict):
+        return
+    drag = authored_physics.get('gas_dust_drag')
+    if drag is True:
+        run['physics'] = dict(physics, gas_disk_model='annular')
+    elif isinstance(drag, dict) and drag.get('enabled') is True and drag.get('disk') in ('annular', 'giant'):
+        run['physics'] = dict(physics, gas_disk_model=drag['disk'])
 
 
 def equal_time(run):
