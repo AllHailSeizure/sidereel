@@ -51,6 +51,9 @@ Event times use the recorded samples, without interpolation; each body logs at
 most one escape per run. An open scan waiting for escape can therefore reach its
 run limit when each run starts unbound.
 
+Both watches include massless tracers as bodies that can be captured or escape.
+Hosts must have positive mass.
+
 An explicit `stop_on_contact` ends the run at the first surface contact found
 by the swept solver. The run records status `stopped` and a native `stop` event
 with the physical time and both `parent_ids`. Calculation-backed runs store
