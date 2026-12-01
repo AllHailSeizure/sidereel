@@ -125,10 +125,12 @@ def test_qt_names_each_scenario_value_and_styles_event_links(tmp_path):
     from simulations.star_system.player_window import PlayerShell
     app = QApplication.instance() or QApplication([])
     runs = [_run(i, variable=dict(body='visitor', parameter='mass', value=value),
-                 events=[dict(kind='capture', time=.25, bodies=['visitor', 'sun'], message='Captured by Sun')])
+                 events=[dict(kind='capture', time=.25, bodies=['visitor', 'sun'], message='Captured by Sun'),
+                         dict(kind='capture', time=.25, bodies=['visitor', 'jupiter'], message='Captured by Jupiter')])
             for i, value in enumerate((5e-7, 1e-6))]
     experiment = dict(worlds=[dict(name='+ Tides', bodies=dict(new=[dict(id='visitor', name='Visitor', mass=1e-6)]))])
     for run in runs:
+        run['bodies'][0]['name'] = 'Sun'
         run['bodies'].append(dict(id='visitor', name='Visitor'))
     path = tmp_path / 'names.sidereel'
     path.write_text(json.dumps(dict(schema='sidereel-playback-v2', experiment=experiment,
@@ -141,10 +143,11 @@ def test_qt_names_each_scenario_value_and_styles_event_links(tmp_path):
         title = '+ Tides @ 50% Visitor mass'
         assert window.world_labels[0].text() == title
         assert window.world_labels[0].toolTip() == title
-        line = 'Visitor • 0.25 yr • ' + title
+        line = 'Visitor captured by Sun • 0.25 yr • ' + title
         assert window.event_menu.actions()[0].text() == line
         browser = window.inspection_pages['Captures']
         assert line in browser.toPlainText()
+        assert 'Visitor captured by Jupiter • 0.25 yr • ' + title in browser.toPlainText()
         cursor = browser.document().find('Visitor')
         cursor.movePosition(QTextCursor.MoveOperation.Right, QTextCursor.MoveMode.KeepAnchor, 1)
         assert cursor.charFormat().foreground().color().name() == '#e6c36a'

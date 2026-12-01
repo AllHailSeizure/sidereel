@@ -317,7 +317,7 @@ def test_capture_records_one_unbound_to_bound_pair(pair_ids, masses, captured, h
     frames = [SimpleNamespace(
         time=index * 0.25, body_ids=('sun', *pair_ids),
         body_specs=tuple(SimpleNamespace(name=names[key]) for key in ('sun', *pair_ids)),
-        masses=np.array([0., *masses]) / G,
+        masses=np.array([1., *masses]) / G,
         r=np.array([[100., 0.], [0., 0.], [1., 0.]]),
         v=np.array([[0., 0.], [0., 0.], [speed, 0.]]), events=(),
     ) for index, speed in enumerate((2, 2, 0.5, 2, 0.5))]
@@ -331,6 +331,67 @@ def test_capture_records_one_unbound_to_bound_pair(pair_ids, masses, captured, h
     assert collect_watch_events(
         frames, ('capture',), status='complete', reason='',
         user_collision='none', primary_id='sun') == expected
+
+
+def _capture_frames(samples):
+    from types import SimpleNamespace
+
+    from simulations.star_system.core import G
+    from simulations.star_system.experiment_file import _FormationView
+
+    # These masses and the star-planet separation put Jupiter's Hill radius
+    # at 1 AU. The visitor's displacement is along the third axis.
+    return [
+        _FormationView(SimpleNamespace(time=time, bodies=(
+            SimpleNamespace(id='sun', name='Sun', mass=10 / G,
+                            r=(0., 0., 0.), v=(0., 0., 0.)),
+            SimpleNamespace(id='jupiter', name='Giant', mass=.03 / G,
+                            r=(10., 0., 0.), v=(0., 0., 0.)),
+            SimpleNamespace(id='visitor', name='Passing Visitor', mass=.001 / G,
+                            r=(10., 0., distance), v=(speed, 0., 0.)),
+        )))
+        for time, distance, speed in samples
+    ]
+
+
+@pytest.mark.parametrize(('distance', 'speed', 'expected_host', 'host_name'), [
+    (.5, .05, 'jupiter', 'Giant'),  # Inside the Hill sphere and bound to both in energy.
+    (1.5, .05, 'sun', 'Sun'),  # Outside the Hill sphere, with negative energy relative to both.
+    (.5, .5, 'sun', 'Sun'),  # Inside the Hill sphere, with positive planet-relative energy.
+])
+def test_capture_requires_hill_membership_and_negative_energy(distance, speed, expected_host, host_name):
+    from simulations.star_system.experiment_file import _trajectory_watch
+
+    frames = _capture_frames([(0., .5, 2.), (1., distance, speed)])
+    assert _trajectory_watch(frames, {'capture'}, 'sun') == [{
+        'time': 1., 'kind': 'capture', 'bodies': ['visitor', expected_host],
+        'message': f'Passing Visitor captured by {host_name}',
+    }]
+
+
+@pytest.mark.parametrize(('first_distance', 'second_distance', 'expected_hosts'), [
+    (1.5, .5, ['sun', 'jupiter']),
+    (.5, 1.5, ['jupiter', 'sun']),
+])
+def test_capture_allows_a_later_host_transfer(first_distance, second_distance, expected_hosts):
+    from simulations.star_system.experiment_file import _trajectory_watch
+
+    frames = _capture_frames([
+        (0., .5, 2.), (1., first_distance, .05), (2., second_distance, .05),
+        (3., first_distance, .05),
+    ])
+    events = _trajectory_watch(frames, {'capture'}, 'sun')
+    assert [(event['time'], event['bodies']) for event in events] == [
+        (time, ['visitor', host]) for time, host in enumerate(expected_hosts, start=1)
+    ]
+
+
+def test_capture_uses_one_host_across_samples_with_the_same_time():
+    from simulations.star_system.experiment_file import _trajectory_watch
+
+    frames = _capture_frames([(0., .5, 2.), (1., 1.5, .05), (1., .5, .05)])
+    events = _trajectory_watch(frames, {'capture'}, 'sun')
+    assert [(event['time'], event['bodies']) for event in events] == [(1., ['visitor', 'jupiter'])]
 
 
 def test_build_open_scan_stops_at_max_runs_when_the_condition_is_absent(tmp_path):

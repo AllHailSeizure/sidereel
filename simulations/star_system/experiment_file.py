@@ -25,6 +25,8 @@ import os
 import sys
 import tempfile
 from dataclasses import dataclass, replace
+from itertools import groupby
+from operator import attrgetter
 from pathlib import Path
 
 import numpy as np
@@ -354,9 +356,9 @@ def collect_watch_events(frames, watch, *, status, reason, user_collision, prima
 
     Engine collision and tide events keep their own times. Escape is the first
     sample on which a previously bound body becomes unbound from the primary.
-    Capture records each initially unbound pair once when it becomes bound,
-    naming the lighter body as captured by the heavier host. Equal masses use
-    the lexicographically smaller body ID as the captured body.
+    Capture selects one host per body. A non-primary host requires both
+    Hill-sphere membership and negative specific energy, with the primary as
+    the fallback for bodies bound to it. Each newly bound pair is recorded once.
     """
     wanted = set(watch)
     found = []
@@ -1037,6 +1039,7 @@ class _FormationView:
     def __init__(self, sample):
         self.time = float(sample.time)
         self.body_ids = tuple(body.id for body in sample.bodies)
+        self.body_specs = sample.bodies
         self.masses = np.array([body.mass for body in sample.bodies], dtype=float)
         self.r = np.array([body.r for body in sample.bodies], dtype=float)
         self.v = np.array([body.v for body in sample.bodies], dtype=float)
@@ -1132,24 +1135,22 @@ def _engine_watch(event, wanted):
 
 
 def _trajectory_watch(frames, wanted, primary_id):
-    """Record escape transitions and one capture per unordered, initially unbound pair."""
+    """Record escape transitions and changes in sampled capture hosts."""
     if not wanted.intersection(('escape', 'capture')):
         return []
     found = []
     escaped = set()
     previous_bound = {}
-    baseline = {}
-    captured = set()
-    for frame in frames:
-        if primary_id not in frame.body_ids:
-            continue
-        primary = frame.body_ids.index(primary_id)
-        indexes = {body_id: index for index, body_id in enumerate(frame.body_ids)}
-        sampled_pairs = set()
-        for body_id, index in indexes.items():
-            if body_id == primary_id or frame.masses[index] <= 0:
+    seen_bodies = set()
+    bound_pairs = set()
+    for _, samples in groupby(frames, key=attrgetter('time')):
+        for frame in samples:
+            if 'escape' not in wanted or primary_id not in frame.body_ids:
                 continue
-            if 'escape' in wanted and body_id not in escaped:
+            primary = frame.body_ids.index(primary_id)
+            for index, body_id in enumerate(frame.body_ids):
+                if index == primary or frame.masses[index] <= 0 or body_id in escaped:
+                    continue
                 energy = _specific_energy(frame, primary, index)
                 # Escape requires a sampled bound-to-unbound transition, so an
                 # incoming unbound visitor is not an escape at first sight.
@@ -1158,47 +1159,75 @@ def _trajectory_watch(frames, wanted, primary_id):
                     previous_bound[body_id] = energy < 0
                 if energy is not None and was_bound and energy >= 0:
                     escaped.add(body_id)
+                    names = system_names(frame)
                     found.append({
                         'time': float(frame.time),
                         'kind': 'escape',
                         'bodies': [body_id],
-                        'message': f'{system_names(frame)[body_id]} is unbound from {system_names(frame)[primary_id]}.',
+                        'message': f'{names[body_id]} is unbound from {names[primary_id]}.',
                     })
-            if 'capture' not in wanted:
+
+        # Event phases may share a time. Use the final state at that time to
+        # assign a single capture host even across a discontinuity.
+        if 'capture' not in wanted or primary_id not in frame.body_ids:
+            continue
+        primary = frame.body_ids.index(primary_id)
+        for captured_id, host_id in _capture_hosts(frame, primary):
+            pair = frozenset((captured_id, host_id))
+            if pair in bound_pairs:
                 continue
-            for other_id, other in indexes.items():
-                if other_id == body_id or frame.masses[other] <= 0:
-                    continue
-                key = tuple(sorted((body_id, other_id)))
-                if key in sampled_pairs:
-                    continue
-                sampled_pairs.add(key)
-                energy = _specific_energy(frame, other, index)
-                if energy is None:
-                    continue
-                bound = energy < 0
-                if key not in baseline:
-                    baseline[key] = bound
-                    continue
-                if key not in captured and not baseline[key] and bound:
-                    captured.add(key)
-                    captured_id, host_id = sorted(
-                        key, key=lambda item: (frame.masses[indexes[item]], item))
-                    found.append({
-                        'time': float(frame.time),
-                        'kind': 'capture',
-                        'bodies': [captured_id, host_id],
-                        'message': f'{system_names(frame)[captured_id]} captured by {system_names(frame)[host_id]}',
-                    })
+            bound_pairs.add(pair)
+            if captured_id not in seen_bodies:
+                continue
+            names = system_names(frame)
+            found.append({
+                'time': float(frame.time),
+                'kind': 'capture',
+                'bodies': [captured_id, host_id],
+                'message': f'{names[captured_id]} captured by {names[host_id]}',
+            })
+        seen_bodies.update(frame.body_ids)
     return found
 
 
-def _specific_energy(frame, primary, secondary):
+def _capture_hosts(frame, primary):
+    """Yield the light-to-heavy binding with the lowest energy inside a Hill sphere."""
+    if frame.masses[primary] <= 0:
+        return
+    ranked = sorted(
+        (index for index, mass in enumerate(frame.masses) if mass > 0),
+        key=lambda index: (frame.masses[index], frame.body_ids[index]),
+    )
+    # Use the host's instantaneous distance from the primary for its Hill radius.
+    primary_mass = frame.masses[primary]
+    hill_radii = {
+        host: np.linalg.norm(frame.r[host] - frame.r[primary])
+        * (frame.masses[host] / (3 * primary_mass)) ** (1 / 3)
+        for host in ranked if host != primary
+    }
+    for position, body in enumerate(ranked):
+        heavier = ranked[position + 1:]
+        candidates = []
+        for host in heavier:
+            if host == primary:
+                continue
+            energy = _specific_energy(frame, host, body, max_distance=hill_radii[host])
+            if energy is not None and energy < 0:
+                candidates.append((energy, frame.body_ids[host]))
+        if candidates:
+            yield frame.body_ids[body], min(candidates)[1]
+        elif primary in heavier:
+            energy = _specific_energy(frame, primary, body)
+            if energy is not None and energy < 0:
+                yield frame.body_ids[body], frame.body_ids[primary]
+
+
+def _specific_energy(frame, primary, secondary, *, max_distance=math.inf):
     separation = frame.r[secondary] - frame.r[primary]
-    velocity = frame.v[secondary] - frame.v[primary]
     distance = float(np.linalg.norm(separation))
-    if distance == 0 or not math.isfinite(distance):
+    if not 0 < distance < max_distance:
         return None
+    velocity = frame.v[secondary] - frame.v[primary]
     mu = G * (float(frame.masses[primary]) + float(frame.masses[secondary]))
     energy = float(0.5 * np.dot(velocity, velocity) - mu / distance)
     if not math.isfinite(energy):

@@ -29,11 +29,20 @@ legacy Matplotlib controller or headless export described below.
 
 `sidereel experiment.sidereel` opens the player on a finished recording. The player reads the samples in the file. It does not call the integrator. `sidereel` with no file opens a home screen: the preset sweep files under `experiments/`, the `sidereel --build` command for the one you select, and **Open playback file**. A source `.json` is refused until `--build` has written the `.sidereel` file beside it.
 
-Capture watch events record each initially unbound two-body pair once when it
-becomes bound. The message is `{captured} captured by {host}` with display
-names, and the event's body IDs are ordered captured first, host second. The
-lighter body is captured; for equal masses, the lexicographically smaller body
-ID is captured.
+Capture watch events assign one host per body at each sampled time. A
+non-primary host must have negative two-body specific energy relative to the
+body and contain it inside its Hill sphere, calculated from the host's current
+distance to the primary. When multiple hosts qualify, the one with the lowest
+specific energy wins, with ties resolved by body ID. The primary is the
+fallback if the body has negative specific energy relative to it. The lighter
+body is captured. For equal masses, the lexicographically smaller body ID is
+captured.
+
+A body's first sample establishes its starting state. Each newly bound
+pair is recorded once, so a body can have capture events for different hosts at
+different times. The message and Inspector row show `{captured} captured by
+{host}` with display names. The event's body IDs are ordered captured first,
+host second.
 
 Escape watch events mark the first sampled transition from negative to nonnegative
 specific orbital energy relative to the primary. A visitor that starts unbound
