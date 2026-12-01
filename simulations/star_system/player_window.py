@@ -23,8 +23,9 @@ from .branding import STYLE, app_icon, apply_branding, create_splash
 from .display_names import display_name
 from .icons import ICON_SIZE, SCALE_ICONS, icon_button_size, panel_icon
 from .player import (
-    INNER_LIMIT_AU, OUTER_LIMIT_AU, OBSERVABLE_LABELS, OBSERVABLES, VIEW_CHOICES, Player, export_overlay_csv, export_overlay_png,
-    export_overlay_svg, export_split_gif, export_split_png, load_playback, render, run_caption, run_label, run_notes,
+    INNER_LIMIT_AU, OUTER_LIMIT_AU, OBSERVABLE_LABELS, OBSERVABLES, VIEW_CHOICES, VIEW_OVERLAY, Player,
+    export_overlay_csv, export_overlay_png, export_overlay_svg, export_split_gif, export_split_png,
+    load_playback, render, run_caption, run_label, run_notes,
 )
 from .preset_sweeps import PRESETS
 from .inspector import sections, flatten, event_line
@@ -690,7 +691,8 @@ class PlayerShell(QMainWindow):
             preview.playback = dict(self.player.playback, physics=world['physics'], runs=preview.runs)
             preview._comparison_key = None
             preview._comparison = None
-            preview.time = min(max(self.player.time, preview.current['time_start']), preview.current['time_end'])
+            if preview.view != VIEW_OVERLAY:
+                preview.time = min(max(self.player.time, preview.current['time_start']), preview.current['time_end'])
             # A sample ordinal belongs only to its world's recording.
             preview.sample_index = self.player.sample_index if preview.current is self.player.current else None
             scale_slot = self.focused_slot if self.world_mode == 'full' else slot

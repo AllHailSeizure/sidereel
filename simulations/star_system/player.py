@@ -1,13 +1,13 @@
-"""Play a finished ``.sidereel`` recording.
+"""Play a finished ``.sidereel`` recording without calling the integrator.
 
-The player selects recorded samples. It does not call the integrator. Sweep
-is the default: one top-down plot, no axis values, orbit trails as lines, and
-a shared clock. Overlay is optional.
-A third position component is dropped; that is the top-down projection, not a
-perspective render.
+Sweep selects recorded samples on a shared clock. Overlay compares sweep
+members at a common time, interpolating between compatible samples.
+Trajectories use the top-down projection.
 """
+from bisect import bisect_right
 import csv
 from copy import copy
+from dataclasses import dataclass
 import json
 import math
 from pathlib import Path
@@ -127,22 +127,12 @@ def _legacy_gas_disk(run, authored):
         run['physics'] = dict(physics, gas_disk_model=drag['disk'])
 
 
-def equal_time(run):
-    """A finished run can sit on the overlay with the others.
-
-    A halt, a cancellation, or any other status that is not complete is a
-    shorter member. A collision logged on a finished run is not that kind of
-    early end.
-    """
-    return run.get('status') == 'complete'
-
-
 def run_notes(run):
     """Collision marks, and an early-end mark when the recording itself stopped."""
     notes = []
     if run.get('status') == 'running':
         notes.append('Recorded calculation in progress (snapshot)')
-    elif not equal_time(run):
+    elif run.get('status') != 'complete':
         reason = (run.get('reason') or '').strip()
         status = run.get('status') or 'incomplete'
         notes.append(f'Ended early ({status}): {reason}' if reason else f'Ended early ({status})')
@@ -207,7 +197,7 @@ def playback_run_label(playback, run):
     """Resolve a recorded run's scenario for plots and still-image exports."""
     scenario = next((world['name'] for world in playback.get('worlds', [])
                      if any(member is run for member in world['runs'])),
-                    playback.get('source_name', playback.get('name', 'Recorded world')))
+                    playback.get('source_name') or playback.get('name') or 'Recorded world')
     return run_label(scenario, run, playback.get('experiment'))
 
 
@@ -403,7 +393,7 @@ def _distance_mode(player):
 
 def _render(player, figure):
     """Draw the current view onto ``figure``. Comparison splits Sweep or the inner/outer split."""
-    if player.comparing:
+    if player.comparing and player.view != VIEW_OVERLAY:
         start, end = player.interval()
         player.time = min(max(player.time, start), end)
         player.comparison().seek(player.time)
@@ -435,9 +425,6 @@ def _render(player, figure):
                 trail.set_xlabel('')
                 trail.set_ylabel('')
             figure.subplots_adjust(left=0.12, right=0.96, bottom=0.24)
-            for text in list(figure.texts):
-                if text.get_gid() == 'duration':
-                    text.remove()
         return
     if player.view == VIEW_INNER_OUTER:
         _split(figure, player.current, _shown_time(player.current, player.time),
@@ -470,7 +457,7 @@ def _render(player, figure):
 
 def render(player, figure):
     from .observatory import carriers
-    if player.sample_index is None or player.comparing:
+    if player.sample_index is None or player.comparing or player.view == VIEW_OVERLAY:
         _render(player, figure)
     else:
         preview = copy(player)
@@ -510,45 +497,69 @@ def export_split_png(player, path):
 
 
 def export_overlay_csv(player, path):
-    """Export primary-relative samples from every recorded world and member."""
+    """Export every native sample and the overlay selection for its member."""
     path = Path(path)
     with path.open('w', encoding='utf-8', newline='') as handle:
         writer = csv.writer(handle)
         writer.writerow([
             'run_index', 'status', 'equal_time', 'parameter', 'swept_body', 'swept_value',
-            'time_years', 'body_id', 'x_au', 'y_au', 'z_au', 'radius_au', 'speed_au_per_year', 'notes', 'world'])
-        recorded_runs = ((world['name'], run) for world in player.recorded_worlds for run in world['runs'])
-        for world_name, run in recorded_runs:
-            variable = run.get('variable') or {}
-            notes = ' | '.join(run_notes(run))
-            value = variable.get('value')
-            bodies = _bodies(run)
-            for sample in run['samples']:
-                primary = _primary_row(sample, bodies)
-                positions = _relative_positions(sample, primary)
-                velocities = _relative_velocities(sample, primary)
-                for index, body_id in enumerate(sample['ids']):
-                    position = positions[index]
-                    speed = ''
-                    if velocities is not None and index < len(velocities):
-                        speed = f'{np.linalg.norm(velocities[index]):.8g}'
-                    writer.writerow([
-                        run.get('index', ''),
-                        run.get('status', ''),
-                        'yes' if equal_time(run) else 'no',
-                        variable.get('parameter', ''),
-                        variable.get('body', ''),
-                        '' if value is None else f'{float(value):.8g}',
-                        f'{float(sample["time"]):.8g}',
-                        body_id,
-                        f'{position[0]:.8g}',
-                        f'{position[1]:.8g}',
-                        '' if len(position) == 2 else f'{position[2]:.8g}',
-                        f'{np.linalg.norm(position):.8g}',
-                        speed,
-                        notes,
-                        world_name,
-                    ])
+            'time_years', 'body_id', 'x_au', 'y_au', 'z_au', 'radius_au', 'speed_au_per_year', 'notes', 'world',
+            'row_type', 'sample_phase', 'comparison_time_years', 'comparison_method',
+            'comparison_sample_start_years', 'comparison_sample_end_years'])
+        for world in player.recorded_worlds:
+            when = _overlay_time(world['runs'], player.time)
+            for run in world['runs']:
+                _write_overlay_run(writer, world['name'], run, when)
+
+
+def _write_overlay_run(writer, world_name, run, when):
+    if run.get('status') != 'complete':
+        comparison, state = ('', 'excluded', '', ''), None
+    elif when is None:
+        comparison, state = ('', 'no shared interval', '', ''), None
+    else:
+        state = _overlay_state(run, when)
+        comparison = (when, state.method, state.source_time, state.next_time)
+    variable = run.get('variable') or {}
+    notes = ' | '.join(run_notes(run))
+    value = variable.get('value')
+    bodies = _bodies(run)
+
+    def write_sample(sample, row_type, equal_time):
+        primary = _primary_row(sample, bodies)
+        positions = _relative_positions(sample, primary)
+        velocities = _relative_velocities(sample, primary)
+        for index, body_id in enumerate(sample['ids']):
+            position = positions[index]
+            speed = ''
+            if velocities is not None and index < len(velocities):
+                speed = f'{np.linalg.norm(velocities[index]):.8g}'
+            writer.writerow([
+                run.get('index', ''),
+                run.get('status', ''),
+                'yes' if equal_time else 'no',
+                variable.get('parameter', ''),
+                variable.get('body', ''),
+                '' if value is None else f'{float(value):.8g}',
+                float(sample['time']),
+                body_id,
+                f'{position[0]:.8g}',
+                f'{position[1]:.8g}',
+                '' if len(position) == 2 else f'{position[2]:.8g}',
+                f'{np.linalg.norm(position):.8g}',
+                speed,
+                notes,
+                world_name,
+                row_type,
+                sample.get('phase'),
+                *comparison,
+            ])
+
+    for sample_index, sample in enumerate(run['samples']):
+        equal_time = state is not None and state.method == 'recorded' and sample_index == state.index
+        write_sample(sample, 'native', equal_time)
+    if state is not None and state.method != 'recorded':
+        write_sample(state.sample, 'comparison', state.method == 'interpolated')
 
 
 def export_split_gif(player, path):
@@ -608,6 +619,89 @@ def _comparison_split(figure, player):
     _draw_pair(axes[:, 1], right, _shown_time(right, player.time), 'Right · ' + playback_run_label(player.playback, right), player.body_color_overrides)
 
 
+@dataclass(frozen=True)
+class _OverlayState:
+    index: int
+    sample: dict
+    method: str
+    source_time: float
+    next_time: float | None = None
+
+
+def _overlay_time(runs, requested):
+    """Clamp the comparison clock to the intersection of completed recordings."""
+    completed = [run['samples'] for run in runs if run.get('status') == 'complete']
+    if completed:
+        start = max(float(samples[0]['time']) for samples in completed)
+        end = min(float(samples[-1]['time']) for samples in completed)
+        if start <= end:
+            return min(max(float(requested), start), end)
+    return None
+
+
+def _overlay_state(run, when):
+    samples = run['samples']
+    index = bisect_right(samples, when, key=lambda sample: float(sample['time'])) - 1
+    left = samples[index]
+    start = float(left['time'])
+    # At contact, choose the last frame at this epoch (the post-contact side).
+    # Approaching contact from below uses the first frame there, on the pre side.
+    if start == when:
+        return _OverlayState(index, left, 'recorded', start)
+    right = samples[index + 1]
+    end = float(right['time'])
+    bodies = _bodies(run)
+    left_primary = _primary_row(left, bodies)
+    right_primary = _primary_row(right, bodies)
+    if (set(left['ids']) != set(right['ids']) or len(left['r'][0]) != len(right['r'][0])
+            or left['ids'][left_primary] != right['ids'][right_primary]
+            or left.get('phase') == 'pre' or right.get('phase') in ('post', 'branch')
+            or _unbracketed_contact(run, start, right)):
+        return _OverlayState(index, left, 'held', start)
+
+    fraction = (when - start) / (end - start)
+    right_rows = {body_id: row for row, body_id in enumerate(right['ids'])}
+    order = [right_rows[body_id] for body_id in left['ids']]
+
+    def interpolate(first, second):
+        return first + fraction * (second[order] - first)
+
+    # Interpolate primary-relative vectors so a large coordinate offset does
+    # not consume the precision of the interpolated orbit.
+    positions = interpolate(_relative_positions(left, left_primary), _relative_positions(right, right_primary))
+    before_v = _relative_velocities(left, left_primary)
+    after_v = _relative_velocities(right, right_primary)
+    velocities = None
+    if before_v is not None and after_v is not None and before_v.shape == after_v.shape and len(before_v) == len(positions):
+        velocities = interpolate(before_v, after_v).tolist()
+    sample = dict(left, time=when, phase=None, r=positions.tolist(), v=velocities)
+    return _OverlayState(index, sample, 'interpolated', start, end)
+
+
+def _unbracketed_contact(run, start, right):
+    """Older recordings may log a discontinuity without its before/after frames."""
+    end = float(right['time'])
+    # A pre-contact sample at the upper endpoint still brackets the incoming side.
+    upper_bound = math.nextafter(end, -math.inf) if right.get('phase') == 'pre' else end
+    return any(start < float(event['time']) <= upper_bound
+               for field in ('events', 'collision_events', 'formation_events')
+               for event in run.get(field) or ()
+               if 'time' in event and event.get('kind') in (*_COLLISION_KINDS, 'merge', 'stellar_merger', 'stop'))
+
+
+def _overlay_label(player, run, state):
+    label = playback_run_label(player.playback, run)
+    if state.method == 'interpolated':
+        label += f' · interpolated from {state.source_time:.9g}–{state.next_time:.9g} yr'
+    elif state.method == 'held':
+        label += f' · held at {state.source_time:.9g} yr'
+    elif state.sample.get('phase') in ('pre', 'post'):
+        label += ' · after contact' if state.sample['phase'] == 'post' else ' · before contact'
+    if player.observable == 'speed' and not state.sample.get('v'):
+        label += ' · speed unavailable'
+    return label
+
+
 def _overlay(figure, player):
     from .panel_visuals import body_color
     if player.observable == 'trajectory':
@@ -622,36 +716,49 @@ def _overlay(figure, player):
     trail_axis.set_xlabel('AU', color=MUTED)
     trail_axis.set_ylabel('AU', color=MUTED)
     excluded = []
+    when = _overlay_time(player.runs, player.time)
     total = max(len(player.runs) - 1, 1)
     labeled = False
     for index, run in enumerate(player.runs):
-        if not equal_time(run):
+        if run.get('status') != 'complete':
             excluded.append(playback_run_label(player.playback, run))
+            continue
+        if when is None:
             continue
         color = _run_color(index, total)
         first = True
-        when = _shown_time(run, player.time)
+        state = _overlay_state(run, when)
+        samples = run['samples'][:state.index + 1]
+        if state.method == 'interpolated':
+            samples.append(state.sample)
+        through = dict(run, samples=samples)
+        bodies = _bodies(run)
+        label = _overlay_label(player, run, state)
+        endpoint_time = float(state.sample['time'])
         for body_id in _plot_ids(run):
-            xs, ys, _times = _series(run, when, body_id)
-            if len(xs) < 1:
+            xs, ys, times = _series(through, when, body_id)
+            if not xs:
                 continue
-            bodies = _bodies(run)
             kind = (bodies.get(body_id) or {}).get('kind')
             name = display_name(body_id, bodies)
             chosen = (body_color(body_id, color, player.body_color_overrides, name=name)
                       if name in player.body_color_overrides else color)
+            endpoint = body_id in state.sample['ids'] and times[-1] == endpoint_time
             trail_axis.plot(xs, ys, color=chosen, linewidth=0.45 if kind == 'particle' else 1.25,
-                            label=playback_run_label(player.playback, run) if first else None, solid_capstyle='round')
+                            label=label if first else None, solid_capstyle='round',
+                            marker='.' if endpoint else None, markevery=[-1])
             first = False
             labeled = True
         if scalar_axis is not None:
             for body_id in _observable_ids(run):
-                times, values = _scalar(run, when, body_id, player.observable)
+                times, values = _scalar(through, when, body_id, player.observable)
                 if times:
-                    name = display_name(body_id, _bodies(run))
+                    name = display_name(body_id, bodies)
                     chosen = (body_color(body_id, color, player.body_color_overrides, name=name)
                               if name in player.body_color_overrides else color)
-                    scalar_axis.plot(times, values, color=chosen, linewidth=1.15)
+                    endpoint = body_id in state.sample['ids'] and times[-1] == endpoint_time
+                    scalar_axis.plot(times, values, color=chosen, linewidth=1.15,
+                                     marker='.' if endpoint else None, markevery=[-1])
     if labeled:
         legend = trail_axis.legend(frameon=False, fontsize=8)
         for text in legend.get_texts():
@@ -659,15 +766,15 @@ def _overlay(figure, player):
     if excluded:
         trail_axis.text(0.02, 0.02, 'Not an equal-time result:\n' + '\n'.join(excluded),
                         transform=trail_axis.transAxes, color=NOTE, fontsize=8, va='bottom')
-    trail_axis.set_title('Overlay', color=GOLD, fontsize=13)
+    title = 'Overlay · no shared recorded time' if when is None else f'Overlay · shared time {when:.9g} yr'
+    if when is not None and when != player.time:
+        title += f' (playhead {player.time:.9g} yr)'
+    trail_axis.set_title(title, color=GOLD, fontsize=13)
     if scalar_axis is not None:
         _style_dark(scalar_axis, axes_values=True)
         scalar_axis.set_xlabel('yr', color=MUTED)
         scalar_axis.set_ylabel('AU' if player.observable == 'radius' else 'AU/yr', color=MUTED)
         scalar_axis.set_title(OBSERVABLE_LABELS[player.observable], color=DURATION, fontsize=11)
-    else:
-        figure.text(0.5, 0.02, _duration_text(player.current, player.time), ha='center', va='bottom',
-                    color=DURATION, fontsize=11, gid='duration')
 
 
 def _split(figure, run, time, title, overrides=None):
@@ -741,7 +848,7 @@ def _style_dark(axis, *, axes_values):
 def _duration_text(run, time):
     shown = _shown_time(run, time)
     text = f'Duration {shown:.4g} yr'
-    if not equal_time(run):
+    if run.get('status') != 'complete':
         text += ' · incomplete'
     return text
 
