@@ -39,6 +39,7 @@ from .model import (
     FORMATION_COLLISION_MODES, SPEED_ANGLE_VERSION, BodySpec, DragPolicy, InitialBody, InitialSetup,
     RelativisticPolicy, StellarMassLossPolicy, TidalPolicy,
 )
+from .outside_pulls import FLYBY_MODEL, TIDE_MODEL, AttachedOutsidePulls, Flyby, parse_outside_pulls
 from .persistence import SOLVER_BUILD, setup_digest
 from .playback import Playback
 from .recording import RecordedRun
@@ -125,7 +126,7 @@ _DOCUMENT_KEYS = ('schema', 'id', 'model', 'name', 'time', 'dt', 'ejection_radiu
                   'removed', 'events', 'samples')
 _OPTIONAL_DOCUMENT_KEYS = (
     'adaptive', 'dt_max', 'dt_min', 'dimensions', 'tides', 'drag',
-    'body_detail', 'relativistic_corrections', 'stellar_mass_loss', 'stellar_wind_exposure')
+    'body_detail', 'relativistic_corrections', 'stellar_mass_loss', 'stellar_wind_exposure', 'outside_pulls')
 _COLLISION_MODEL_IDS = (COLLISION_MODEL_ID, SPEED_ANGLE_VERSION, IGNORE_CONTACT_ID, STOP_ON_CONTACT_ID)
 
 
@@ -1376,6 +1377,13 @@ class FormationExperiment:
                 fields['stellar_wind_exposure'] = {
                     body_id: {'initial_mass': _num(initial_mass), 'exposure': _num(exposure)}
                     for body_id, initial_mass, exposure in self.prepared.stellar_wind_exposure}
+        outside = self.prepared.system.external_acceleration
+        if isinstance(outside, AttachedOutsidePulls):
+            fields['outside_pulls'] = {
+                'galactic_tide': TIDE_MODEL, 'flyby_model': None if outside.policy.seed is None else FLYBY_MODEL,
+                'policy': outside.policy.document(), 'time_origin_years': _num(outside.time_origin_years),
+                'flybys': [flyby.document() for flyby in outside.flybys],
+            }
         if self.drag_policy.enabled:
             fields['drag'] = {
                 'enabled': True, 'version': self.drag_policy.version, 'disk': self.drag_policy.disk,
@@ -1570,6 +1578,33 @@ def _wind_exposure_from_document(value, active, policy):
     return tuple(restored)
 
 
+def _outside_pulls_from_document(value):
+    _object(value, ('galactic_tide', 'flyby_model', 'policy', 'time_origin_years', 'flybys'), 'Checkpoint outside pulls')
+    policy = parse_outside_pulls(value['policy'])
+    if policy is None or value['galactic_tide'] != TIDE_MODEL:
+        raise ValueError('Unsupported checkpoint galactic tide.')
+    flyby_model = None if policy.seed is None else FLYBY_MODEL
+    if value['flyby_model'] != flyby_model:
+        raise ValueError('Checkpoint flyby model must match the outside-pulls policy.')
+    flybys = tuple(_flyby_from_document(item) for item in _list(value['flybys'], 'Checkpoint flybys'))
+    if policy.seed is None and flybys:
+        raise ValueError('Checkpoint flybys require a seeded outside-pulls policy.')
+    return AttachedOutsidePulls(policy, flybys, _finite_number(value['time_origin_years'], 'Flyby time origin'))
+
+
+def _flyby_from_document(value):
+    _object(value, ('time_years', 'closest_approach_au', 'speed_au_per_year', 'mass_solar',
+                    'impact_au', 'velocity_au_per_year'), 'Checkpoint flyby')
+    time = _finite_number(value['time_years'], 'Flyby time')
+    closest = _finite_number(value['closest_approach_au'], 'Flyby closest approach')
+    impact = _vector(value['impact_au'], 'Flyby impact')
+    velocity = _vector(value['velocity_au_per_year'], 'Flyby velocity')
+    if time < 0 or closest < 0 or len(impact) != 3 or len(velocity) != 3:
+        raise ValueError('A checkpoint flyby needs a nonnegative time and distance and three-dimensional vectors.')
+    return Flyby(time, closest, _positive('Flyby speed', value['speed_au_per_year']),
+                 _positive('Flyby mass', value['mass_solar']), impact, velocity)
+
+
 def _restore_drag(experiment, value):
     from .gas_dust import DiskParameters, Zone, default_parameters
     zones = []
@@ -1695,6 +1730,10 @@ def _experiment_from_document(document):
     if motion is not None and motion.level == 'spin' and dimension != 3:
         from .body_detail import SPIN_NEEDS_3D
         raise ValueError(SPIN_NEEDS_3D)
+    if 'outside_pulls' in document:
+        if dimension != 3:
+            raise ValueError('Checkpoint outside pulls require a three-dimensional system.')
+        system.external_acceleration = _outside_pulls_from_document(document['outside_pulls'])
     if 'dimensions' in document:
         stated = document['dimensions']
         if type(stated) is not int or isinstance(stated, bool) or stated != dimension:

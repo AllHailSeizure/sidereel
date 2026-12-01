@@ -50,6 +50,7 @@ is its own sequence. One sequence is one draw, not a general rate.
 """
 import math
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 
@@ -269,49 +270,37 @@ def make_acceleration(flybys=()):
     Sun. A passer is placed relative to that same body. The primary feels no
     self-tide, and it does feel the passer.
     """
-    scheduled = tuple(flybys)
-
-    def acceleration(system):
-        position = np.asarray(system.r, dtype=float)
-        if position.ndim != 2 or position.shape[1] != 3:
-            raise ValueError(
-                'Outside pulls are a three-dimensional galactic field for very wide orbits. This state is planar.')
-        primary = int(np.argmax(system.masses))
-        acc = galactic_tide_acceleration(position - position[primary])
-        if scheduled:
-            star = position[primary]
-            when = float(system.time)
-            for flyby in scheduled:
-                passer = (
-                    star
-                    + np.asarray(flyby.impact_au, dtype=float)
-                    + np.asarray(flyby.velocity_au_per_year, dtype=float) * (when - flyby.time_years)
-                )
-                delta = passer - position
-                dist2 = np.einsum('ij,ij->i', delta, delta)
-                if not np.isfinite(dist2).all() or np.any(dist2 <= 0.0):
-                    raise ValueError(
-                        'A passing star reached an unresolved separation. '
-                        'The straight-line flyby is an external force, not a collision, '
-                        'and this step cannot represent the encounter.')
-                dist = np.sqrt(dist2)
-                acc = acc + (G * flyby.mass_solar) * delta / (dist2 * dist)[:, None]
-        if not np.isfinite(acc).all():
-            raise ValueError('Outside pull produced a nonfinite acceleration. The state was not advanced.')
-        return acc
-
-    return acceleration
+    return partial(_acceleration, flybys=tuple(flybys), time_origin_years=0.)
 
 
-def attach(system, policy, run_index, duration_years):
-    """Attach this policy's force to ``system`` and return the flybys drawn for the run."""
-    if not isinstance(policy, OutsidePulls):
-        raise TypeError('Outside pulls need an OutsidePulls policy.')
-    flybys = ()
-    if policy.seed is not None:
-        flybys = draw_encounters(policy.seed, run_index, duration_years)
-    system.external_acceleration = make_acceleration(flybys)
-    return flybys
+def _acceleration(system, flybys, time_origin_years):
+    position = np.asarray(system.r, dtype=float)
+    if position.ndim != 2 or position.shape[1] != 3:
+        raise ValueError(
+            'Outside pulls are a three-dimensional galactic field for very wide orbits. This state is planar.')
+    primary = int(np.argmax(system.masses))
+    acc = galactic_tide_acceleration(position - position[primary])
+    if flybys:
+        star = position[primary]
+        when = float(system.time) - time_origin_years
+        for flyby in flybys:
+            passer = (
+                star
+                + np.asarray(flyby.impact_au, dtype=float)
+                + np.asarray(flyby.velocity_au_per_year, dtype=float) * (when - flyby.time_years)
+            )
+            delta = passer - position
+            dist2 = np.einsum('ij,ij->i', delta, delta)
+            if not np.isfinite(dist2).all() or np.any(dist2 <= 0.0):
+                raise ValueError(
+                    'A passing star reached an unresolved separation. '
+                    'The straight-line flyby is an external force, not a collision, '
+                    'and this step cannot represent the encounter.')
+            dist = np.sqrt(dist2)
+            acc = acc + (G * flyby.mass_solar) * delta / (dist2 * dist)[:, None]
+    if not np.isfinite(acc).all():
+        raise ValueError('Outside pull produced a nonfinite acceleration. The state was not advanced.')
+    return acc
 
 
 @dataclass(frozen=True)
@@ -326,6 +315,29 @@ class OutsidePulls:
 
     def document(self):
         return {'flybys': None if self.seed is None else {'seed': self.seed}}
+
+
+@dataclass(frozen=True)
+class AttachedOutsidePulls:
+    """A built-in force with encounters timed from the system clock at attachment."""
+
+    policy: OutsidePulls
+    flybys: tuple[Flyby, ...]
+    time_origin_years: float
+
+    def __call__(self, system):
+        return _acceleration(system, self.flybys, self.time_origin_years)
+
+
+def attach(system, policy, run_index, duration_years):
+    """Attach the force and return flybys with times relative to attachment."""
+    if not isinstance(policy, OutsidePulls):
+        raise TypeError('Outside pulls need an OutsidePulls policy.')
+    flybys = ()
+    if policy.seed is not None:
+        flybys = draw_encounters(policy.seed, run_index, duration_years)
+    system.external_acceleration = AttachedOutsidePulls(policy, flybys, float(system.time))
+    return flybys
 
 
 def parse_outside_pulls(value):
