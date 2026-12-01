@@ -15,7 +15,11 @@ from .persistence import SOLVER_BUILD, _current_environment, setup_digest
 from .model import InitialSetup
 from .collisions import advance_prepared
 
-DEFAULT_MAX_BYTES = 256 * 1024 * 1024
+MIB = 1024 * 1024
+DEFAULT_MAX_BYTES = 256 * MIB
+RECORDING_BUDGET_REACHED = (
+    'Recording memory budget reached. Reduce duration or body/count settings, '
+    'increase sample stride, or choose a larger budget.')
 
 
 def playback_provenance(run):
@@ -95,7 +99,7 @@ class RecordedRun:
         }
 
 
-def frame_storage_bytes(frame):
+def recording_storage_bytes(value):
     """Conservative retained Python/NumPy storage, including immutable byte buffers.
 
     Shared definitions are charged again per frame, leaving margin rather than
@@ -114,12 +118,27 @@ def frame_storage_bytes(frame):
             return result + sys.getsizeof(getattr(value, '__dict__', {})) + sum(size(getattr(value, f.name)) for f in fields(value))
         if isinstance(value, Mapping):
             # MappingProxyType does not report the size of the wrapped dict.
-            return result + sys.getsizeof(dict(value)) + sum(size(k)+size(v) for k, v in value.items())
+            extra = 0 if isinstance(value, dict) else sys.getsizeof(dict(value))
+            return result + extra + sum(size(k)+size(v) for k, v in value.items())
         if isinstance(value, (tuple, list)):
             return result + sum(size(v) for v in value)
         return result
 
-    return size(frame) + 64  # frame-list/tuple slots and growth margin
+    return size(value) + 64  # container slots and growth margin
+
+
+def frame_storage_bytes(frame):
+    return recording_storage_bytes(frame)
+
+
+def check_recording_estimate(steps, stride, sample_bytes, max_bytes):
+    # Initial state, ordinary samples, and room for an off-stride terminal.
+    estimated = sample_bytes * (2 + (steps + stride - 1)//stride)
+    if estimated > max_bytes:
+        raise ValueError(f'Estimated recording storage {estimated/MIB:.2f} MiB exceeds '
+                         f'{max_bytes/MIB:.2f} MiB available. Reduce duration or body/count settings, '
+                         'increase sample stride, or choose a larger recording budget.')
+    return estimated
 
 
 class Calculation:
@@ -128,12 +147,13 @@ class Calculation:
     A checkpoint is kept for every accepted whole step, even off the output
     stride, so cancellation/halting always includes the last valid state.
     """
-    def __init__(self, setup, request, *, force_verlet=False):
+    def __init__(self, setup, request, *, force_verlet=False, observe_frame=None):
         self.request = request
         self.source_setup = setup
         self.prepared = build_system(setup)
         self.adaptive = setup.adaptive
         self._force_verlet = force_verlet
+        self._observe_frame = observe_frame
         self.dt_max = float(self.prepared.system.dt)
         # A Yoshida macro that fails its own mid-step check is retried smaller.
         # The cap climbs back through the shared growth rule after a step lands.
@@ -155,12 +175,11 @@ class Calculation:
         self._frames = [self._checkpoint]
         self._checkpoint_bytes = frame_storage_bytes(self._checkpoint) + 256
         self._bytes = self._checkpoint_bytes
-        # Reserve an off-stride terminal checkpoint as well as all output samples.
-        self.estimated_bytes = self._bytes * (2 + math.ceil(self.total_steps/request.sample_stride))
-        if self.estimated_bytes > request.max_bytes:
-            raise ValueError(f'Estimated recording storage {self.estimated_bytes/1048576:.2f} MiB exceeds '
-                             f'{request.max_bytes/1048576:.2f} MiB. Reduce duration or body/count settings, '
-                             'increase sample stride, or choose a larger recording budget.')
+        self.estimated_bytes = check_recording_estimate(
+            self.total_steps, request.sample_stride, self._bytes, request.max_bytes)
+        self.budget_exhausted = False
+        if self._observe_frame is not None:
+            self._observe_frame(self._checkpoint)
 
     @property
     def done(self):
@@ -251,8 +270,8 @@ class Calculation:
                     body_ids=previous.body_ids,
                     body_specs=previous.body_specs, events=previous.events, reference_ids=previous.reference_ids)
                 self.prepared.system.detail = detail_before
-                self._finish('halted', 'Recording memory budget reached. Reduce duration or body/count settings, '
-                             'increase sample stride, or choose a larger budget. Last accepted step retained.')
+                self.budget_exhausted = True
+                self._finish('halted', f'{RECORDING_BUDGET_REACHED} Last accepted step retained.')
                 break
             for frame in additions:
                 self._frames.append(frame)
@@ -265,6 +284,10 @@ class Calculation:
             if sampled:
                 self._frames.append(candidate)
                 self._bytes += candidate_bytes
+            if self._observe_frame is not None:
+                for frame in outcome.event_frames:
+                    self._observe_frame(frame)
+                self._observe_frame(candidate)
             if outcome.stopped:
                 self._finish('stopped', candidate.events[-1].message)
                 break

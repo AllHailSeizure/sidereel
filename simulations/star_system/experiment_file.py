@@ -25,8 +25,6 @@ import os
 import sys
 import tempfile
 from dataclasses import asdict, dataclass, replace
-from itertools import groupby
-from operator import attrgetter
 from pathlib import Path
 
 import numpy as np
@@ -40,7 +38,9 @@ from .model import (
     MASS_LOSS_RATE_PER_YEAR, BodySpec, DragPolicy, InitialBody, InitialSetup, PropertySource,
     RelativisticPolicy, StellarMassLossPolicy, TidalPolicy,
 )
-from .recording import Calculation, CalculationRequest
+from .recording import (
+    DEFAULT_MAX_BYTES, MIB, RECORDING_BUDGET_REACHED, Calculation, CalculationRequest, recording_storage_bytes,
+)
 from .outside_pulls import attach, parse_outside_pulls, playback_report, run_document
 from .tides import TideEvent
 
@@ -70,6 +70,7 @@ _DOCUMENT_KEYS = ('schema', 'dimensions', 'bodies', 'physics', 'experiment')
 _BODY_KEYS = ('catalog', 'new')
 _PHYSICS_KEYS = ('collision', 'tides', 'gas_dust_drag', 'relativistic_corrections', 'stellar_mass_loss', 'outside_pulls', 'body_detail', 'lasting_tides')
 _EXPERIMENT_KEYS = ('independent_variable', 'fixed_duration', 'open_scan', 'watch_for')
+_OUTPUT_DEFAULTS = {'sample_stride': 1, 'max_recording_mib': DEFAULT_MAX_BYTES // MIB}
 _SWEEP_KEYS = ('parameter', 'body', 'start', 'stop', 'step')
 _SCAN_VARIABLE_KEYS = ('parameter', 'body', 'start')
 _DURATION_KEYS = ('years',)
@@ -101,6 +102,7 @@ def _empty_single_world():
             'fixed_duration': None,
             'open_scan': None,
             'watch_for': [],
+            **_OUTPUT_DEFAULTS,
         },
     }
 
@@ -169,6 +171,8 @@ class Experiment:
     gas_disk: str = 'annular'
     # Select the comparison's numerical method independently of its collision rules.
     force_verlet: bool = False
+    sample_stride: int = _OUTPUT_DEFAULTS['sample_stride']
+    max_recording_mib: int = _OUTPUT_DEFAULTS['max_recording_mib']
 
     @property
     def tides_on(self):
@@ -220,6 +224,8 @@ class Experiment:
             'fixed_duration': None if self.years is None else {'years': self.years},
             'open_scan': None if self.scan is None else self.scan.document(),
             'watch_for': list(self.watch_for),
+            'sample_stride': self.sample_stride,
+            'max_recording_mib': self.max_recording_mib,
         }
         if self.adaptive:
             section['adaptive'] = True
@@ -254,21 +260,42 @@ def playback_path(source):
     return Path(source).with_suffix(PLAYBACK_SUFFIX)
 
 
+class _BuildRecordingBudget:
+    """One allowance for the recorded members of an experiment."""
+
+    def __init__(self, max_mib):
+        self.remaining_bytes = max_mib * MIB
+
+    def request(self, years, stride):
+        if self.remaining_bytes <= 0:
+            raise ValueError(RECORDING_BUDGET_REACHED)
+        return CalculationRequest(years, stride, self.remaining_bytes)
+
+    def retain(self, record):
+        required = recording_storage_bytes(record)
+        if required > self.remaining_bytes:
+            raise ValueError(
+                f'Recorded member needs {required/MIB:.2f} MiB, with {self.remaining_bytes/MIB:.2f} MiB '
+                f'available across the experiment. {RECORDING_BUDGET_REACHED}')
+        self.remaining_bytes -= required
+
+
 def build_experiment(experiment):
     """Integrate a validated experiment and return the playback document."""
+    budget = _BuildRecordingBudget(experiment.max_recording_mib)
     if experiment.worlds:
-        return _build_worlds(experiment)
+        return _build_worlds(experiment, budget)
     base = _initial_setup(experiment)
     if experiment.scan is not None:
-        runs, stopped = _open_scan(experiment, base)
+        runs, stopped = _open_scan(experiment, base, budget)
         scan = {'mode': 'open', 'until': experiment.scan.until, 'stopped_because': stopped}
         years = experiment.scan.years
     elif experiment.variable is not None:
-        runs = _sweep(experiment, base)
+        runs = _sweep(experiment, base, budget)
         scan = {'mode': 'sweep', 'until': None, 'stopped_because': None}
         years = experiment.years
     else:
-        runs = [_one_run(experiment, base, None, 0, experiment.years)]
+        runs = [_one_run(experiment, base, None, 0, experiment.years, budget)]
         scan = {'mode': 'fixed', 'until': None, 'stopped_because': None}
         years = experiment.years
     playback = {
@@ -289,7 +316,7 @@ def build_experiment(experiment):
     return playback
 
 
-def _build_worlds(experiment):
+def _build_worlds(experiment, budget):
     # Place each catalog body once with its own star. This removes both the
     # selection-dependent orbital phase and the barycentre/momentum correction.
     placements = {}
@@ -312,15 +339,20 @@ def _build_worlds(experiment):
     values = (None,) if experiment.variable is None else experiment.variable.values(
         experiment.scan.max_runs if experiment.scan else _MAX_RUNS)
     for name, world in experiment.worlds:
-        world = replace(world, combined_path=combined, adaptive=shared_adaptive, force_verlet=force_verlet)
+        watched = tuple(dict.fromkeys((*world.watch_for, 'collision', 'capture', 'merger', 'escape')))
+        world = replace(world, combined_path=combined, adaptive=shared_adaptive, force_verlet=force_verlet,
+                        watch_for=watched, sample_stride=experiment.sample_stride)
         base = _catalog_setup(world.catalog, world.dimensions)
         base = replace(base, bodies=tuple(placements[key] for key in world.catalog) + world.custom)
         worlds.append((name, world, base, []))
     stopped = None
     for index, value in enumerate(values):
-        for _, world, base, runs in worlds:
-            watched = replace(world, watch_for=tuple(dict.fromkeys((*world.watch_for, 'collision', 'capture', 'merger', 'escape'))))
-            runs.append(_one_run(watched, base, value, index, world.scan.years if world.scan else world.years))
+        for name, world, base, runs in worlds:
+            try:
+                years = world.scan.years if world.scan else world.years
+                runs.append(_one_run(world, base, value, index, years, budget))
+            except ValueError as exc:
+                raise ValueError(f'World {name!r}: {exc}') from exc
         if experiment.scan and any(any(e['kind'] == experiment.scan.until for e in runs[-1]['events'])
                                    for _, _, _, runs in worlds):
             stopped = 'condition'
@@ -355,7 +387,7 @@ def _gravity_note(experiment):
     )
 
 
-def collect_watch_events(frames, watch, *, primary_id):
+def collect_watch_events(frames, watch, *, primary_id, trajectory_events=None):
     """Watch-for rows from one finished run, in time order.
 
     Engine collision and tide events keep their own times. Escape is the first
@@ -369,7 +401,7 @@ def collect_watch_events(frames, watch, *, primary_id):
     if frames:
         for event in frames[-1].events:
             found.extend(_engine_watch(event, wanted))
-        found.extend(_trajectory_watch(frames, wanted, primary_id))
+        found.extend(_trajectory_watch(frames, wanted, primary_id) if trajectory_events is None else trajectory_events)
     found.sort(key=lambda item: (item['time'], item['kind'], tuple(item['bodies']), item['message']))
     unique = []
     seen = set()
@@ -406,7 +438,7 @@ def main(argv=None):
             playback = build_experiment(_decode(document))
         playback['source_name'] = source.name
         destination = playback_path(source)
-        _atomic_text(destination, _dumps(playback))
+        _atomic_text(destination, _json_chunks(playback))
         print(destination)
         return 0
     except (ValueError, OSError) as exc:
@@ -466,12 +498,12 @@ def _decode(document):
             'Outside pulls are a three-dimensional galactic field for very wide orbits. Choose dimensions 3.')
     from .body_detail import require_experiment_selection
     require_experiment_selection(body_detail, lasting is True, dimensions, collision)
-    variable, years, scan, watch, adaptive = _details(document['experiment'])
+    variable, years, scan, watch, adaptive, output = _details(document['experiment'])
     if variable is not None and variable.body not in (*catalog, *(body.id for body in custom)):
         raise ValueError(f'independent_variable.body {variable.body!r} is not in bodies.')
     return Experiment(
         dimensions, catalog, collision, tides, drag, relativistic, mass_loss,
-        variable, years, scan, watch, body_detail, lasting, adaptive, outside, custom=custom, gas_disk=gas_disk)
+        variable, years, scan, watch, body_detail, lasting, adaptive, outside, custom=custom, gas_disk=gas_disk, **output)
 
 
 def _dimensions(value):
@@ -609,16 +641,17 @@ def _body_detail(value):
 
 
 def _details(value):
-    if type(value) is not dict:
-        raise ValueError(
-            'Experiment: expected exactly fields independent_variable, fixed_duration, open_scan, watch_for.')
-    adaptive = False
-    if 'adaptive' in value:
-        if type(value['adaptive']) is not bool:
-            raise ValueError('experiment.adaptive must be true or false.')
-        adaptive = value['adaptive']
-        value = {key: item for key, item in value.items() if key != 'adaptive'}
-    _object(value, _EXPERIMENT_KEYS, 'Experiment')
+    keys = _EXPERIMENT_KEYS
+    if type(value) is dict:
+        keys += tuple(key for key in ('adaptive', *_OUTPUT_DEFAULTS) if key in value)
+    _object(value, keys, 'Experiment')
+    adaptive = value.get('adaptive', False)
+    if type(adaptive) is not bool:
+        raise ValueError('experiment.adaptive must be true or false.')
+    output = {key: value.get(key, default) for key, default in _OUTPUT_DEFAULTS.items()}
+    for key, setting in output.items():
+        if type(setting) is not int or setting < 1:
+            raise ValueError(f'experiment.{key} must be a positive integer.')
     watch = _watch(value['watch_for'])
     duration = value['fixed_duration']
     scan = value['open_scan']
@@ -631,11 +664,11 @@ def _details(value):
         parsed_scan = _open(scan, watch)
         if variable is None:
             raise ValueError('An open scan needs an independent variable.')
-        return _variable(variable, _SCAN_VARIABLE_KEYS, parsed_scan.increment), None, parsed_scan, watch, adaptive
+        return _variable(variable, _SCAN_VARIABLE_KEYS, parsed_scan.increment), None, parsed_scan, watch, adaptive, output
     years = _duration(duration)
     if variable is None:
-        return None, years, None, watch, adaptive
-    return _variable(variable, _SWEEP_KEYS, None), years, None, watch, adaptive
+        return None, years, None, watch, adaptive, output
+    return _variable(variable, _SWEEP_KEYS, None), years, None, watch, adaptive, output
 
 
 def _watch(value):
@@ -820,39 +853,51 @@ def _with_mass(spec, mass):
     return replace(spec, mass=float(mass), sources=sources, provenance='User-edited ' + (spec.catalog_key or spec.name))
 
 
-def _integrate(setup, years, outside, run_index, *, force_verlet=False):
-    calculation = Calculation(setup, CalculationRequest(years, 1), force_verlet=force_verlet)
+def _integrate(setup, request, outside, run_index, *, force_verlet=False, observe_frame=None):
+    calculation = Calculation(setup, request, force_verlet=force_verlet, observe_frame=observe_frame)
     flybys = ()
     if outside is not None:
-        flybys = attach(calculation.prepared.system, outside, run_index, years)
+        flybys = attach(calculation.prepared.system, outside, run_index, request.duration_years)
     while not calculation.done:
         calculation.advance(250)
+    if calculation.budget_exhausted:
+        raise ValueError(calculation.reason)
     return calculation.result, flybys
 
 
-def _integrate_formation(setup, years, outside, run_index):
+def _integrate_formation(setup, request, outside, run_index, *, observe_frame=None):
     from .formation import FormationExperiment
     experiment = FormationExperiment(
-        setup, ejection_radius=_EJECTION_AU, sample_stride=1, adaptive=setup.adaptive)
+        setup, ejection_radius=_EJECTION_AU, sample_stride=request.sample_stride, adaptive=setup.adaptive,
+        max_recording_bytes=request.max_bytes, observe_frame=observe_frame, retain_accepted_steps=False)
     flybys = ()
     if outside is not None:
-        flybys = attach(experiment.prepared.system, outside, run_index, years)
-    experiment.integrate(years, finish=True)
+        flybys = attach(experiment.prepared.system, outside, run_index, request.duration_years)
+    experiment.integrate(request.duration_years, finish=True)
     return experiment, flybys
 
 
-def _one_run(experiment, base, value, index, years):
-    combined = _uses_combined_path(experiment)
+def _one_run(experiment, base, value, index, years, budget):
     try:
-        setup = _setup_for_value(experiment, base, value)
-        if combined:
-            record, flybys = _formation_record(experiment, setup, years, index)
-        else:
-            record, flybys = _calculation_record(experiment, setup, years, index)
+        request = budget.request(years, experiment.sample_stride)
+        record = _record_run(experiment, base, value, index, request)
+        budget.retain(record)
     except ValueError as exc:
         if value is None:
             raise
         raise ValueError(f'{experiment.variable.parameter}={value}: {exc}') from exc
+    return record
+
+
+def _record_run(experiment, base, value, index, request):
+    combined = _uses_combined_path(experiment)
+    setup = _setup_for_value(experiment, base, value)
+    primary = next(body.id for body in setup.bodies if body.id in STARS)
+    watch = _TrajectoryWatch(set(experiment.watch_for), primary)
+    if combined:
+        record, flybys = _formation_record(experiment, setup, request, index, watch)
+    else:
+        record, flybys = _calculation_record(experiment, setup, request, index, watch)
     if experiment.outside is not None:
         record['outside_pulls'] = run_document(experiment.outside, index, flybys)
         if 'flyby' in experiment.watch_for and experiment.outside.seed is not None:
@@ -880,9 +925,9 @@ def _one_run(experiment, base, value, index, years):
     return record
 
 
-def _calculation_record(experiment, setup, years, index):
-    result, flybys = _integrate(setup, years, experiment.outside, index, force_verlet=experiment.force_verlet)
-    primary = next(body.id for body in setup.bodies if body.id in STARS)
+def _calculation_record(experiment, setup, request, index, watch):
+    result, flybys = _integrate(
+        setup, request, experiment.outside, index, force_verlet=experiment.force_verlet, observe_frame=watch.observer)
     record = {
         'status': result.status,
         'reason': result.reason,
@@ -898,7 +943,8 @@ def _calculation_record(experiment, setup, years, index):
         'dissipated_kinetic': 0.0,
         'bodies': _body_definitions(result.frames),
         'samples': [_sample(frame) for frame in result.frames],
-        'events': collect_watch_events(result.frames, experiment.watch_for, primary_id=primary),
+        'events': collect_watch_events(
+            result.frames, experiment.watch_for, primary_id=watch.primary_id, trajectory_events=watch.finish()),
     }
     collision_events = [asdict(event) for event in result.frames[-1].events if isinstance(event, CollisionEvent)]
     if collision_events:
@@ -906,20 +952,19 @@ def _calculation_record(experiment, setup, years, index):
     return record, flybys
 
 
-def _formation_record(experiment, setup, years, index):
+def _formation_record(experiment, setup, request, index, watch):
     from .observatory import formation_metadata
-    result, flybys = _integrate_formation(setup, years, experiment.outside, index)
-    primary = next(body.id for body in setup.bodies if body.id in STARS)
-    views = [_FormationView(sample) for sample in result.samples]
+    result, flybys = _integrate_formation(setup, request, experiment.outside, index, observe_frame=watch.observer)
+    samples = result.samples
     wanted = set(experiment.watch_for)
     events = _formation_watch(result.events, wanted)
-    events.extend(_trajectory_watch(views, wanted, primary))
+    events.extend(watch.finish())
     events.sort(key=lambda event: (event['time'], event['kind'], event['bodies']))
-    time_start, time_end = views[0].time, result.time
+    time_start, time_end = float(samples[0].time), result.time
     return {
         'status': result.status,
         'reason': result.reason,
-        'requested_years': float(years),
+        'requested_years': float(request.duration_years),
         'duration_years': time_end - time_start,
         'time_start': time_start,
         'time_end': time_end,
@@ -929,23 +974,23 @@ def _formation_record(experiment, setup, years, index):
         'solver_build': result.provenance['solver_build'],
         **formation_metadata(result),
         'dissipated_kinetic': float(result.dissipated_kinetic),
-        'bodies': _formation_bodies(result.samples),
-        'samples': [_formation_sample(sample, result.dt_max) for sample in result.samples],
+        'bodies': _formation_bodies(samples),
+        'samples': [_formation_sample(sample, result.dt_max) for sample in samples],
         'events': events,
     }, flybys
 
 
-def _sweep(experiment, base):
+def _sweep(experiment, base, budget):
     values = experiment.variable.values(_MAX_RUNS)
-    return [_one_run(experiment, base, value, index, experiment.years) for index, value in enumerate(values)]
+    return [_one_run(experiment, base, value, index, experiment.years, budget) for index, value in enumerate(values)]
 
 
-def _open_scan(experiment, base):
+def _open_scan(experiment, base, budget):
     runs = []
     stopped = 'max_runs'
     for index in range(experiment.scan.max_runs):
         value = experiment.variable.start + experiment.scan.increment * index
-        run = _one_run(experiment, base, value, index, experiment.scan.years)
+        run = _one_run(experiment, base, value, index, experiment.scan.years, budget)
         runs.append(run)
         if any(event['kind'] == experiment.scan.until for event in run['events']):
             stopped = 'condition'
@@ -1065,18 +1110,6 @@ def _body_definitions(frames):
     return definitions
 
 
-class _FormationView:
-    """Sample shaped like the fields the escape and capture scan reads."""
-
-    def __init__(self, sample):
-        self.time = float(sample.time)
-        self.body_ids = tuple(body.id for body in sample.bodies)
-        self.body_specs = sample.bodies
-        self.masses = np.array([body.mass for body in sample.bodies], dtype=float)
-        self.r = np.array([body.r for body in sample.bodies], dtype=float)
-        self.v = np.array([body.v for body in sample.bodies], dtype=float)
-
-
 def _formation_sample(sample, dt_max):
     return {
         'time': float(sample.time),
@@ -1170,60 +1203,94 @@ def _engine_watch(event, wanted):
 
 def _trajectory_watch(frames, wanted, primary_id):
     """Record escape transitions and changes in sampled capture hosts."""
-    if not wanted.intersection(('escape', 'capture')):
-        return []
-    found = []
-    escaped = set()
-    previous_bound = {}
-    seen_bodies = set()
-    bound_pairs = set()
-    for _, samples in groupby(frames, key=attrgetter('time')):
-        for frame in samples:
-            if 'escape' not in wanted or primary_id not in frame.body_ids:
-                continue
-            primary = frame.body_ids.index(primary_id)
-            if not 0 < frame.masses[primary]:
-                continue
-            for index, body_id in enumerate(frame.body_ids):
-                if index == primary or frame.masses[index] < 0 or body_id in escaped:
-                    continue
-                energy = _specific_energy(frame, primary, index)
-                # Escape requires a sampled bound-to-unbound transition, so an
-                # incoming unbound visitor is not an escape at first sight.
-                was_bound = previous_bound.get(body_id, False)
-                if energy is not None:
-                    previous_bound[body_id] = energy < 0
-                if energy is not None and was_bound and energy >= 0:
-                    escaped.add(body_id)
-                    names = system_names(frame)
-                    found.append({
-                        'time': float(frame.time),
-                        'kind': 'escape',
-                        'bodies': [body_id],
-                        'message': f'{names[body_id]} is unbound from {names[primary_id]}.',
-                    })
+    watch = _TrajectoryWatch(wanted, primary_id)
+    observer = watch.observer
+    if observer is not None:
+        for frame in frames:
+            observer(frame)
+    return watch.finish()
 
-        # Event phases may share a time. Use the final state at that time to
-        # assign a single capture host even across a discontinuity.
-        if 'capture' not in wanted or primary_id not in frame.body_ids:
-            continue
-        primary = frame.body_ids.index(primary_id)
+
+class _TrajectoryWatch:
+    """Track binding transitions over accepted states with one pending frame."""
+
+    def __init__(self, wanted, primary_id):
+        self.primary_id = primary_id
+        self._watch_escape = 'escape' in wanted
+        self._watch_capture = 'capture' in wanted
+        self._pending_capture_frame = None
+        self._escaped = set()
+        self._previous_bound = {}
+        self._seen_bodies = set()
+        self._bound_pairs = set()
+        self._events = []
+
+    @property
+    def observer(self):
+        if self._watch_escape or self._watch_capture:
+            return self.observe
+        return None
+
+    def observe(self, frame):
+        if self._watch_capture:
+            pending = self._pending_capture_frame
+            if pending is not None and pending.time != frame.time:
+                self._observe_capture(pending)
+            # Use the final phase at a shared timestamp to assign one host.
+            self._pending_capture_frame = frame
+        if self._watch_escape:
+            self._observe_escape(frame)
+
+    def finish(self):
+        if self._pending_capture_frame is not None:
+            self._observe_capture(self._pending_capture_frame)
+            self._pending_capture_frame = None
+        return self._events
+
+    def _observe_escape(self, frame):
+        if self.primary_id not in frame.body_ids:
+            return
+        primary = frame.body_ids.index(self.primary_id)
+        if not 0 < frame.masses[primary]:
+            return
+        for index, body_id in enumerate(frame.body_ids):
+            if index == primary or frame.masses[index] < 0 or body_id in self._escaped:
+                continue
+            energy = _specific_energy(frame, primary, index)
+            if energy is None:
+                continue
+            # An incoming unbound visitor has no prior bound state.
+            was_bound = self._previous_bound.get(body_id, False)
+            self._previous_bound[body_id] = energy < 0
+            if was_bound and energy >= 0:
+                self._escaped.add(body_id)
+                names = system_names(frame)
+                self._events.append({
+                    'time': float(frame.time),
+                    'kind': 'escape',
+                    'bodies': [body_id],
+                    'message': f'{names[body_id]} is unbound from {names[self.primary_id]}.',
+                })
+
+    def _observe_capture(self, frame):
+        if self.primary_id not in frame.body_ids:
+            return
+        primary = frame.body_ids.index(self.primary_id)
         for captured_id, host_id in _capture_hosts(frame, primary):
             pair = frozenset((captured_id, host_id))
-            if pair in bound_pairs:
+            if pair in self._bound_pairs:
                 continue
-            bound_pairs.add(pair)
-            if captured_id not in seen_bodies:
+            self._bound_pairs.add(pair)
+            if captured_id not in self._seen_bodies:
                 continue
             names = system_names(frame)
-            found.append({
+            self._events.append({
                 'time': float(frame.time),
                 'kind': 'capture',
                 'bodies': [captured_id, host_id],
                 'message': f'{names[captured_id]} captured by {names[host_id]}',
             })
-        seen_bodies.update(frame.body_ids)
-    return found
+        self._seen_bodies.update(frame.body_ids)
 
 
 def _capture_hosts(frame, primary):
@@ -1338,6 +1405,11 @@ def _dumps(document):
     return json.dumps(document, indent=2, allow_nan=False, ensure_ascii=True) + '\n'
 
 
+def _json_chunks(document):
+    yield from json.JSONEncoder(indent=2, allow_nan=False, ensure_ascii=True).iterencode(document)
+    yield '\n'
+
+
 def _atomic_text(path, text):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1346,7 +1418,10 @@ def _atomic_text(path, text):
         with tempfile.NamedTemporaryFile('w', encoding='utf-8', dir=path.parent, prefix='.' + path.name + '.',
                                          suffix='.tmp', delete=False) as handle:
             temporary = Path(handle.name)
-            handle.write(text)
+            if isinstance(text, str):
+                handle.write(text)
+            else:
+                handle.writelines(text)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, path)

@@ -63,9 +63,11 @@ def test_new_writes_every_section_blank_and_in_order(tmp_path):
     assert document['worlds'][0]['physics'] == {
         'collision': None, 'tides': None, 'gas_dust_drag': None,
         'relativistic_corrections': None, 'stellar_mass_loss': None, 'outside_pulls': None, 'body_detail': None, 'lasting_tides': None}
-    assert list(document['experiment']) == ['independent_variable', 'fixed_duration', 'open_scan', 'watch_for']
+    assert list(document['experiment']) == [
+        'independent_variable', 'fixed_duration', 'open_scan', 'watch_for', 'sample_stride', 'max_recording_mib']
     assert document['experiment'] == {
-        'independent_variable': None, 'fixed_duration': None, 'open_scan': None, 'watch_for': []}
+        'independent_variable': None, 'fixed_duration': None, 'open_scan': None, 'watch_for': [],
+        'sample_stride': 1, 'max_recording_mib': 256}
 
 
 def test_new_refuses_to_overwrite(tmp_path, capsys):
@@ -96,6 +98,56 @@ def test_sidereel_cli_build_writes_the_playback_file(tmp_path):
     assert playback['schema'] == 'sidereel-playback-v1'
     assert playback['encoding'] == 'json'
     assert playback['source_name'] == 'experiment.json'
+
+
+@pytest.mark.parametrize('key', ['sample_stride', 'max_recording_mib'])
+@pytest.mark.parametrize('value', [None, True, 0, -1, 1.5])
+def test_build_validates_optional_recording_settings(tmp_path, capsys, key, value):
+    source = _write(tmp_path / 'invalid-output.json')
+    document = json.loads(source.read_text())
+    document['experiment'][key] = value
+    source.write_text(json.dumps(document))
+    assert main(['--build', str(source)]) == 2
+    assert f'experiment.{key} must be a positive integer' in capsys.readouterr().err
+    assert not source.with_suffix('.sidereel').exists()
+
+
+@pytest.mark.parametrize('formation', [False, True], ids=['calculation', 'formation'])
+def test_sparse_build_watches_discarded_macro_states(tmp_path, monkeypatch, formation):
+    from simulations.star_system import formation as formation_module, recording
+
+    source = _write(tmp_path / 'watch.json', dimensions=3, bodies=('sun',), years=.035,
+                    tides=formation, watch=('capture', 'escape'), custom=[
+                        dict(id='probe', name='Probe', mass=1e-7, radius=1e-5, r=[10., 0., 0.], v=[0., 3., 0.]),
+                    ])
+    module = formation_module if formation else recording
+    advance_prepared = module.advance_prepared
+
+    def change_binding(prepared, **kwargs):
+        outcome = advance_prepared(prepared, **kwargs)
+        system = outcome.prepared.system
+        speed = 1. if system.time == .01 else 3.
+        system.v[1] = system.v[0] + [0., speed, 0.]
+        return outcome
+
+    monkeypatch.setattr(module, 'advance_prepared', change_binding)
+    assert main(['--build', str(source)]) == 0
+    output = source.with_suffix('.sidereel')
+    dense, = json.loads(output.read_text())['runs']
+
+    document = json.loads(source.read_text())
+    document['experiment'].update(sample_stride=10, max_recording_mib=1)
+    source.write_text(json.dumps(document))
+    assert main(['--build', str(source)]) == 0
+    playback = json.loads(output.read_text())
+    sparse, = playback['runs']
+    assert sparse['sample_stride'] == playback['experiment']['experiment']['sample_stride'] == 10
+    assert playback['experiment']['experiment']['max_recording_mib'] == 1
+    assert sparse['samples'] == [dense['samples'][0], dense['samples'][-1]]
+    assert sparse['time_end'] == dense['time_end'] == .04
+    assert sparse['completed_steps'] == dense['completed_steps'] == 4
+    assert sparse['events'] == dense['events']
+    assert [(event['kind'], event['time']) for event in sparse['events']] == [('capture', .01), ('escape', .02)]
 
 
 def test_build_of_a_blank_file_asks_for_dimensions(tmp_path, capsys):
@@ -513,19 +565,16 @@ def _capture_frames(samples, *, visitor_mass=.001):
     from types import SimpleNamespace
 
     from simulations.star_system.core import G
-    from simulations.star_system.experiment_file import _FormationView
+    from simulations.star_system.history import StateFrame
 
     # These masses and the star-planet separation put Jupiter's Hill radius
     # at 1 AU. The visitor's displacement is along the third axis.
     return [
-        _FormationView(SimpleNamespace(time=time, bodies=(
-            SimpleNamespace(id='sun', name='Sun', mass=10 / G,
-                            r=(0., 0., 0.), v=(0., 0., 0.)),
-            SimpleNamespace(id='jupiter', name='Giant', mass=.03 / G,
-                            r=(10., 0., 0.), v=(0., 0., 0.)),
-            SimpleNamespace(id='visitor', name='Passing Visitor', mass=visitor_mass / G,
-                            r=(10., 0., distance), v=(speed, 0., 0.)),
-        )))
+        StateFrame(time, 0., ('sun', 'jupiter', 'visitor'),
+                   tuple(SimpleNamespace(name=name) for name in ('Sun', 'Giant', 'Passing Visitor')),
+                   np.array([10., .03, visitor_mass]) / G,
+                   ((0., 0., 0.), (10., 0., 0.), (10., 0., distance)),
+                   ((0., 0., 0.), (0., 0., 0.), (speed, 0., 0.)))
         for time, distance, speed in samples
     ]
 
@@ -609,6 +658,33 @@ def _approaching_planets(radius, y_offset):
         dict(id='visitor', name='Visitor', mass=1e-7, radius=radius, r=[10., 0.], v=[.5, 0.]),
         dict(id='target', name='Target', mass=1e-7, radius=radius, r=[10.5, y_offset], v=[-.5, 0.]),
     ]
+
+
+@pytest.mark.parametrize('formation', [False, True], ids=['calculation', 'formation'])
+def test_sparse_build_retains_both_contact_frames(tmp_path, formation):
+    custom = _approaching_planets(.1, 0.)
+    for body in custom:
+        body['r'].append(0.)
+        body['v'].append(0.)
+    source = _write(tmp_path / 'contact.json', dimensions=3, bodies=('sun',), years=.32, tides=formation,
+                    watch=('collision',), collision='stop_on_contact', custom=custom)
+    assert main(['--build', str(source)]) == 0
+    output = source.with_suffix('.sidereel')
+    dense, = json.loads(output.read_text())['runs']
+
+    document = json.loads(source.read_text())
+    document['experiment']['sample_stride'] = 100
+    source.write_text(json.dumps(document))
+    assert main(['--build', str(source)]) == 0
+    sparse, = json.loads(output.read_text())['runs']
+    assert sparse['status'] == dense['status'] == 'stopped'
+    assert sparse['time_end'] == dense['time_end']
+    assert sparse['events'] == dense['events']
+    assert sparse['samples'][-1] == dense['samples'][-1]
+    contact = [sample for sample in sparse['samples'] if sample['phase'] in ('pre', 'post')]
+    assert [sample['phase'] for sample in contact] == ['pre', 'post']
+    assert all(sample['time'] == sparse['events'][0]['time'] for sample in contact)
+    assert len(sparse['samples']) < len(dense['samples'])
 
 
 @pytest.mark.parametrize('watch', [(), ('collision',)])

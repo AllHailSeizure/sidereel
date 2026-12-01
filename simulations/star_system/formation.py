@@ -42,7 +42,9 @@ from .model import (
 from .outside_pulls import FLYBY_MODEL, TIDE_MODEL, AttachedOutsidePulls, Flyby, parse_outside_pulls
 from .persistence import SOLVER_BUILD, _current_environment, setup_digest
 from .playback import Playback
-from .recording import RecordedRun
+from .recording import (
+    RECORDING_BUDGET_REACHED, RecordedRun, check_recording_estimate, recording_storage_bytes,
+)
 
 FORMATION_MODEL = 'late-stage-perfect-merge-v1'
 REPRESENTATION_ID = 'one-embryo-one-parcel-v1'
@@ -728,7 +730,8 @@ def _new_provenance(setup, seed):
 class FormationExperiment:
     """One formation integration with a parcel ledger and recorded samples."""
 
-    def __init__(self, setup, *, ejection_radius, sample_stride=1, seed=None, adaptive=False, dt_min=None, composition=None):
+    def __init__(self, setup, *, ejection_radius, sample_stride=1, seed=None, adaptive=False, dt_min=None,
+                 composition=None, max_recording_bytes=None, observe_frame=None, retain_accepted_steps=True):
         if not isinstance(setup, InitialSetup):
             raise TypeError('Formation starts from an InitialSetup.')
         if setup.collision_mode not in FORMATION_COLLISION_MODES:
@@ -769,6 +772,11 @@ class FormationExperiment:
         self.completed_steps = 0
         self._applied_outcomes = 0
         self.accepted_steps = []
+        self._last_accepted_dt = None
+        self._retain_accepted_steps = retain_accepted_steps
+        self._observe_frame = observe_frame
+        self._max_recording_bytes = max_recording_bytes
+        self._recorded_bytes = 0
         self.dimensions = int(self.prepared.system.r.shape[1])
         self.dt_max = float(self.prepared.system.dt)
         if self.adaptive:
@@ -816,6 +824,8 @@ class FormationExperiment:
             extras.append(self.prepared.system.detail.disclosure)
         self.assumptions = _ASSUMPTIONS+tuple(extras)
         self._record_current(None, force=True)
+        if self._observe_frame is not None:
+            self._observe_frame(StateFrame.capture(self.prepared))
 
     def combination(self):
         """The collision, drag, and tide switches this run is actually using."""
@@ -866,6 +876,14 @@ class FormationExperiment:
         guard = 0
         nominal = self.dt_max if self.adaptive else self.prepared.system.dt
         floor = self.dt_min if self.adaptive else nominal
+        # Contact-stop runs can finish far before the requested horizon.
+        if self._max_recording_bytes is not None and self.prepared.setup.collision_mode != 'stop_on_contact':
+            ratio = years/nominal
+            if not math.isfinite(ratio):
+                raise ValueError('Duration exceeds the supported step count; reduce duration or increase output stride.')
+            check_recording_estimate(
+                math.ceil(ratio), self.sample_stride,
+                recording_storage_bytes(self.samples[-1]) + 256, self._max_recording_bytes - self._recorded_bytes)
         limit = min(math.ceil(years/floor)+2, math.ceil(years/nominal)*50000+2)
         while self.status == 'running' and self.time < target-1e-12*max(1., abs(target)):
             self.advance(1)
@@ -894,6 +912,7 @@ class FormationExperiment:
             self.prepared.system.dt = scheduled
             time_before = float(self.prepared.system.time)
             event_count = len(self.prepared.events)
+            formation_event_count = len(self.events)
             try:
                 outcome = advance_prepared(self.prepared)
             except ValueError as exc:
@@ -906,12 +925,14 @@ class FormationExperiment:
             previous = event_count
             for frame in outcome.event_frames:
                 if frame.event_phase == 'pre':
-                    self.samples.append(self._sample_from_frame(frame, 'pre', macro_dt))
+                    self._append_sample(self._sample_from_frame(frame, 'pre', macro_dt))
                 elif frame.event_phase == 'post':
                     self._consume_outcomes(frame)
-                    self.samples.append(self._sample_from_frame(frame, 'post', macro_dt))
+                    self._append_sample(self._sample_from_frame(frame, 'post', macro_dt))
                 else:
                     raise ValueError('Unexpected collision frame.')
+                if self._observe_frame is not None:
+                    self._observe_frame(frame)
             for event in outcome.prepared.events[previous:]:
                 if isinstance(event, CollisionEvent) and event.kind in ('close_encounter', 'orbital_change'):
                     self._record_passive(event)
@@ -924,10 +945,16 @@ class FormationExperiment:
                 self.reason = stop.message if stop is not None else 'Stop on contact.'
             elif self.drag_policy.enabled and actual > 0 and self.status == 'running':
                 self._apply_drag(actual)
-            self.accepted_steps.append(macro_dt)
+            self._last_accepted_dt = macro_dt
+            if self._retain_accepted_steps:
+                self.accepted_steps.append(macro_dt)
             self._eject()
+            if self._max_recording_bytes is not None and len(self.events) != formation_event_count:
+                self._charge_recording(self.events[formation_event_count:])
             self.completed_steps += 1
             done += 1
+            if self._observe_frame is not None:
+                self._observe_frame(StateFrame.capture(self.prepared))
             if self.status == 'running' and self.completed_steps % self.sample_stride == 0:
                 self._record_current(None)
         if self.status != 'running':
@@ -1247,6 +1274,8 @@ class FormationExperiment:
                 leaving.append(body_id)
         if not leaving:
             return
+        if self._observe_frame is not None:
+            self._observe_frame(StateFrame.capture(self.prepared))
         self._record_current('ejection', force=True)
         ejection_sample = self.samples[-1]
         for body_id in sorted(leaving):
@@ -1283,8 +1312,8 @@ class FormationExperiment:
 
     def _current_sample(self, phase=None, *, dt=None):
         if dt is None:
-            if self.accepted_steps:
-                dt = self.accepted_steps[-1]
+            if self._last_accepted_dt is not None:
+                dt = self._last_accepted_dt
             else:
                 dt = float(self.prepared.system.dt) if self.completed_steps else 0.
         return self._sample_from_frame(StateFrame.capture(self.prepared), phase, dt)
@@ -1300,7 +1329,17 @@ class FormationExperiment:
         sample = self._current_sample(phase, dt=dt)
         if not force and self.samples and _same_state(self.samples[-1], sample):
             return
+        self._append_sample(sample)
+
+    def _append_sample(self, sample):
+        if self._max_recording_bytes is not None:
+            self._charge_recording(sample)
         self.samples.append(sample)
+
+    def _charge_recording(self, value):
+        self._recorded_bytes += recording_storage_bytes(value) + 256
+        if self._recorded_bytes > self._max_recording_bytes:
+            raise ValueError(RECORDING_BUDGET_REACHED)
 
     def _sample_from_frame(self, frame, phase, dt=None):
         bodies = []
@@ -1724,6 +1763,11 @@ def _experiment_from_document(document):
     experiment._applied_outcomes = sum(
         event.kind in ('merge', 'fragment', 'graze', 'unmodeled', 'ignored', 'stop') for event in collision_events)
     experiment.accepted_steps = []
+    experiment._last_accepted_dt = None
+    experiment._retain_accepted_steps = True
+    experiment._observe_frame = None
+    experiment._max_recording_bytes = None
+    experiment._recorded_bytes = 0
     widths = {len(body.r) for body in (*active, *removed_list)}
     widths.update(len(body.v) for body in (*active, *removed_list))
     for sample in samples:

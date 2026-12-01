@@ -29,9 +29,23 @@ legacy Matplotlib controller or headless export described below.
 
 `sidereel experiment.sidereel` opens a finished recording. Run `sidereel` with no file to choose one with **Open playback file**. To build a recording, run `sidereel --build "path/to/experiment.json"` with the path to your experiment JSON, then open the `.sidereel` file created beside it. The examples listed on the home screen come from the [source checkout](../../experiments/).
 
-Capture watch events assign one host per body at each sampled time. A
-non-primary host must have negative two-body specific energy relative to the
-body and contain it inside its Hill sphere, calculated from the host's current
+In a `sidereel-experiment-v1` file, the shared `experiment` section accepts
+`sample_stride` (default 1) and `max_recording_mib` (default 256). Both are
+positive integers. A stride of 256 stores every 256th accepted macro step,
+plus the starting state, terminal state, and contact frames. Adaptive steps
+can make the time between ordinary samples vary. For example, the catalog
+Sun–Earth–Jupiter setup can record 100 years with `sample_stride: 256` and
+`max_recording_mib: 8`.
+
+The budget covers estimated retained recording storage across all worlds and
+sweep or open-scan members. Solver working memory and the file's byte size
+are separate. Builds check the remaining budget as results accumulate. An
+over-budget build reports the available storage or the exhausted budget and
+leaves any existing playback file in place.
+
+Capture watch events assign one host per body at each accepted macro step
+and contact time. A non-primary host must have negative two-body specific
+energy relative to the body and contain it inside its Hill sphere, calculated from the host's current
 distance to the primary. When multiple hosts qualify, the one with the lowest
 specific energy wins, with ties resolved by body ID. The primary is the
 fallback if the body has negative specific energy relative to it. The lighter
@@ -47,7 +61,7 @@ host second.
 Escape watch events mark the first sampled transition from negative to nonnegative
 specific orbital energy relative to the primary. A visitor that starts unbound
 has no escape event unless it first becomes bound and then becomes unbound again.
-Event times use the recorded samples, without interpolation; each body logs at
+Event times use accepted solver states without interpolation. Each body logs at
 most one escape per run. An open scan waiting for escape can therefore reach its
 run limit when each run starts unbound.
 
