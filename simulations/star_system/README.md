@@ -461,9 +461,16 @@ environment block. `solver_build` (`SOLVER_BUILD` in `persistence.py`)
 identifies the integrator implementation. `numerical_version` remains the
 numerical-method contract (`fixed-yoshida4-v1`, or the collision policy's
 numerical id). Two solver builds can share a setup digest and a numerical
-version; change `SOLVER_BUILD` when solver arithmetic changes even if that
-method name stays the same. Recordings stay in memory and are not written
-into setup JSON.
+version. Change `SOLVER_BUILD` when solver arithmetic changes even if that
+method name stays the same. Calculator and formation builds write
+`setup_digest`, `execution_environment`, and `solver_build` under
+`runs[].provenance` in playback files. The run's `solver.integrator`
+identifies the actual numerical method in experiment builds. The resolved
+physics report describes each world's enabled modules. When outside pulls
+are enabled, `runs[].outside_pulls` records the galactic tide model and any
+seeded flyby schedule for that run. Changing those pulls leaves the starting
+setup digest stable. Older recordings keep the producer information they
+originally stored.
 
 On the same supported environment, restored
 initial arrays are exactly equal and deterministic evolution agrees to

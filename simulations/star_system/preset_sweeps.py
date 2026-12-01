@@ -16,6 +16,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+from .collisions import integrator_for
 from .data import CATALOG
 from .experiment_file import PLAYBACK_SCHEMA, _atomic_text, _dumps, _with_mass, collect_watch_events
 from .initialization import build_system, legacy_setup
@@ -215,6 +216,7 @@ def build_preset_playback(document_):
             'tides': False,
             'gas_dust_drag': False,
             'path': 'yoshida',
+            'integrator': runs[0]['solver']['integrator'],
             'note': (
                 'Preset sweep recorded by the existing integrator from one shared base setup. '
                 'Only the swept value changes from run to run.'),
@@ -505,6 +507,13 @@ def _record(setup, years, index, variable, watch, base_digest):
         'base_setup_digest': base_digest,
         'collision_mode': setup.collision_mode,
         'solver_build': result.solver_build,
+        'provenance': result.provenance,
+        'solver': {
+            'path': 'yoshida',
+            'integrator': integrator_for(setup),
+            'adaptive': setup.adaptive,
+            'collision_mode': setup.collision_mode,
+        },
         'dissipated_kinetic': 0.0,
         'bodies': _body_definitions(result.frames),
         'samples': [_sample(frame) for frame in result.frames],

@@ -7,7 +7,7 @@ from .formation import SynchronizedPlayback
 from .history import StateFrame
 from .model import BodySpec
 from .playback import Playback
-from .recording import RecordedRun
+from .recording import RecordedRun, playback_provenance
 
 
 def formation_metadata(experiment):
@@ -75,9 +75,11 @@ def recorded(run):
                                  np.asarray(sample.get('mass', [0.] * len(ids))), positions,
                                  np.asarray(sample.get('v', np.zeros_like(positions))),
                                  event_phase=sample.get('phase') if sample.get('phase') in ('pre', 'post') else None))
-    return RecordedRun(run.get('setup_digest', ''), '', run['time_end'], run['time_end'], tuple(frames),
+    provenance = playback_provenance(run)
+    return RecordedRun(provenance.get('setup_digest', ''), '', run['time_end'], run['time_end'], tuple(frames),
                        run['status'] if run['status'] in ('complete', 'stopped', 'halted', 'cancelled') else 'cancelled',
-                       run.get('reason', ''))
+                       run.get('reason', ''), execution_environment=provenance.get('execution_environment'),
+                       solver_build=provenance.get('solver_build', ''))
 
 
 class RecordedComparison(SynchronizedPlayback):

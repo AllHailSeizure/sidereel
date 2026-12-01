@@ -40,7 +40,7 @@ from .model import (
     RelativisticPolicy, StellarMassLossPolicy, TidalPolicy,
 )
 from .outside_pulls import FLYBY_MODEL, TIDE_MODEL, AttachedOutsidePulls, Flyby, parse_outside_pulls
-from .persistence import SOLVER_BUILD, setup_digest
+from .persistence import SOLVER_BUILD, _current_environment, setup_digest
 from .playback import Playback
 from .recording import RecordedRun
 
@@ -720,7 +720,7 @@ def _new_provenance(setup, seed):
     provenance = {'run_id': '', 'model': FORMATION_MODEL, 'representation': REPRESENTATION_ID,
                   'collision_model': collision_model_id(setup), 'seed': seed, 'setup_digest': setup_digest(setup),
                   'parent_checkpoint_id': None, 'change': None,
-                  'execution_environment': {'numpy': np.__version__}, 'solver_build': SOLVER_BUILD}
+                  'execution_environment': _current_environment(), 'solver_build': SOLVER_BUILD}
     provenance['run_id'] = _run_id(provenance['setup_digest'], seed, None, None)
     return provenance
 

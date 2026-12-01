@@ -894,6 +894,7 @@ def _calculation_record(experiment, setup, years, index):
         'sample_stride': result.sample_stride,
         'setup_digest': result.setup_digest,
         'solver_build': result.solver_build,
+        'provenance': result.provenance,
         'dissipated_kinetic': 0.0,
         'bodies': _body_definitions(result.frames),
         'samples': [_sample(frame) for frame in result.frames],

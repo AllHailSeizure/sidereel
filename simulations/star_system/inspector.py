@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from .display_names import display_name
 from .player import run_label
+from .recording import playback_provenance
 
 
 @dataclass(frozen=True)
@@ -79,10 +80,7 @@ def sections(run, world_name, variable=None, *, experiment=None, scan=None):
     run_rows = [Row('World: ' + world_name), Row(run_label(world_name, caption_run, experiment)),
                 Row(f"Samples: {len(run.get('samples', []))} · Time span: {start:.6g}–{end:.6g} yr")]
     run_rows.extend(flatten(run.get('solver', {}), 'Solver'))
-    provenance = dict(run.get('provenance') or {})
-    for key in ('setup_digest', 'solver_build'):
-        if key not in provenance and key in run:
-            provenance[key] = run[key]
+    provenance = playback_provenance(run)
     if run.get('branch_point'):
         provenance['branch_change'] = run['branch_point']
     return (Section('Status', tuple(status_rows)),

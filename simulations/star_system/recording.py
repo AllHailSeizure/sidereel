@@ -18,6 +18,15 @@ from .collisions import advance_prepared
 DEFAULT_MAX_BYTES = 256 * 1024 * 1024
 
 
+def playback_provenance(run):
+    """Read per-run provenance, including fields stored at the top level by older writers."""
+    provenance = dict(run.get('provenance') or {})
+    for key in ('setup_digest', 'solver_build', 'execution_environment'):
+        if key in run:
+            provenance.setdefault(key, run[key])
+    return provenance
+
+
 @dataclass(frozen=True)
 class CalculationRequest:
     duration_years: float
@@ -76,6 +85,14 @@ class RecordedRun:
     @property
     def actual_end_time(self):
         return self.frames[-1].time
+
+    @property
+    def provenance(self):
+        return {
+            'setup_digest': self.setup_digest,
+            'solver_build': self.solver_build,
+            'execution_environment': None if self.execution_environment is None else dict(self.execution_environment),
+        }
 
 
 def frame_storage_bytes(frame):
