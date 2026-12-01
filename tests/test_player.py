@@ -1,4 +1,5 @@
 """Headless player: recorded samples, views, and the control-board transport."""
+import csv
 import json
 from pathlib import Path
 
@@ -145,6 +146,56 @@ def test_three_dimensional_playback_draws_the_horizontal_projection():
     assert list(earth.get_xdata()) == pytest.approx([1.0] * 5)
     assert max(earth.get_ydata()) == pytest.approx(1.0)
     assert all(value != pytest.approx(5.0) for value in list(earth.get_xdata()) + list(earth.get_ydata()))
+
+
+@pytest.mark.parametrize(
+    'primary_r,primary_v,offset,delta_v,radius,speed',
+    [
+        ((0, 0, 8), (0, 0, 2), (0, 0, 4), (0, 0, 3), 4, 3),
+        ((7, -4, 8), (5, -4, 2), (-3, 4, 12), (-2, 3, 6), 13, 7),
+        ((7, -4), (5, -4), (-3, 4), (-5, 12), 5, 13),
+    ],
+    ids=['vertical', 'spatial', 'planar'],
+)
+def test_overlay_and_csv_use_full_primary_relative_frame(tmp_path, primary_r, primary_v, offset, delta_v, radius, speed):
+    run = _run(0)
+    for sample in run['samples']:
+        origin = [position + velocity * sample['time'] for position, velocity in zip(primary_r, primary_v)]
+        sample.update(
+            ids=['earth', 'sun'],
+            mass=[3e-6, 1.0],
+            r=[[position + delta for position, delta in zip(origin, offset)], origin],
+            v=[[velocity + delta for velocity, delta in zip(primary_v, delta_v)], primary_v],
+        )
+    player = Player(_playback(run))
+    player.set_view(VIEW_OVERLAY)
+    player.time = run['time_end']
+    times = [sample['time'] for sample in run['samples']]
+    figure = Figure()
+    for observable, expected in [('radius', radius), ('speed', speed)]:
+        player.observable = observable
+        render(player, figure)
+        earth_trail = figure.axes[0].lines[1]
+        assert earth_trail.get_xdata() == pytest.approx([offset[0]] * len(times))
+        assert earth_trail.get_ydata() == pytest.approx([offset[1]] * len(times))
+        (scalar_line,) = figure.axes[1].lines
+        assert scalar_line.get_xdata() == pytest.approx(times)
+        assert scalar_line.get_ydata() == pytest.approx([expected] * len(times))
+
+    path = tmp_path / 'overlay.csv'
+    export_overlay_csv(player, path)
+    with path.open(encoding='utf-8', newline='') as handle:
+        rows = list(csv.DictReader(handle))
+    fields = ('x_au', 'y_au', 'z_au', 'radius_au', 'speed_au_per_year')
+    earth_z = str(offset[2]) if len(offset) == 3 else ''
+    sun_z = '0' if len(offset) == 3 else ''
+    earth_rows = [row for row in rows if row['body_id'] == 'earth']
+    sun_rows = [row for row in rows if row['body_id'] == 'sun']
+    assert [float(row['time_years']) for row in earth_rows] == times
+    assert [tuple(row[field] for field in fields) for row in earth_rows] == [
+        (str(offset[0]), str(offset[1]), earth_z, str(radius), str(speed)),
+    ] * len(times)
+    assert [tuple(row[field] for field in fields) for row in sun_rows] == [('0', '0', sun_z, '0', '0')] * len(times)
 
 
 def test_overlay_omits_a_shorter_run_and_exports_it_as_not_equal_time(tmp_path):

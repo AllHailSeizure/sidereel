@@ -460,7 +460,7 @@ def render(player, figure):
         sample = samples[-1]
         if run is player.current and player.sample_index is not None and not player.comparing:
             sample = run['samples'][player.sample_index]
-        points, _ = _projected(sample, _bodies(run))
+        points = _projected(sample, _bodies(run))
         selected = set(carriers(run, sample, player.selected_body)) | {player.selected_body}
         indices = [j for j, key in enumerate(sample['ids']) if key in selected]
         if indices:
@@ -481,7 +481,7 @@ def export_split_png(player, path):
 
 
 def export_overlay_csv(player, path):
-    """Every sample, including runs that are not drawn as equal-time trails."""
+    """Export each sample's coordinates and scalars relative to its primary."""
     path = Path(path)
     with path.open('w', encoding='utf-8', newline='') as handle:
         writer = csv.writer(handle)
@@ -492,15 +492,16 @@ def export_overlay_csv(player, path):
             variable = run.get('variable') or {}
             notes = ' | '.join(run_notes(run))
             value = variable.get('value')
+            bodies = _bodies(run)
             for sample in run['samples']:
-                rows, raw = _projected(sample, _bodies(run))
-                velocity = np.asarray(sample.get('v') or [], dtype=float)
-                primary = _primary_row(sample, _bodies(run))
+                primary = _primary_row(sample, bodies)
+                positions = _relative_positions(sample, primary)
+                velocities = _relative_velocities(sample, primary)
                 for index, body_id in enumerate(sample['ids']):
+                    position = positions[index]
                     speed = ''
-                    if velocity.ndim == 2 and index < len(velocity) and velocity.shape[1] >= 2:
-                        relative = velocity[index, :2] - velocity[primary, :2]
-                        speed = f'{float(np.linalg.norm(relative)):.8g}'
+                    if velocities is not None and index < len(velocities):
+                        speed = f'{np.linalg.norm(velocities[index]):.8g}'
                     writer.writerow([
                         run.get('index', ''),
                         run.get('status', ''),
@@ -510,10 +511,10 @@ def export_overlay_csv(player, path):
                         '' if value is None else f'{float(value):.8g}',
                         f'{float(sample["time"]):.8g}',
                         body_id,
-                        f'{rows[index, 0]:.8g}',
-                        f'{rows[index, 1]:.8g}',
-                        '' if raw.shape[1] == 2 else f'{float(raw[index, 2]):.8g}',
-                        f'{float(np.linalg.norm(rows[index])):.8g}',
+                        f'{position[0]:.8g}',
+                        f'{position[1]:.8g}',
+                        '' if len(position) == 2 else f'{position[2]:.8g}',
+                        f'{np.linalg.norm(position):.8g}',
                         speed,
                         notes,
                     ])
@@ -765,7 +766,7 @@ def _series(run, time, body_id):
             if xs:
                 break
             continue
-        rows, _raw = _projected(sample, bodies)
+        rows = _projected(sample, bodies)
         point = rows[list(sample['ids']).index(body_id)]
         xs.append(float(point[0]))
         ys.append(float(point[1]))
@@ -782,27 +783,35 @@ def _scalar(run, time, body_id, kind):
                 break
             continue
         index = list(sample['ids']).index(body_id)
-        rows, _raw = _projected(sample, bodies)
+        primary = _primary_row(sample, bodies)
         if kind == 'radius':
-            value = float(np.linalg.norm(rows[index]))
+            rows = _relative_positions(sample, primary)
         else:
-            velocity = np.asarray(sample.get('v') or [], dtype=float)
-            if velocity.ndim != 2 or index >= len(velocity) or velocity.shape[1] < 2:
+            rows = _relative_velocities(sample, primary)
+            if rows is None or index >= len(rows):
                 continue
-            primary = _primary_row(sample, bodies)
-            value = float(np.linalg.norm(velocity[index, :2] - velocity[primary, :2]))
         times.append(float(sample['time']))
-        values.append(value)
+        values.append(float(np.linalg.norm(rows[index])))
     return times, values
 
 
 def _projected(sample, bodies):
     """Horizontal plane. A third component is not drawn."""
-    raw = np.asarray(sample['r'], dtype=float)
-    if raw.ndim != 2 or raw.shape[1] not in (2, 3) or raw.shape[0] != len(sample['ids']):
+    return _relative_positions(sample, _primary_row(sample, bodies))[:, :2]
+
+
+def _relative_positions(sample, primary):
+    positions = np.asarray(sample['r'], dtype=float)
+    if positions.ndim != 2 or positions.shape[1] not in (2, 3) or len(positions) != len(sample['ids']):
         raise ValueError('Sample positions must align with ids and have two or three components.')
-    rows = raw[:, :2] - raw[_primary_row(sample, bodies), :2]
-    return rows, raw
+    return positions - positions[primary]
+
+
+def _relative_velocities(sample, primary):
+    velocities = np.asarray(sample.get('v') or [], dtype=float)
+    if velocities.ndim != 2 or velocities.shape[1] < 2 or primary >= len(velocities):
+        return None
+    return velocities - velocities[primary]
 
 
 def _primary_row(sample, bodies):
