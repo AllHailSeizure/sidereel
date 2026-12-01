@@ -125,7 +125,7 @@ _DOCUMENT_KEYS = ('schema', 'id', 'model', 'name', 'time', 'dt', 'ejection_radiu
                   'removed', 'events', 'samples')
 _OPTIONAL_DOCUMENT_KEYS = (
     'adaptive', 'dt_max', 'dt_min', 'dimensions', 'tides', 'drag',
-    'body_detail', 'relativistic_corrections', 'stellar_mass_loss')
+    'body_detail', 'relativistic_corrections', 'stellar_mass_loss', 'stellar_wind_exposure')
 _COLLISION_MODEL_IDS = (COLLISION_MODEL_ID, SPEED_ANGLE_VERSION, IGNORE_CONTACT_ID, STOP_ON_CONTACT_ID)
 
 
@@ -1261,7 +1261,8 @@ class FormationExperiment:
             updated, tuple(self.prepared.body_ids[index] for index in keep),
             tuple(self.prepared.body_specs[index] for index in keep), self.prepared.setup,
             self.prepared.events+reserves, self.prepared.segment,
-            tuple(self.prepared.reference_ids[index] for index in keep))
+            tuple(self.prepared.reference_ids[index] for index in keep),
+            stellar_wind_exposure=self.prepared.stellar_wind_exposure)
 
     def _star_index(self):
         matches = [index for index, spec in enumerate(self.prepared.body_specs) if spec.kind == 'star']
@@ -1332,7 +1333,7 @@ class FormationExperiment:
         return fields
 
     def _physics_fields(self):
-        """Tide and drag state. Absent when that switch is off, so older checkpoints stay valid."""
+        """Enabled optional physics and their continuation state."""
         fields = {}
         tides = self.prepared.setup.tides if self.prepared.setup is not None else None
         if tides is not None and tides.enabled:
@@ -1347,6 +1348,10 @@ class FormationExperiment:
         if mass_loss is not None and mass_loss.enabled:
             fields['stellar_mass_loss'] = {
                 'enabled': True, 'version': mass_loss.version, 'rate_per_year': _num(mass_loss.rate_per_year)}
+            if self.prepared.stellar_wind_exposure:
+                fields['stellar_wind_exposure'] = {
+                    body_id: {'initial_mass': _num(initial_mass), 'exposure': _num(exposure)}
+                    for body_id, initial_mass, exposure in self.prepared.stellar_wind_exposure}
         if self.drag_policy.enabled:
             fields['drag'] = {
                 'enabled': True, 'version': self.drag_policy.version, 'disk': self.drag_policy.disk,
@@ -1518,6 +1523,26 @@ def _mass_loss_from_document(value):
     return StellarMassLossPolicy(enabled=True, version=value['version'], rate_per_year=value['rate_per_year'])
 
 
+def _wind_exposure_from_document(value, active, policy):
+    if value is None:
+        # Older checkpoints start accumulating from their saved stellar masses.
+        return ()
+    if not policy.enabled or type(value) is not dict or not value:
+        raise ValueError('Checkpoint stellar wind exposure requires an enabled wind and a nonempty object.')
+    stars = {body.id: body.mass for body in active if body.kind == 'star'}
+    restored = []
+    for body_id, entry in value.items():
+        if body_id not in stars:
+            raise ValueError('Checkpoint stellar wind exposure must refer to an active star.')
+        _object(entry, ('initial_mass', 'exposure'), 'Stellar wind exposure')
+        initial_mass = _positive('Initial stellar wind mass', entry['initial_mass'])
+        exposure = _finite_number(entry['exposure'], 'Stellar wind exposure')
+        if initial_mass < stars[body_id] or exposure < 0:
+            raise ValueError('Checkpoint stellar wind exposure requires a nonnegative exposure and initial mass at least the current mass.')
+        restored.append((body_id, initial_mass, exposure))
+    return tuple(restored)
+
+
 def _restore_drag(experiment, value):
     from .gas_dust import DiskParameters, Zone, default_parameters
     zones = []
@@ -1592,6 +1617,7 @@ def _experiment_from_document(document):
     body_detail, lasting_tides, motion = policies_and_motion(document.get('body_detail'), len(active))
     relativistic = _relativistic_from_document(document.get('relativistic_corrections'))
     mass_loss = _mass_loss_from_document(document.get('stellar_mass_loss'))
+    wind_exposure = _wind_exposure_from_document(document.get('stellar_wind_exposure'), active, mass_loss)
     shell = InitialSetup(name, shell_bodies, dt, collision_mode=mode, tides=tides, drag=drag,
                          relativistic=relativistic, stellar_mass_loss=mass_loss, body_detail=body_detail, lasting_tides=lasting_tides)
     collision_events = []
@@ -1611,7 +1637,8 @@ def _experiment_from_document(document):
                     np.array([body.r for body in active], dtype=float),
                     np.array([body.v for body in active], dtype=float), dt, time_value, detail=motion)
     prepared = PreparedSystem(system, tuple(active_ids), tuple(body_spec(body) for body in active), shell,
-                              tuple(collision_events), 0, tuple(body.reference_id for body in active))
+                              tuple(collision_events), 0, tuple(body.reference_id for body in active),
+                              stellar_wind_exposure=wind_exposure)
     experiment = FormationExperiment.__new__(FormationExperiment)
     experiment.name = name
     experiment.ejection_radius = ejection_radius

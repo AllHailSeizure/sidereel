@@ -176,7 +176,8 @@ def _merge_group(prepared, ids):
     merged = PreparedSystem(s.with_state(np.vstack((s.r[keep], r)), np.vstack((s.v[keep], v)), s.time,
                                          masses=np.append(s.masses[keep], total)),
         tuple(prepared.body_ids[i] for i in keep)+(key,), tuple(prepared.body_specs[i] for i in keep)+(spec,),
-        prepared.setup, prepared.events+(event,), prepared.segment, references)
+        prepared.setup, prepared.events+(event,), prepared.segment, references,
+        stellar_wind_exposure=prepared.stellar_wind_exposure)
     return merged, event
 
 
@@ -507,7 +508,8 @@ def _fragment_pair(prepared, first_id, second_id, speed, impact_parameter, escap
                                 masses=np.append(system.masses[keep], row_masses))
     return PreparedSystem(updated, tuple(prepared.body_ids[index] for index in keep)+tuple(keys),
                           tuple(prepared.body_specs[index] for index in keep)+tuple(specs),
-                          prepared.setup, reserved+(event,), prepared.segment, references)
+                          prepared.setup, reserved+(event,), prepared.segment, references,
+                          stellar_wind_exposure=prepared.stellar_wind_exposure)
 
 
 def _speed_angle_pair(prepared, first_id, second_id):
@@ -798,6 +800,13 @@ def _append_passage_logs(prepared, start_state, approaches, resolved):
     return replace(prepared, events=prepared.events+tuple(encounter_events)+tuple(orbital))
 
 
+def _step_trial(prepared):
+    old = prepared.system
+    system = old.with_state(old.r.copy(), old.v.copy(), old.time, masses=old.masses.copy())
+    system.detail = None if old.detail is None else old.detail.copy()
+    return replace(prepared, system=system)
+
+
 def advance_prepared(prepared):
     """One configured macro step, including opt-in relativistic terms and stellar mass loss.
 
@@ -812,6 +821,10 @@ def advance_prepared(prepared):
     from .mass_loss import apply_stellar_mass_loss
     from .relativity import relativistic_context
     started = float(prepared.system.time)
+    if mass_loss and setup.collision_mode == 'none':
+        # Yoshida commits to its input system. Keep that step provisional until
+        # the wind can be applied, as the contact solver already does.
+        prepared = _step_trial(prepared)
     with relativistic_context(setup):
         result = _advance_prepared(prepared)
     elapsed = float(result.prepared.system.time) - started
@@ -843,8 +856,7 @@ def _advance_prepared(prepared):
     validate_collision_state(prepared)
     policy = prepared.setup.collision_policy
     old = prepared.system
-    trial = replace(prepared, system=old.with_state(old.r.copy(), old.v.copy(), old.time, masses=old.masses.copy()))
-    trial.system.detail = None if old.detail is None else old.detail.copy()
+    trial = _step_trial(prepared)
     end = old.time+old.dt
     if not math.isfinite(end) or end <= old.time:
         raise ValueError('Collision numerical halt: macro timestep cannot advance clock; state preserved.')

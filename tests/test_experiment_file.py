@@ -1,5 +1,6 @@
 """CLI experiment files: a blank JSON template and a .sidereel playback file."""
 import json
+import math
 from dataclasses import replace
 
 import numpy as np
@@ -548,15 +549,21 @@ def test_build_honors_relativistic_corrections_in_three_dimensions(tmp_path):
     assert moved > 1e-12
 
 
-def test_build_honors_stellar_mass_loss(tmp_path):
-    playback, _output = _build(tmp_path, bodies=('sun', 'earth'), mass_loss=True, years=1.0)
+@pytest.mark.parametrize('planet', ['mercury', 'earth'])
+def test_build_honors_stellar_mass_loss(tmp_path, planet):
+    from simulations.star_system.model import MASS_LOSS_RATE_PER_YEAR
+    playback, _output = _build(tmp_path, bodies=('sun', planet), mass_loss=True, years=1.0)
     samples = playback['runs'][0]['samples']
     assert playback['runs'][0]['status'] == 'complete'
     assert playback['physics']['stellar_mass_loss'] is True
     assert '1e-13' in playback['physics']['note']
     assert 'leaves the system' in playback['physics']['note']
-    assert samples[-1]['mass'][0] < samples[0]['mass'][0]
-    assert samples[-1]['mass'][1] == pytest.approx(samples[0]['mass'][1])
+    initial_mass = samples[0]['mass'][0]
+    elapsed = samples[-1]['time'] - samples[0]['time']
+    expected_loss = -initial_mass * math.expm1(-MASS_LOSS_RATE_PER_YEAR * elapsed)
+    actual_loss = initial_mass - samples[-1]['mass'][0]
+    assert actual_loss == pytest.approx(expected_loss, rel=0, abs=math.ulp(initial_mass) / 2)
+    assert samples[-1]['mass'][1] == samples[0]['mass'][1]
 
 
 def test_build_runs_both_modules_with_tides_in_three_dimensions(tmp_path):
