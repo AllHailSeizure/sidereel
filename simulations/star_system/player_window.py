@@ -27,7 +27,8 @@ from .player import (
     export_overlay_svg, export_split_gif, export_split_png, load_playback, render, run_caption, run_label, run_notes,
 )
 from .preset_sweeps import PRESETS
-from .inspector import sections, recorded_events, flatten, event_line
+from .inspector import sections, flatten, event_line
+from .run_events import CONTACT_OUTCOMES, event_bodies, recorded_events, run_status
 
 USAGE = """\
 sidereel [file.sidereel]
@@ -51,10 +52,10 @@ HEADER_ICON_STYLE = (
 
 
 def event_category(kind):
-    if kind in ('collision', 'merger', 'merge', 'graze', 'fragment', 'absorption', 'unmodeled'):
+    if kind == 'collision' or kind in CONTACT_OUTCOMES:
         return 'Collisions'
     return {'capture': 'Captures', 'close_encounter': 'Close encounters',
-            'escape': 'Escapes', 'ejection': 'Escapes', 'stop': 'Run errors',
+            'escape': 'Escapes', 'ejection': 'Escapes',
             'unresolved': 'Run errors', 'error': 'Run errors'}.get(
                 kind, kind.replace('_', ' ').capitalize())
 
@@ -759,7 +760,7 @@ class PlayerShell(QMainWindow):
                 details.append('Body status: ' + (removed['status'] if removed else
                                ('surviving' if key in run['samples'][-1]['ids'] else 'removed')))
                 for event in self._events():
-                    if key in event.get('parent_ids', event.get('bodies', [])):
+                    if key in event_bodies(event):
                         details.extend(row.text for row in flatten(event, 'Body event'))
             if self.player.comparing:
                 start, end = self.player.interval()
@@ -796,7 +797,7 @@ class PlayerShell(QMainWindow):
                         for row in section.rows:
                             content.append(f'<li title="{escape(row.tooltip, quote=True)}">{escape(row.text)}</li>')
                         content.append('</ul>')
-                        if section.title == 'Status' and member.get('status', 'incomplete') not in ('complete', 'running'):
+                        if section.title == 'Status' and run_status(member, events) not in ('complete', 'running', 'stopped'):
                             event_content['Run errors'].extend(
                                 f'<li>{escape(name)} · {escape(row.text)}</li>' for row in section.rows)
             if details:

@@ -8,7 +8,9 @@ from matplotlib.figure import Figure
 
 from simulations.star_system.export import MovieScene
 from simulations.star_system.panel_visuals import BACKGROUND, ORBIT, PANEL, binding_state, gas_disk_bounds
-from simulations.star_system.player import _draw_run, load_playback
+from simulations.star_system.player import Player, _draw_run, load_playback, render
+from simulations.star_system.run_events import recorded_events
+from test_experiment_file import _approaching_planets, _build
 
 
 def run(drag=False, color='red'):
@@ -69,6 +71,62 @@ def test_binding_current_energy_and_merge():
     member['samples'][1]['ids'] = ['SUN', 'Jupiter']
     member['events'] = [dict(time=1, kind='merge', parent_ids=['Visitor', 'Jupiter'])]
     assert binding_state(member, 1) == 'Merged'
+
+
+@pytest.mark.parametrize('tides', [False, True])
+def test_built_visitor_merger_updates_player_and_movie(tmp_path, tides):
+    playback, path = _build(tmp_path, bodies=('sun',), collision='perfect_merge', tides=tides, years=.32,
+                            custom=_approaching_planets(.1, 0.), watch=('collision', 'merger'))
+    member, = playback['runs']
+    field = 'formation_events' if tides else 'collision_events'
+    contact, = [event for event in member[field] if event['kind'] == 'merge']
+    time = contact['time']
+    assert time == pytest.approx(.30133028, abs=1e-8)
+    assert 'visitor' not in member['samples'][-1]['ids']
+    assert [(event['kind'], event['bodies']) for event in member['events']] == [
+        ('collision', ['target', 'visitor']), ('merger', ['target', 'visitor'])]
+    assert recorded_events(member) == [contact]
+    assert binding_state(dict(member, events=[]), time) == 'Merged'
+    assert binding_state(dict(member, **{field: []}), time) == 'Merged'
+    assert binding_state(dict(member, events=member['events'][:1], **{field: []}), time) == 'Merged'
+
+    player = Player(load_playback(path))
+    figure = Figure()
+    movie = MovieScene([('World', player.current)])
+    for when, expected in [(0, 'Bound'), (time, 'Merged')]:
+        player.seek(when)
+        render(player, figure)
+        movie.draw(when)
+        for axis in (figure.axes[0], movie.figure.axes[0]):
+            badge, = [text for text in axis.texts if text.get_gid() == 'binding-state']
+            assert badge.get_visible() and badge.get_text() == expected
+
+    player.seek_sample(next(i for i, sample in enumerate(member['samples'])
+                            if sample['time'] == time and sample['phase'] == 'pre'))
+    render(player, figure)
+    badge, = [text for text in figure.axes[0].texts if text.get_gid() == 'binding-state']
+    assert badge.get_text() == 'Bound'
+
+
+def test_built_system_without_visitor_hides_both_badges(tmp_path):
+    _, path = _build(tmp_path, bodies=('sun', 'earth'))
+    player = Player(load_playback(path))
+    figure = Figure()
+    render(player, figure)
+    movie = MovieScene([('World', player.current)])
+    movie.draw(0)
+    for axis in (figure.axes[0], movie.figure.axes[0]):
+        badge, = [text for text in axis.texts if text.get_gid() == 'binding-state']
+        assert not badge.get_visible()
+
+
+def test_missing_kinematics_and_nonmerging_contact_have_no_binding_state():
+    member = run()
+    member['samples'][0].pop('v')
+    assert binding_state(member, 0) is None
+    member['samples'][1]['ids'] = ['SUN', 'Jupiter']
+    member['events'] = [dict(time=1, kind='collision', bodies=['Visitor', 'Jupiter'])]
+    assert binding_state(member, 1) is None
 
 
 def test_world_physics_reaches_rendering_without_name_inference():
