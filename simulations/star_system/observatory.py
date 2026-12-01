@@ -67,13 +67,17 @@ def recorded(run):
     frames = []
     for sample in run['samples']:
         ids = tuple(sample['ids'])
+        masses = sample.get('mass') or [None] * len(ids)
         specs = tuple(BodySpec(definitions.get(key, {}).get('name', key),
                                definitions.get(key, {}).get('kind', 'planet'),
-                               (sample.get('mass') or [None] * len(ids))[i], None) for i, key in enumerate(ids))
+                               mass, None) for key, mass in zip(ids, masses))
         positions = np.asarray(sample['r'], dtype=float)
+        velocities = np.zeros_like(positions)
+        if sample.get('v'):
+            rows = np.asarray(sample['v'], dtype=float)
+            velocities[:, :rows.shape[1]] = rows
         frames.append(StateFrame(sample['time'], sample.get('dt', 0.), ids, specs,
-                                 np.asarray(sample.get('mass', [0.] * len(ids))), positions,
-                                 np.asarray(sample.get('v', np.zeros_like(positions))),
+                                 [0. if mass is None else mass for mass in masses], positions, velocities,
                                  event_phase=sample.get('phase') if sample.get('phase') in ('pre', 'post') else None))
     provenance = playback_provenance(run)
     return RecordedRun(provenance.get('setup_digest', ''), '', run['time_end'], run['time_end'], tuple(frames),

@@ -10,9 +10,11 @@ from copy import copy
 from dataclasses import dataclass
 import json
 import math
+from numbers import Real
 from pathlib import Path
 
 import numpy as np
+from matplotlib.colors import is_color_like
 from matplotlib.figure import Figure
 
 from .data import CATALOG
@@ -46,7 +48,7 @@ _PALETTE = ('#8ecae6', '#f4a261', '#e9c46a', '#90be6d', '#f2cc8f', '#bde0fe', '#
 
 
 def load_playback(source):
-    """Validate a ``sidereel-playback-v1`` document or a path to one."""
+    """Validate a playback document or path and recover bounds for older runs."""
     if isinstance(source, (str, Path)):
         try:
             document = json.loads(Path(source).read_text(encoding='utf-8'))
@@ -56,60 +58,236 @@ def load_playback(source):
         document = dict(source)
     else:
         raise ValueError('Playback must be a .sidereel path or a document.')
-    authored = document.get('experiment')
-    authored = authored if isinstance(authored, dict) else {}
-    if document.get('schema') == 'sidereel-playback-v2':
-        worlds = document.get('worlds')
-        if type(worlds) is not list or not worlds:
-            raise ValueError('A world playback needs a nonempty worlds list.')
-        worlds = [dict(world, runs=[dict(run) for run in world['runs']])
-                  if isinstance(world, dict) and isinstance(world.get('runs'), list) else world
-                  for world in worlds]
-        document['worlds'] = worlds
-        names = set()
-        values = None
-        authored_worlds = authored.get('worlds')
-        if not isinstance(authored_worlds, list):
-            authored_worlds = []
-        authored_worlds = {world['name']: world for world in authored_worlds
-                           if isinstance(world, dict) and isinstance(world.get('name'), str)}
-        for world in worlds:
-            if not isinstance(world, dict) or not isinstance(world.get('name'), str) or not world['name'].strip():
-                raise ValueError('Each recorded world needs a name.')
-            if world['name'] in names:
-                raise ValueError('Recorded world names must be unique.')
-            names.add(world['name'])
-            load_playback(dict(document, schema=PLAYBACK_SCHEMA, runs=world.get('runs')))
-            for run in world['runs']:
-                run['physics'] = world.get('physics', run.get('physics', {}))
-                _legacy_gas_disk(run, authored_worlds.get(world['name'], {}))
-            member_values = [run.get('variable') for run in world['runs']]
-            if values is not None and member_values != values:
-                raise ValueError('Worlds must record the same variable values in the same order.')
-            values = member_values
-        return dict(document, runs=worlds[0]['runs'])
-    if document.get('schema') != PLAYBACK_SCHEMA:
+    schema = document.get('schema') if isinstance(document, dict) else None
+    if schema not in (PLAYBACK_SCHEMA, 'sidereel-playback-v2'):
         raise ValueError(f'Unsupported playback schema. Expected {PLAYBACK_SCHEMA}.')
-    runs = document.get('runs')
-    if type(runs) is not list or not runs:
-        raise ValueError('A playback file needs at least one run.')
-    runs = [dict(run) for run in runs]
-    document['runs'] = runs
-    for run in runs:
-        run.setdefault('physics', document.get('physics', {}))
-        _legacy_gas_disk(run, authored)
+
+    context = 'Playback'
+    for field in ('source_name', 'name'):
+        _optional_text(document, field, context)
+    _optional_object(document, 'scan', context)
+    physics = _optional_object(document, 'physics', context)
+    authored = _optional_object(document, 'experiment', context)
+    _validate_experiment(authored)
+    if schema == PLAYBACK_SCHEMA:
+        if document.get('worlds'):
+            raise ValueError('A playback with recorded worlds needs the sidereel-playback-v2 schema.')
+        name = document.get('source_name') or document.get('name') or 'Recorded world'
+        runs = _load_runs(document.get('runs'), f'World {name!r}', physics, authored)
+        return dict(document, runs=runs)
+
+    worlds = document.get('worlds')
+    if not isinstance(worlds, list) or not worlds:
+        raise ValueError('A world playback needs a nonempty worlds list.')
+    authored_worlds = {world.get('name'): world for world in authored.get('worlds') or ()}
+    loaded = []
+    names = set()
+    values = None
+    for ordinal, world in enumerate(worlds, 1):
+        if not isinstance(world, dict) or not _body_id(world.get('name')):
+            raise ValueError(f'World {ordinal} needs a name.')
+        name = world['name']
+        context = f'World {name!r}'
+        if name in names:
+            raise ValueError(f'{context}: recorded world names must be unique.')
+        names.add(name)
+        physics = _optional_object(world, 'physics', context)
+        runs = _load_runs(world.get('runs'), context, physics, authored_worlds.get(name, {}),
+                          world_physics='physics' in world)
+        member_values = [run.get('variable') for run in runs]
+        if values is not None and member_values != values:
+            raise ValueError(f'{context}: worlds must record the same variable values in the same order.')
+        values = member_values
+        loaded.append(dict(world, runs=runs))
+    return dict(document, worlds=loaded, runs=loaded[0]['runs'])
+
+
+def _load_runs(runs, world, physics, authored, *, world_physics=False):
+    if not isinstance(runs, list) or not runs:
+        raise ValueError(f'{world}: a playback needs at least one run.')
+    loaded = []
+    for ordinal, original in enumerate(runs, 1):
+        context = f'{world}, run {ordinal}'
+        if not isinstance(original, dict):
+            raise ValueError(f'{context}: expected an object.')
+        run = dict(original)
         if run.get('status') not in ('complete', 'halted', 'cancelled', 'stopped', 'running'):
-            raise ValueError('Each run needs a status of complete, halted, cancelled, stopped, or running.')
+            raise ValueError(f'{context}: status must be complete, halted, cancelled, stopped, or running.')
         samples = run.get('samples')
-        if type(samples) is not list or not samples:
-            raise ValueError('Each run needs recorded samples.')
-        for sample in samples:
-            if 'time' not in sample or 'ids' not in sample or 'r' not in sample:
-                raise ValueError('Each sample needs time, ids, and positions.')
-            rows = sample['r']
-            if not rows or len(rows) != len(sample['ids']) or len(rows[0]) not in (2, 3):
-                raise ValueError('Sample positions must align with ids and have two or three components.')
-    return document
+        if not isinstance(samples, list) or not samples:
+            raise ValueError(f'{context}: expected at least one recorded sample.')
+        previous = -math.inf
+        dimensions = (2, 3)
+        for index, sample in enumerate(samples, 1):
+            previous, size = _validate_sample(sample, previous, dimensions, f'{context}, sample {index}')
+            dimensions = (size,)
+
+        start = run.setdefault('time_start', samples[0]['time'])
+        end = run.setdefault('time_end', samples[-1]['time'])
+        for field, value in (('time_start', start), ('time_end', end)):
+            if not _finite_number(value):
+                raise ValueError(f'{context}: {field} must be a finite number.')
+        if end < start or not _finite_number(end - start):
+            raise ValueError(f'{context}: time_start and time_end must form a finite, ordered span.')
+        _validate_run_metadata(run, context)
+        stored_physics = _optional_object(run, 'physics', context)
+        run['physics'] = physics if world_physics or 'physics' not in run else stored_physics
+        _legacy_gas_disk(run, authored)
+        loaded.append(run)
+    return loaded
+
+
+def _finite_number(value):
+    if type(value) not in (int, float) and (not isinstance(value, Real) or isinstance(value, bool)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def _body_id(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _validate_sample(sample, previous, dimensions, context):
+    if not isinstance(sample, dict):
+        raise ValueError(f'{context}: expected an object.')
+    time = sample.get('time')
+    if not _finite_number(time):
+        raise ValueError(f'{context}: time must be a finite number.')
+    if time < previous:
+        raise ValueError(f'{context}: sample times must be nondecreasing.')
+    ids = sample.get('ids')
+    if (not isinstance(ids, (list, tuple)) or not ids or not all(_body_id(key) for key in ids)
+            or len(set(ids)) != len(ids)):
+        raise ValueError(f'{context}: ids must be a nonempty list of unique body IDs.')
+    size = _validate_vectors(sample.get('r'), len(ids), dimensions, 'positions (r)', context)
+    velocities = sample.get('v')
+    if _has_rows(velocities):
+        # Older spatial recordings can carry only the horizontal velocities.
+        _validate_vectors(velocities, len(ids), (2, size), 'velocities (v)', context)
+    masses = sample.get('mass')
+    if _has_rows(masses) and (
+            not isinstance(masses, (list, tuple)) or len(masses) != len(ids)
+            or not all(mass is None or _finite_number(mass) for mass in masses)):
+        raise ValueError(f'{context}: mass must contain one finite value or null per body ID.')
+    return time, size
+
+
+def _has_rows(value):
+    return value is not None and (not isinstance(value, (tuple, list)) or bool(value))
+
+
+def _validate_vectors(rows, count, dimensions, label, context):
+    if (not isinstance(rows, (list, tuple)) or len(rows) != count or not isinstance(rows[0], (list, tuple))
+            or len(rows[0]) not in dimensions):
+        raise ValueError(f'{context}: {label} must align with ids and the recording dimensions.')
+    size = len(rows[0])
+    if any(not isinstance(row, (list, tuple)) or len(row) != size
+           or not all(_finite_number(value) for value in row) for row in rows):
+        raise ValueError(f'{context}: {label} must have matching rows of finite components.')
+    return size
+
+
+def _optional_object(owner, field, context):
+    value = owner.get(field)
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(f'{context}: {field} must be an object when present.')
+    return value
+
+
+def _optional_text(owner, field, context):
+    value = owner.get(field)
+    if value is not None and not isinstance(value, str):
+        raise ValueError(f'{context}: {field} must be text when present.')
+
+
+def _validate_variable(variable, context):
+    for field in ('parameter', 'body', 'unit'):
+        _optional_text(variable, field, context)
+    value = variable.get('value')
+    if value is not None and not _finite_number(value):
+        raise ValueError(f'{context}: variable value must be a finite number.')
+
+
+def _validate_run_metadata(run, context):
+    _optional_text(run, 'reason', context)
+    _validate_variable(_optional_object(run, 'variable', context), context)
+    for field in ('duration_years', 'requested_years'):
+        value = run.get(field)
+        if (value is not None or (field == 'duration_years' and field in run)) and not _finite_number(value):
+            raise ValueError(f'{context}: {field} must be a finite number.')
+    if 'provenance' in run:
+        run['provenance'] = _optional_object(run, 'provenance', context)
+    _validate_body_definitions(run.get('bodies', ()), context)
+    assumptions = run.get('assumptions')
+    if assumptions is not None and (not isinstance(assumptions, (list, tuple))
+                                    or not all(isinstance(note, str) for note in assumptions)):
+        raise ValueError(f'{context}: assumptions must be a list of text entries.')
+    disk = run.get('gas_disk')
+    if isinstance(disk, dict):
+        _optional_text(disk, 'primary_id', f'{context}, gas_disk')
+    for field in ('formation_events', 'collision_events', 'events'):
+        events = run.get(field)
+        if events is None:
+            continue
+        if not isinstance(events, (list, tuple)):
+            raise ValueError(f'{context}: {field} must be a list of events.')
+        for index, event in enumerate(events, 1):
+            _validate_event(event, f'{context}, {field} entry {index}')
+    branch = _optional_object(run, 'branch_point', context)
+    if branch:
+        _validate_event(dict(branch, kind='branch'), f'{context}, branch_point')
+
+
+def _validate_body_definitions(bodies, context, *, authored=False):
+    if not isinstance(bodies, (list, tuple)):
+        raise ValueError(f'{context}: bodies must be a list of body definitions.')
+    for index, body in enumerate(bodies, 1):
+        if authored and isinstance(body, str):
+            continue
+        location = f'{context}, body {index}'
+        if not isinstance(body, dict) or not _body_id(body.get('id')):
+            raise ValueError(f'{location}: expected a body definition with an id.')
+        _optional_text(body, 'name', location)
+        color = body.get('color')
+        if not authored and color not in (None, '') and (not isinstance(color, str) or not is_color_like(color)):
+            raise ValueError(f'{location}: color must be a valid color string.')
+
+
+def _validate_event(event, context):
+    if not isinstance(event, dict) or not _finite_number(event.get('time')) or not _body_id(event.get('kind')):
+        raise ValueError(f'{context}: an event needs a kind and finite time.')
+    for field in ('message', 'body_id'):
+        _optional_text(event, field, context)
+    for field in ('parent_ids', 'bodies'):
+        ids = event.get(field)
+        if ids is not None and (not isinstance(ids, (list, tuple)) or not all(_body_id(key) for key in ids)):
+            raise ValueError(f'{context}: {field} must be a list of body IDs.')
+
+
+def _validate_experiment(authored):
+    context = 'Playback experiment'
+    section = _optional_object(authored, 'experiment', context)
+    _validate_variable(_optional_object(section, 'independent_variable', context), context)
+    fixed = _optional_object(authored, 'fixed_duration', context)
+    if fixed.get('years') is not None and not _finite_number(fixed['years']):
+        raise ValueError(f'{context}: fixed_duration.years must be a finite number.')
+    worlds = authored.get('worlds')
+    if worlds is not None and (not isinstance(worlds, (list, tuple))
+                               or any(not isinstance(world, dict) for world in worlds)):
+        raise ValueError(f'{context}: worlds must be a list of world definitions.')
+    for world in worlds or (authored,):
+        _optional_text(world, 'name', context)
+        bodies = world.get('bodies') or ()
+        if isinstance(bodies, dict):
+            for field in ('catalog', 'new'):
+                _validate_body_definitions(bodies.get(field) or (), context, authored=True)
+        else:
+            _validate_body_definitions(bodies, context, authored=True)
 
 
 def _legacy_gas_disk(run, authored):
@@ -149,7 +327,7 @@ def run_caption(run, experiment=None, scenario_name=None):
     variable = run.get('variable')
     if not variable:
         return ''
-    metadata = (experiment or {}).get('experiment', {}).get('independent_variable') or {}
+    metadata = ((experiment or {}).get('experiment') or {}).get('independent_variable') or {}
     variable = dict(metadata, **variable)
     parameter = variable.get('parameter') or 'value'
     body = str(variable.get('body') or 'body')
@@ -160,9 +338,9 @@ def run_caption(run, experiment=None, scenario_name=None):
         worlds = experiment.get('worlds') or [experiment]
         world = next((world for world in worlds if world.get('name') == scenario_name),
                      worlds[0] if scenario_name is None else {})
-        definitions = world.get('bodies', [])
+        definitions = world.get('bodies') or ()
         if isinstance(definitions, dict):
-            definitions = (definitions.get('catalog') or []) + (definitions.get('new') or [])
+            definitions = [*(definitions.get('catalog') or ()), *(definitions.get('new') or ())]
         for item in definitions:
             if isinstance(item, str):
                 spec = CATALOG.get(item)
@@ -210,6 +388,7 @@ class Player:
         self.recorded_worlds = self.playback.get('worlds') or [{
             'name': self.playback.get('source_name') or self.playback.get('name') or 'Recorded world',
             'runs': self.playback['runs'],
+            'physics': self.playback.get('physics') or {},
         }]
         self.body_color_overrides = {}
         self.runs = self.playback['runs']

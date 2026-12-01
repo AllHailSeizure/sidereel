@@ -60,6 +60,112 @@ def test_playback_rejects_a_file_that_is_not_the_recording_schema():
         load_playback({'schema': 'sidereel-experiment-v1', 'runs': []})
 
 
+@pytest.mark.parametrize('schema', ['v1', 'v2'])
+def test_legacy_playback_infers_missing_bounds_and_preserves_contact_samples(schema):
+    runs = [
+        {'status': 'complete', 'samples': [
+            {'time': 2., 'ids': ['sun', 'earth'], 'r': [[0, 0, 0], [1, 0, 0]], 'phase': 'pre',
+             'v': [[0, 0], [0, 1]], 'mass': [1., None]},
+            {'time': 2., 'ids': ['sun'], 'r': [[0, 0, 0]], 'phase': 'post', 'v': None, 'mass': []},
+            {'time': 3., 'ids': ['sun'], 'r': [[0, 0, 0]]},
+        ]},
+        {'status': 'complete', 'time_start': 2., 'samples': [
+            {'time': 2., 'ids': ['sun'], 'r': [[0, 0, 0]]},
+            {'time': 3., 'ids': ['sun'], 'r': [[0, 0, 0]]},
+        ]},
+    ]
+    playback = (_playback(*runs) if schema == 'v1' else
+                dict(schema='sidereel-playback-v2', worlds=[dict(name='Legacy', runs=runs)]))
+    player = Player(playback)
+    assert player.interval() == (2., 3.)
+    assert player.transport_times() == [2., 3.]
+    assert [sample['phase'] for sample in player.current['samples'][:2]] == ['pre', 'post']
+    assert player.comparison().common_start == 2.
+    assert player.comparison().common_end == 3.
+    assert 'time_start' not in runs[0] and 'time_end' not in runs[0] and 'time_end' not in runs[1]
+
+
+@pytest.mark.parametrize('fields, message', [
+    ({'time': float('inf')}, 'time must be a finite number'),
+    ({'time': -.1}, 'sample times must be nondecreasing'),
+    ({'ids': ['sun', 'sun']}, 'unique body IDs'),
+    ({'ids': ['sun', 1]}, 'unique body IDs'),
+    ({'r': [[0, 0]]}, 'positions'),
+    ({'r': [[0, 0], [1, 0, 0]]}, 'positions'),
+    ({'r': [[0, 0, 0], [1, 0, 0]]}, 'positions'),
+    ({'r': [[0, 0], [1, float('nan')]]}, 'positions'),
+    ({'v': [[0, 0]]}, 'velocities'),
+    ({'v': [[0, 0], [0, 'fast']]}, 'velocities'),
+    ({'mass': [1.]}, 'mass'),
+])
+def test_playback_rejects_malformed_samples_in_any_world(fields, message):
+    worlds = [dict(name=name, runs=[_run(0), _run(1)]) for name in ('Baseline', 'Hidden')]
+    worlds[1]['runs'][1]['samples'][1].update(fields)
+    playback = dict(schema='sidereel-playback-v2', worlds=worlds)
+    with pytest.raises(ValueError, match=f"World 'Hidden', run 2, sample 2: .*{message}"):
+        load_playback(playback)
+
+
+@pytest.mark.parametrize('fields, message', [
+    ({'time_start': float('nan')}, 'time_start must be a finite number'),
+    ({'time_end': True}, 'time_end must be a finite number'),
+    ({'time_end': -1.}, 'finite, ordered span'),
+    ({'duration_years': 'one'}, 'duration_years must be a finite number'),
+    ({'variable': 'mass'}, 'variable must be an object'),
+    ({'bodies': [{'name': 'Sun'}]}, 'body definition with an id'),
+    ({'formation_events': [{'kind': 'merge'}]}, 'formation_events entry 1: an event needs a kind and finite time'),
+    ({'collision_events': [{'kind': 'stop', 'time': .5, 'parent_ids': 'sun'}]}, 'parent_ids must be a list'),
+    ({'branch_point': {'kind': 'branch'}}, 'branch_point: an event needs a kind and finite time'),
+])
+def test_playback_rejects_invalid_transport_or_plotting_metadata(fields, message):
+    run = _run(0)
+    run.update(fields)
+    with pytest.raises(ValueError, match=f"World 'Recorded world', run 1.*{message}"):
+        load_playback(_playback(run))
+
+
+def test_qt_rejected_open_preserves_player_and_movie_source(tmp_path, monkeypatch):
+    from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
+    from simulations.star_system import export_dialog
+    from simulations.star_system.player_window import PlayerShell
+
+    first = tmp_path / 'valid.sidereel'
+    first.write_text(json.dumps(_playback(_run(0))), encoding='utf-8')
+    rejected = tmp_path / 'invalid.sidereel'
+    rejected.write_text(json.dumps(_playback(dict(status='complete', samples=[
+        dict(time=0., ids=['sun'], r=[[0, 0]]),
+        dict(time=1., ids=['sun', 'earth'], r=[[0, 0]]),
+    ]))), encoding='utf-8')
+    warnings, exported = [], []
+
+    class CaptureExport:
+        def __init__(self, source, playback, window, **kwargs):
+            exported.append((source, playback))
+
+        def exec(self):
+            pass
+
+    monkeypatch.setattr(QFileDialog, 'getOpenFileName', lambda *args: (str(rejected), ''))
+    monkeypatch.setattr(QMessageBox, 'warning', lambda window, title, message: warnings.append(message))
+    monkeypatch.setattr(export_dialog, 'ExportDialog', CaptureExport)
+    app = QApplication.instance() or QApplication([])
+    window = PlayerShell(first)
+    window.timer.stop()
+    try:
+        active = window.player
+        active.seek(.5)
+        window._choose_file()
+        assert len(warnings) == 1 and 'run 1, sample 2: positions' in warnings[0]
+        assert window.player is active and active.time == .5 and active.paused
+        assert window.playback_path == first
+        assert window.export_action.isEnabled()
+        window.export_action.trigger()
+        assert exported == [(first, load_playback(first))]
+    finally:
+        window.close()
+        app.processEvents()
+
+
 def test_transport_selects_samples_and_does_not_change_the_recording():
     sun_mass = {'parameter': 'mass', 'body': 'sun', 'value': 1.3, 'unit': 'solar_mass'}
     playback = _playback(_run(0, variable=sun_mass), _run(1, variable=dict(sun_mass, value=1.4)))
