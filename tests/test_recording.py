@@ -3,9 +3,9 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from simulations.star_system.initialization import build_system
-from simulations.star_system.scenarios import get_scenario
-from simulations.star_system.recording import Calculation, CalculationRequest
+from sidereel.initialization import build_system
+from sidereel.scenarios import get_scenario
+from sidereel.recording import Calculation, CalculationRequest
 
 
 @pytest.mark.parametrize('duration,stride,budget', [(0,1,1024),(-1,1,1024),(float('nan'),1,1024),(float('inf'),1,1024),(1,0,1024),(1,1.5,1024),(1,True,1024),(1,1,0)])
@@ -71,8 +71,8 @@ def test_transactional_halt_retains_final_valid_state(monkeypatch):
 
 
 def test_actual_budget_enforced_before_accepting_new_event_state():
-    from simulations.star_system.initialization import IntegrationEvent
-    from simulations.star_system.recording import frame_storage_bytes
+    from sidereel.initialization import IntegrationEvent
+    from sidereel.recording import frame_storage_bytes
     setup = get_scenario('sun-earth-jupiter')
     calc = Calculation(setup, CalculationRequest(setup.dt*4, 10))
     calc.advance(1)
@@ -89,7 +89,7 @@ def test_actual_budget_enforced_before_accepting_new_event_state():
 
 
 def test_event_boundaries_are_retained_between_output_strides():
-    from simulations.star_system.initialization import IntegrationEvent
+    from sidereel.initialization import IntegrationEvent
     setup = get_scenario('sun-earth-jupiter')
     calc = Calculation(setup, CalculationRequest(setup.dt*4, 10))
     calc.advance(1)
@@ -108,7 +108,7 @@ def test_wall_budget_yields_after_a_completed_whole_step(monkeypatch):
     def now():
         ticks[0] += .01
         return ticks[0]
-    monkeypatch.setattr('simulations.star_system.recording.time.perf_counter', now)
+    monkeypatch.setattr('sidereel.recording.time.perf_counter', now)
     assert calc.advance(100, budget_seconds=.006) == 1
     assert calc.completed_steps == 1 and not calc.done
     calc.cancel()

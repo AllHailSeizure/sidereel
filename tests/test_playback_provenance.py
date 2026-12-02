@@ -4,14 +4,14 @@ import json
 import numpy as np
 import pytest
 
-from simulations.star_system import outside_pulls
-from simulations.star_system.core import YOSHIDA_NUMERICAL
-from simulations.star_system.experiment_file import main
-from simulations.star_system.inspector import sections
-from simulations.star_system.model import CollisionPolicy
-from simulations.star_system.observatory import recorded
-from simulations.star_system.persistence import SOLVER_BUILD
-from simulations.star_system.player import load_playback
+from sidereel import outside_pulls
+from sidereel.core import YOSHIDA_NUMERICAL
+from sidereel.experiment_file import main
+from sidereel.inspector import sections
+from sidereel.model import CollisionPolicy
+from sidereel.observatory import recorded
+from sidereel.persistence import SOLVER_BUILD
+from sidereel.player import load_playback
 
 
 @pytest.mark.parametrize('tides, path, integrator', [

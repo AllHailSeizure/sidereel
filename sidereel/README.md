@@ -4,16 +4,16 @@ Run from the repository root with `requirements.txt` installed, or from an
 install of this package. `sidereel` opens the player (on Windows
 that launcher uses `pythonw`, so no console window stays open).
 `sidereel-cli` is the command line below, including headless `--output`.
-`python -m simulations.star_system` is the same program; the import package name is unchanged.
+`python -m sidereel` is the same program.
 
 ```powershell
 sidereel experiment.sidereel
 sidereel
 sidereel --build "path/to/experiment.json"
 sidereel-cli --star sun --planet earth --planet jupiter --years 1 --output output/sidereel.png
-python -m simulations.star_system experiment.sidereel
-python -m simulations.star_system --star sun --planet earth --planet jupiter --years 1 --output output/sidereel.png
-python -m simulations.star_system --load output/experiment.json --years 0.01 --output output/restored.png
+python -m sidereel experiment.sidereel
+python -m sidereel --star sun --planet earth --planet jupiter --years 1 --output output/sidereel.png
+python -m sidereel --load output/experiment.json --years 0.01 --output output/restored.png
 ```
 
 Dispatch is argument-dependent: no flags, or one playback path, opens the player. Any explicit selector uses the
@@ -22,12 +22,12 @@ legacy Matplotlib controller or headless export described below.
 | Entry | Example | First screen |
 | --- | --- | --- |
 | Player (default) | `sidereel` or `sidereel experiment.sidereel` | Playback chooser, or **Sweep** of that recording |
-| Legacy Matplotlib GUI | `python -m simulations.star_system --star sun --planet earth --planet jupiter` | Overhead scene in **PREP** at t=0; **Menu [M]** toggles the sidebar |
-| Headless PNG | `python -m simulations.star_system --load output/experiment.json --years 0.01 --output output/restored.png` | No window; Agg writes the file |
+| Legacy Matplotlib GUI | `python -m sidereel --star sun --planet earth --planet jupiter` | Overhead scene in **PREP** at t=0; **Menu [M]** toggles the sidebar |
+| Headless PNG | `python -m sidereel --load output/experiment.json --years 0.01 --output output/restored.png` | No window; Agg writes the file |
 
 ## Playing a .sidereel file
 
-`sidereel experiment.sidereel` opens a finished recording. Run `sidereel` with no file to choose one with **Open playback file**. To build a recording, run `sidereel --build "path/to/experiment.json"` with the path to your experiment JSON, then open the `.sidereel` file created beside it. The examples listed on the home screen come from the [source checkout](../../experiments/).
+`sidereel experiment.sidereel` opens a finished recording. Run `sidereel` with no file to choose one with **Open playback file**. To build a recording, run `sidereel --build "path/to/experiment.json"` with the path to your experiment JSON, then open the `.sidereel` file created beside it. The examples listed on the home screen come from the [source checkout](../experiments/).
 
 In a `sidereel-experiment-v1` file, the shared `experiment` section accepts
 `sample_stride` (default 1) and `max_recording_mib` (default 256). Both are
@@ -160,9 +160,9 @@ related construction flags) skips the Qt menu and opens the compatibility
 Matplotlib **App** in **PREP** at t=0, unless `--output` requests a headless PNG.
 
 ```bash
-python -m simulations.star_system --star sun --planet earth --planet jupiter
-python -m simulations.star_system --star sun --planet earth --planet jupiter --years 1 --output output/star-system.png
-python -m simulations.star_system --load output/experiment.json --years 0.01 --output output/restored.png
+python -m sidereel --star sun --planet earth --planet jupiter
+python -m sidereel --star sun --planet earth --planet jupiter --years 1 --output output/star-system.png
+python -m sidereel --load output/experiment.json --years 0.01 --output output/restored.png
 ```
 
 The Observatory overhead scene fills its window. **Menu** (keyboard **M**, unless a text field is focused) opens and
@@ -541,7 +541,7 @@ backends redraw fully. Resize preserves center and compressed units/pixel.
 
 Gravity is unsoftened Newtonian gravity unless an experiment turns on relativistic corrections. The overhead presets store three components.
 Formation can store a third component; that schedule is
-[formation numerics](../../docs/formation-numerics.md). The force is
+[formation numerics](../docs/formation-numerics.md). The force is
 `a_i = G sum(j != i) m_j (r_j - r_i) / |r_j - r_i|^3`.
 Positive masses mutually interact; zero-mass test particles feel massive bodies
 without backreaction or particle/particle gravity. Units use 1 AU = 149597870700 m,
@@ -879,7 +879,7 @@ eccentricity is a claim only for the run with the model on. Minimum sampled
 separations stay outside contact, so this is not a collision.
 
 ```python
-from simulations.star_system.tides import compare_jupiter_earth_passes
+from sidereel.tides import compare_jupiter_earth_passes
 print(compare_jupiter_earth_passes().disclosure)
 ```
 
@@ -1103,11 +1103,11 @@ Earth/Moon masses and radii from `CATALOG`. This deliberately circular 2D fixtur
 is not the real Moon's eccentric/inclined ephemeris or its observed period:
 
 ```python
-from simulations.star_system.data import CATALOG, AU_KM
-from simulations.star_system.initialization import (
+from sidereel.data import CATALOG, AU_KM
+from sidereel.initialization import (
     build_system, circular_relative_velocity, recommended_moon_step,
 )
-from simulations.star_system.model import InitialBody, InitialSetup
+from sidereel.model import InitialBody, InitialSetup
 
 earth, moon = CATALOG['earth'], CATALOG['moon']
 relative_r = (384400 / AU_KM, 0.)
@@ -1182,8 +1182,8 @@ setup's fixed step. Direct `build_system(setup)` callers must supply a suitable
 explicit `setup.dt`; initialization does not silently shorten it.
 
 ```powershell
-python -m simulations.star_system --population belt --count 200 --inner 2 --outer 3.5 --seed 42
-python -m simulations.star_system --planet jupiter --population ring --inner 3.2 --count 64 --angles even --seed 7 --years 1 --output output/ring.png
+python -m sidereel --population belt --count 200 --inner 2 --outer 3.5 --seed 42
+python -m sidereel --planet jupiter --population ring --inner 3.2 --count 64 --angles even --seed 7 --years 1 --output output/ring.png
 ```
 
 The CLI flags remain the original star-relative convenience path; general
@@ -1276,8 +1276,8 @@ play/pause/next-sample use the same shared controls.
 For a reproducible saved export:
 
 ```python
-from simulations.star_system.scenarios import get_scenario, make_jupiter_comparison
-from simulations.star_system.persistence import save_setup
+from sidereel.scenarios import get_scenario, make_jupiter_comparison
+from sidereel.persistence import save_setup
 
 setup, control = make_jupiter_comparison(get_scenario('sun-jupiter-ring'))
 save_setup(setup, 'output/sun-jupiter-ring.json')
@@ -1285,8 +1285,8 @@ save_setup(control, 'output/sun-jupiter-control.json')
 ```
 
 ```powershell
-C:\Python314\python.exe -m simulations.star_system --load output/sun-jupiter-ring.json --years 5.724355585 --sample-stride 4 --output output/jupiter-saved-cli.png
-C:\Python314\python.exe -m simulations.star_system --load output/sun-jupiter-control.json --years 5.724355585 --sample-stride 4 --output output/jupiter-control-cli.png
+C:\Python314\python.exe -m sidereel --load output/sun-jupiter-ring.json --years 5.724355585 --sample-stride 4 --output output/jupiter-saved-cli.png
+C:\Python314\python.exe -m sidereel --load output/sun-jupiter-control.json --years 5.724355585 --sample-stride 4 --output output/jupiter-control-cli.png
 ```
 
 ## Shared APIs for the following plans
@@ -1328,7 +1328,7 @@ Population integration commands:
 
 ```powershell
 C:\Python314\python.exe -m pytest -q --tb=short --basetemp output/pytest-population-final-08
-C:\Python314\python.exe -m simulations.star_system --population ring --inner 3.2 --count 64 --angles even --seed 7 --years 1 --output output/issue-6-ring.png
+C:\Python314\python.exe -m sidereel --population ring --inner 3.2 --count 64 --angles even --seed 7 --years 1 --output output/issue-6-ring.png
 git diff --check
 git diff --check codex/issue-5-authoring...HEAD
 ```
@@ -1352,7 +1352,7 @@ Moon integration commands:
 C:\Python314\python.exe -m pytest -q tests/test_moons.py tests/test_body_authoring.py --basetemp output/pytest-moons-focused-05
 C:\Python314\python.exe -m pytest -q --tb=short --basetemp output/pytest-moons-final-06
 C:\Python314\python.exe -m pytest -q -s tests/test_moons.py -k orbit_converges --basetemp output/pytest-moons-periods-07
-C:\Python314\python.exe -m simulations.star_system --years 1 --output output/issue-9-cli.png
+C:\Python314\python.exe -m sidereel --years 1 --output output/issue-9-cli.png
 git diff --check
 git diff --check codex/issue-6-population-integration...HEAD
 ```
@@ -1375,9 +1375,9 @@ Persistence integration commands:
 ```powershell
 C:\Python314\python.exe -m pytest -q --tb=short --basetemp output/pytest-persistence-final-08
 C:\Python314\python.exe -m pytest -q tests/test_experiment_persistence.py tests/test_experiment_controls.py tests/test_populations.py::test_population_playback_restart_and_render tests/test_star_system_display.py::test_running_frames_reuse_background_without_full_redraw --tb=short --basetemp output/pytest-persistence-final-targeted-11
-C:\Python314\python.exe -m simulations.star_system --load output/moon-population-setup.json --years 0.01 --output output/loaded-moon-population.png
-C:\Python314\python.exe -m simulations.star_system --star sun --planet earth --planet jupiter --years 1 --output output/legacy-system.png
-C:\Python314\python.exe -m simulations.star_system --population belt --count 24 --seed 42 --years 0.01 --output output/legacy-population.png
+C:\Python314\python.exe -m sidereel --load output/moon-population-setup.json --years 0.01 --output output/loaded-moon-population.png
+C:\Python314\python.exe -m sidereel --star sun --planet earth --planet jupiter --years 1 --output output/legacy-system.png
+C:\Python314\python.exe -m sidereel --population belt --count 24 --seed 42 --years 0.01 --output output/legacy-population.png
 git diff --check
 git diff --check codex/issue-9-moons...HEAD
 ```
@@ -1407,8 +1407,8 @@ Calculated-playback integration commands:
 ```powershell
 C:\Python314\python.exe -m pytest -q --tb=short --basetemp output/pytest-playback-final-09
 C:\Python314\python.exe -m pytest -q tests/test_recording.py tests/test_recorded_playback.py tests/test_experiment_controls.py tests/test_star_system_display.py::test_export_keeps_inspector_text_and_recovers_live_cache tests/test_star_system_display.py::test_partial_redraw_matches_full_redraw_after_motion_and_resize --tb=short --basetemp output/pytest-playback-post-10
-C:\Python314\python.exe -m simulations.star_system --load output/playback-setup.json --years 0.03 --output output/playback-loaded-cli.png
-C:\Python314\python.exe -m simulations.star_system --star sun --planet earth --planet jupiter --years 1 --output output/playback-legacy-cli.png
+C:\Python314\python.exe -m sidereel --load output/playback-setup.json --years 0.03 --output output/playback-loaded-cli.png
+C:\Python314\python.exe -m sidereel --star sun --planet earth --planet jupiter --years 1 --output output/playback-legacy-cli.png
 git diff --check
 git diff --check codex/issue-8-persistence...HEAD
 ```
@@ -1439,9 +1439,9 @@ Sun–Jupiter integration commands:
 ```powershell
 C:\Python314\python.exe -m pytest -q --tb=short --basetemp output/pytest-jupiter-final-09
 C:\Python314\python.exe -m pytest -q tests/test_jupiter_experiments.py tests/test_reference_frames.py tests/test_recorded_playback.py::test_recorded_rotating_history_matches_live_samples --tb=short --basetemp output/pytest-jupiter-post-12
-C:\Python314\python.exe -m simulations.star_system --load output/sun-jupiter-ring.json --years 5.724355585 --sample-stride 4 --output output/jupiter-saved-cli.png
-C:\Python314\python.exe -m simulations.star_system --load output/sun-jupiter-control.json --years 5.724355585 --sample-stride 4 --output output/jupiter-control-cli.png
-C:\Python314\python.exe -m simulations.star_system --star sun --planet earth --planet jupiter --years 1 --output output/jupiter-legacy-cli.png
+C:\Python314\python.exe -m sidereel --load output/sun-jupiter-ring.json --years 5.724355585 --sample-stride 4 --output output/jupiter-saved-cli.png
+C:\Python314\python.exe -m sidereel --load output/sun-jupiter-control.json --years 5.724355585 --sample-stride 4 --output output/jupiter-control-cli.png
+C:\Python314\python.exe -m sidereel --star sun --planet earth --planet jupiter --years 1 --output output/jupiter-legacy-cli.png
 git diff --check
 git diff --check codex/issue-8-playback...HEAD
 ```
@@ -1474,8 +1474,8 @@ Collision integration commands:
 C:\Python314\python.exe -m pytest -q --tb=short --basetemp output/pytest-collisions-final-14
 C:\Python314\python.exe -m pytest -q tests/test_collisions.py tests/test_collision_workflows.py tests/test_star_system_display.py::test_export_keeps_inspector_text_and_recovers_live_cache --tb=short --basetemp output/pytest-collisions-post-17
 C:\Python314\python.exe -m pytest -q tests/test_collisions.py::test_remnant_id_avoids_current_and_historical_identities_deterministically --tb=short --basetemp output/pytest-collisions-identity-18
-C:\Python314\python.exe -m simulations.star_system --load output/collision-setup.json --years 0.4 --sample-stride 100 --output output/collision-saved-cli.png
-C:\Python314\python.exe -m simulations.star_system --star sun --planet earth --planet jupiter --years 1 --output output/collision-legacy-cli.png
+C:\Python314\python.exe -m sidereel --load output/collision-setup.json --years 0.4 --sample-stride 100 --output output/collision-saved-cli.png
+C:\Python314\python.exe -m sidereel --star sun --planet earth --planet jupiter --years 1 --output output/collision-legacy-cli.png
 git diff --check
 git diff --check codex/issue-7-jupiter...HEAD
 ```
@@ -1504,7 +1504,7 @@ model label was given its own line to preserve the CLI clock. These artifacts
 remain ignored local outputs; no native desktop input or multiwindow validation
 is claimed.
 
-Offline movies: `python -m simulations.star_system --export recording.sidereel
+Offline movies: `python -m sidereel --export recording.sidereel
 --output movie.gif --layout 2x2 --fps 24 --years-per-frame 0.01` renders from
 recorded data with linear position interpolation. Use `.mp4` for ffmpeg output.
 The player's **File > Export...** dialog uses this same exporter. See the root

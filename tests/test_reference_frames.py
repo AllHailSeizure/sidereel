@@ -4,17 +4,17 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from simulations.star_system.history import StateFrame
-from simulations.star_system.scenarios import get_scenario
-from simulations.star_system.frames import frame_transform, rotate_about_sun, lagrange_guides
-from simulations.star_system.initialization import build_system
-from simulations.star_system.model import BodySpec, InitialBody, InitialSetup
-from simulations.star_system.rendering import coordinates, inverse_coordinates, draw_system
+from sidereel.history import StateFrame
+from sidereel.scenarios import get_scenario
+from sidereel.frames import frame_transform, rotate_about_sun, lagrange_guides
+from sidereel.initialization import build_system
+from sidereel.model import BodySpec, InitialBody, InitialSetup
+from sidereel.rendering import coordinates, inverse_coordinates, draw_system
 
 
 def sample():
-    from simulations.star_system.populations import Population
-    from simulations.star_system.initialization import legacy_setup
+    from sidereel.populations import Population
+    from sidereel.initialization import legacy_setup
     setup = legacy_setup(planets=('jupiter',), population=Population(
         kind='ring', inner=3.2, outer=3.2, count=32, angles='even', seed=7))
     return StateFrame.capture(build_system(setup))
@@ -90,8 +90,8 @@ def test_guides_are_equilateral_geometry_and_missing_references_are_explicit():
 def test_rotating_authoring_inverse_and_physical_vector_survive_view_switch():
     from types import SimpleNamespace
     import matplotlib.pyplot as plt
-    from simulations.star_system.plotting import App
-    from simulations.star_system.authoring import VELOCITY_PIXELS_PER_AUYR
+    from sidereel.plotting import App
+    from sidereel.authoring import VELOCITY_PIXELS_PER_AUYR
     app = App(setup=get_scenario('sun-jupiter-ring'))
     app.timer.stop()
     before_r, before_v = app.system.r.copy(), app.system.v.copy()

@@ -4,10 +4,10 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from simulations.star_system.core import G, System, make_system
-from simulations.star_system.populations import MAX_PARTICLES, Population, with_population
-from simulations.star_system.model import BodySpec, InitialBody, InitialSetup, PopulationSpec
-from simulations.star_system.initialization import build_system
+from sidereel.core import G, System, make_system
+from sidereel.populations import MAX_PARTICLES, Population, with_population
+from sidereel.model import BodySpec, InitialBody, InitialSetup, PopulationSpec
+from sidereel.initialization import build_system
 
 
 def binary_population_setup():
@@ -190,7 +190,7 @@ def test_jupiter_perturbs_identical_population():
 
 def test_population_playback_restart_and_render(tmp_path, monkeypatch):
     import matplotlib.pyplot as plt
-    from simulations.star_system.plotting import App
+    from sidereel.plotting import App
     app = App(population=Population(count=16))
     try:
         initial = app.system.r.copy()
@@ -201,7 +201,7 @@ def test_population_playback_restart_and_render(tmp_path, monkeypatch):
         assert app.paused
         assert app.system.time == app.system.dt
         app.toggle_pause()
-        monkeypatch.setattr('simulations.star_system.plotting.time.monotonic', lambda: app.last+.05)
+        monkeypatch.setattr('sidereel.plotting.time.monotonic', lambda: app.last+.05)
         app.update(None)
         assert app.system.time > app.system.dt
         assert len(app.scene.particles.get_offsets()) == 16
@@ -220,7 +220,7 @@ def test_population_playback_restart_and_render(tmp_path, monkeypatch):
 
 def test_incompatible_star_leaves_population_recoverable():
     import matplotlib.pyplot as plt
-    from simulations.star_system.plotting import App
+    from sidereel.plotting import App
     app = App(population=Population(kind='ring', inner=.1, outer=.1, count=8))
     try:
         previous = app.system
@@ -237,7 +237,7 @@ def test_incompatible_star_leaves_population_recoverable():
 
 
 def test_population_cli(tmp_path):
-    from simulations.star_system.__main__ import main
+    from sidereel.__main__ import main
     output = tmp_path/'ring.png'
     assert main(['--population', 'ring', '--count', '24', '--inner', '2.5',
                  '--angles', 'even', '--years', '.01', '--output', str(output)]) == 0

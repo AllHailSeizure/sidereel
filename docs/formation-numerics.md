@@ -1,6 +1,6 @@
 # Formation numerics
 
-This note is the dimensionality, radius, and close-encounter schedule for late-stage formation. The code is `simulations.star_system.formation`. Gravity is the base. Collision handling, gas drag, and close-pass tides are separate switches on that path. Relativistic corrections and stellar mass loss are separate opt-in modules and are off in the runs recorded here, so these notes do not claim perihelion precession, gravitational-wave inspiral, or an orbit that widened because a star lost mass. Perfect merge remains the default collision rule and its remnant is unchanged. The inflated planar benchmark and its measurements stay in [formation-feasibility.md](formation-feasibility.md).
+This note is the dimensionality, radius, and close-encounter schedule for late-stage formation. The code is `sidereel.formation`. Gravity is the base. Collision handling, gas drag, and close-pass tides are separate switches on that path. Relativistic corrections and stellar mass loss are separate opt-in modules and are off in the runs recorded here, so these notes do not claim perihelion precession, gravitational-wave inspiral, or an orbit that widened because a star lost mass. Perfect merge remains the default collision rule and its remnant is unchanged. The inflated planar benchmark and its measurements stay in [formation-feasibility.md](formation-feasibility.md).
 
 The overhead view projects three-dimensional motion by dropping the third component. A two-component sample stays planar and is not padded with a zero z. It does not draw a perspective render. Tree gravity is not in this schedule.
 
@@ -124,7 +124,7 @@ drag and tides: collision perfect_merge, drag giant, tides close-pass-energy-dis
 A longer-lived capture, for this window, is claimed only for the runs that end bound and unmerged: drag on, drag and tides. No unmerged run was bound and then unbound again inside this window. A perfect merge removed the visitor as a separate body for: tides on. That merger is not a capture. On the drag-and-tides run the closest approach stays outside the tidal reach, so no tide event is recorded and the end state matches drag alone. The visitor starts unbound to the Sun. This is not a permanent-capture claim. A later scattering can still unbind a body, and the visitor radius of 0.05 AU is a drag cross-section, not a rocky surface.
 
 ```python
-from simulations.star_system.formation import (
+from sidereel.formation import (
     FormationExperiment, make_close_pass_setup, make_inclined_circular_setup,
     run_physical_probe, run_rocky_year, run_sun_giant_flyby,
 )

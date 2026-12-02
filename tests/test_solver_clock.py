@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from simulations.star_system.core import System
+from sidereel.core import System
 
 
 def _single(velocity, dt, time, position=(0., 0.)):

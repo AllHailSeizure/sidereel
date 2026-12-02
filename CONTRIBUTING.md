@@ -27,7 +27,7 @@ Pull requests must be up to date with `master`. A pull request labelled `automer
 
 A `Wheel` job builds the sdist and wheel and smoke-tests `sidereel-cli`. It is separate from the four checks above.
 
-Model notes and tolerances are in [simulations/star_system/README.md](simulations/star_system/README.md).
+Model notes and tolerances are in [sidereel/README.md](sidereel/README.md).
 
 ## Publishing
 

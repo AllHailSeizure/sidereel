@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
-from simulations.star_system.data import CATALOG, STARS, PLANETS
-from simulations.star_system.model import InitialBody, InitialSetup
-from simulations.star_system.initialization import build_system
+from sidereel.data import CATALOG, STARS, PLANETS
+from sidereel.model import InitialBody, InitialSetup
+from sidereel.initialization import build_system
 
 def test_catalog_categories_have_traceable_properties():
     assert set(STARS) | set(PLANETS) <= set(CATALOG)

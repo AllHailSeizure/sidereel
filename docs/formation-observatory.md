@@ -32,7 +32,7 @@ histories into the same playback format:
 ```python
 import json
 from pathlib import Path
-from simulations.star_system.observatory import formation_playback
+from sidereel.observatory import formation_playback
 
 # left and right are already calculated FormationExperiment instances.
 Path('branches.sidereel').write_text(json.dumps(formation_playback(left, right)))

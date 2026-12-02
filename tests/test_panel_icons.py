@@ -4,7 +4,7 @@ import os
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from simulations.star_system.icons import ICON_NAMES, ICON_SIZE, SCALE_ICONS, icon_svg, panel_icon
+from sidereel.icons import ICON_NAMES, ICON_SIZE, SCALE_ICONS, icon_svg, panel_icon
 
 
 def _playback():
@@ -50,7 +50,7 @@ def test_panel_icon_svgs_resolve_as_package_data_outside_the_repository(tmp_path
 
 def test_panel_header_buttons_use_shipped_icons(tmp_path):
     from PyQt6.QtWidgets import QApplication
-    from simulations.star_system.player_window import PlayerShell
+    from sidereel.player_window import PlayerShell
 
     path = tmp_path / 'icons.sidereel'
     path.write_text(json.dumps(_playback()), encoding='utf-8')

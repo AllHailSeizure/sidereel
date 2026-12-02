@@ -5,10 +5,10 @@ import time
 import numpy as np
 import pytest
 
-from simulations.star_system.initialization import build_system
-from simulations.star_system.model import BodySpec, InitialBody, InitialSetup
-from simulations.star_system.persistence import load_setup, setup_digest
-from simulations.star_system.scenarios import get_scenario
+from sidereel.initialization import build_system
+from sidereel.model import BodySpec, InitialBody, InitialSetup
+from sidereel.persistence import load_setup, setup_digest
+from sidereel.scenarios import get_scenario
 
 
 @pytest.fixture(scope='module')
@@ -21,7 +21,7 @@ def qtapp():
 
 @pytest.fixture
 def window(qtapp):
-    from simulations.star_system.desktop import Observatory
+    from sidereel.desktop import Observatory
     instance = Observatory()
     instance.timer.stop()
     instance.show()
@@ -189,8 +189,8 @@ def test_playback_speed_selects_recorded_samples_without_integrating(window, mon
     def unexpected(*_args, **_kwargs):
         raise AssertionError('Recorded playback must not integrate')
 
-    monkeypatch.setattr('simulations.star_system.desktop.advance_prepared', unexpected)
-    monkeypatch.setattr('simulations.star_system.core.System.step', unexpected)
+    monkeypatch.setattr('sidereel.desktop.advance_prepared', unexpected)
+    monkeypatch.setattr('sidereel.core.System.step', unexpected)
     window.speed.setValue(1000)
     window.run_button.click()
     assert window.run_button.text() == 'Pause'

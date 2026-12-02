@@ -4,18 +4,18 @@ import math
 import numpy as np
 import pytest
 
-from simulations.star_system.body_detail import (
+from sidereel.body_detail import (
     ASSUMPTIONS, INSERT_UNSUPPORTED, NO_POPULATION, NO_REMNANT, SPIN_NEEDS_3D,
     j2_acceleration, measure_leo_node, quadrupole_torque,
 )
-from simulations.star_system.data import CATALOG
-from simulations.star_system.initialization import build_system, insert_body
-from simulations.star_system.model import (
+from sidereel.data import CATALOG
+from sidereel.initialization import build_system, insert_body
+from sidereel.model import (
     BODY_DETAIL_MODEL_ID, BodyDetailPolicy, BodySpec, InitialBody, InitialSetup, PopulationSpec,
 )
-from simulations.star_system.persistence import _decode, _document, save_setup, load_setup, setup_digest
-from simulations.star_system.populations import Population
-from simulations.star_system.scenarios import get_scenario
+from sidereel.persistence import _decode, _document, save_setup, load_setup, setup_digest
+from sidereel.populations import Population
+from sidereel.scenarios import get_scenario
 
 
 def _sun_earth(*, level='point_mass', dimensions=3):
@@ -144,7 +144,7 @@ def test_spin_needs_three_dimensions_and_refuses_a_remnant_a_population_and_inse
 
 def test_a_memory_budget_halt_restores_the_spin():
     from dataclasses import replace
-    from simulations.star_system.recording import Calculation, CalculationRequest
+    from sidereel.recording import Calculation, CalculationRequest
     setup = _sun_earth(level='spin')
     initial = build_system(setup).system.detail.angular_momentum.copy()
     calculation = Calculation(setup, CalculationRequest(1e-4, 1))

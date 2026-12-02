@@ -3,13 +3,13 @@ import numpy as np
 import pytest
 import matplotlib.pyplot as plt
 from matplotlib.backend_bases import MouseEvent, KeyEvent
-from simulations.star_system.model import BodySpec, InitialBody, InitialSetup
-from simulations.star_system.initialization import build_system, insert_body, circular_relative_velocity
-from simulations.star_system.history import StateFrame
-from simulations.star_system.core import G
-from simulations.star_system.plotting import App
-from simulations.star_system.rendering import coordinates, inverse_coordinates, draw_system, dominant_star
-from simulations.star_system.populations import Population
+from sidereel.model import BodySpec, InitialBody, InitialSetup
+from sidereel.initialization import build_system, insert_body, circular_relative_velocity
+from sidereel.history import StateFrame
+from sidereel.core import G
+from sidereel.plotting import App
+from sidereel.rendering import coordinates, inverse_coordinates, draw_system, dominant_star
+from sidereel.populations import Population
 
 SUN = BodySpec('Sun', 'star', 1., .00465, temperature=5772.)
 EARTH = BodySpec('Earth', 'planet', 3e-6, 4.3e-5)
@@ -56,9 +56,9 @@ def test_insertion_preserves_every_old_row_time_and_starting_setup():
     np.testing.assert_array_equal(before.system.r, r)
 
 def test_live_insertion_enforces_zero_mass_and_particle_limit():
-    from simulations.star_system.data import CATALOG
-    from simulations.star_system.model import PopulationSpec
-    from simulations.star_system.populations import MAX_PARTICLES, Population
+    from sidereel.data import CATALOG
+    from sidereel.model import PopulationSpec
+    from sidereel.populations import MAX_PARTICLES, Population
     sun = InitialBody('sun', CATALOG['sun'], (0., 0.), (0., 0.))
     prepared = build_system(InitialSetup('isolated Sun', (sun,), 1e-4))
     massive = InitialBody('p', BodySpec('tracer', 'particle', 1., .001), (1., 0.), (0., 0.))
@@ -231,7 +231,7 @@ def test_preparation_duplicate_catalog_custom_edit_remove_and_dependencies(app):
     assert app.body_editor is None
 
 def test_insertion_after_population_preserves_particle_ids_and_history():
-    from simulations.star_system.initialization import legacy_setup
+    from sidereel.initialization import legacy_setup
     p=build_system(legacy_setup(population=Population(count=8)))
     p.system.step(3)
     frame=StateFrame.capture(p)
@@ -298,7 +298,7 @@ def test_reference_chain_resolves_position_and_velocity_once():
     assert p.setup.bodies[0].r==(2,3)
 
 def test_intermediate_rejection_rolls_back_all_kicks_drifts_and_time():
-    from simulations.star_system.core import System
+    from sidereel.core import System
     s=System(np.array([1.,1.]),np.array([[-.5,0],[.5,0]]),np.array([[20.,0],[-20.,0]]),.0024)
     s.validate_step()  # initial state is resolved; an internal stage is not
     r,v=s.r.copy(),s.v.copy()
@@ -365,7 +365,7 @@ def test_generated_particle_preparation_edit_remove_is_explicitly_deferred():
 
 
 def test_moon_editor_catalog_distance_vector_cancel_and_live_insertion(app):
-    from simulations.star_system.data import AU_KM
+    from sidereel.data import AU_KM
     app.toggle_pause()  # Cancel must restore the live mode selected by the user.
     app._advance(3)
     app._refresh()

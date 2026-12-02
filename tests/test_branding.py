@@ -7,7 +7,7 @@ import pytest
 from PyQt6.QtGui import QFontDatabase
 from PyQt6.QtWidgets import QApplication
 
-from simulations.star_system import branding, desktop, player_window
+from sidereel import branding, desktop, player_window
 
 
 @pytest.fixture(scope='module')
@@ -62,7 +62,7 @@ def test_branding_package_data_and_readme():
     for name in names[:2]:
         assert (root / 'docs/branding' / name).read_bytes() == branding.asset_bytes(name)
     assert 'docs/branding/sidereel-logo-splash.svg' in (root / 'README.md').read_text()
-    assert files('simulations.star_system').joinpath('assets/OFL-JosefinSans.txt').is_file()
+    assert files('sidereel').joinpath('assets/OFL-JosefinSans.txt').is_file()
 
 
 def test_launch_shows_splash_without_blocking(application, monkeypatch):

@@ -6,10 +6,10 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from simulations.star_system.export import (
+from sidereel.export import (
     MovieScene, export_movie, interpolate_positions, panel_shape, select_runs,
 )
-from simulations.star_system.player import load_playback
+from sidereel.player import load_playback
 
 
 def recording():
@@ -73,7 +73,7 @@ def test_movie_written(tmp_path, format):
 
 
 def test_legacy_single_world_and_cli(tmp_path):
-    from simulations.star_system.__main__ import main
+    from sidereel.__main__ import main
     doc = {'schema': 'sidereel-playback-v1', 'runs': recording()['worlds'][0]['runs']}
     source = tmp_path / 'input.sidereel'
     source.write_text(json.dumps(doc))
@@ -98,8 +98,8 @@ def test_invalid_options_and_missing_ffmpeg(tmp_path, monkeypatch):
 
 def test_qt_export_menu_and_dialog(tmp_path, monkeypatch):
     from PyQt6.QtWidgets import QApplication, QMenuBar
-    from simulations.star_system.export_dialog import ExportDialog
-    from simulations.star_system.player_window import PlayerShell
+    from sidereel.export_dialog import ExportDialog
+    from sidereel.player_window import PlayerShell
     app = QApplication.instance() or QApplication([])
     source = tmp_path / 'input.sidereel'
     source.write_text(json.dumps(recording()))
@@ -124,7 +124,7 @@ def test_qt_export_menu_and_dialog(tmp_path, monkeypatch):
     assert dialog.variable.count() == 2
     assert dialog.format.count() == 2
     calls = []
-    monkeypatch.setattr('simulations.star_system.export_dialog.export_movie', lambda *a, **kw: calls.append(kw))
+    monkeypatch.setattr('sidereel.export_dialog.export_movie', lambda *a, **kw: calls.append(kw))
     dialog.output.setText(str(tmp_path / 'movie.gif'))
     dialog._export()
     assert calls[0]['worlds'] == ['A', 'B', 'C', 'D']
@@ -154,7 +154,7 @@ def test_clock_includes_endpoint_without_float_duplicate(tmp_path, monkeypatch, 
     for world in doc['worlds']:
         for run in world['runs']:
             run['samples'][-1]['time'] = end
-    monkeypatch.setattr('simulations.star_system.export.PillowWriter', Writer)
+    monkeypatch.setattr('sidereel.export.PillowWriter', Writer)
     monkeypatch.setattr(MovieScene, 'draw', lambda self, time: times.append(time))
     export_movie(doc, tmp_path / 'clock.gif', years_per_frame=.5)
     assert times == pytest.approx(expected)
@@ -176,7 +176,7 @@ def legend_entries(scene):
 def test_single_panel_movie_footer_uses_all_worlds_and_members(tmp_path, monkeypatch):
     from copy import deepcopy
     from matplotlib.colors import to_rgba
-    from simulations.star_system.panel_visuals import GAS_DISK_ALPHA, GAS_DISK_COLOR
+    from sidereel.panel_visuals import GAS_DISK_ALPHA, GAS_DISK_COLOR
 
     doc = recording()
     first_world = doc['worlds'][0]
@@ -204,7 +204,7 @@ def test_single_panel_movie_footer_uses_all_worlds_and_members(tmp_path, monkeyp
         assert scene.visuals[0].disk is None
         return scene
 
-    monkeypatch.setattr('simulations.star_system.export.MovieScene', capture_scene)
+    monkeypatch.setattr('sidereel.export.MovieScene', capture_scene)
     output = tmp_path / 'one-world.gif'
     export_movie(doc, output, worlds=['A'], layout='single', years_per_frame=.5, size=(400, 400),
                  body_color_overrides={'Hidden planet': '#ab5432'})
@@ -216,7 +216,7 @@ def test_single_panel_movie_footer_uses_all_worlds_and_members(tmp_path, monkeyp
 def test_footer_union_colors_and_conditional_disk(drag):
     from copy import deepcopy
     from matplotlib.colors import to_rgba
-    from simulations.star_system.display_names import display_name
+    from sidereel.display_names import display_name
 
     first = recording()['worlds'][0]['runs'][0]
     first['bodies'].extend([{'id': 'Jupiter', 'color': 'red'},

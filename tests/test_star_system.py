@@ -1,8 +1,8 @@
 """No-display physics checks; all asserted tolerances documented here and README."""
 import numpy as np
 import pytest
-from simulations.star_system.core import System, make_system, period, G
-from simulations.star_system.data import STARS, PLANETS, blackbody_rgb, star_size
+from sidereel.core import System, make_system, period, G
+from sidereel.data import STARS, PLANETS, blackbody_rgb, star_size
 
 
 def measure(star, planets, distances=None, orbits=4):

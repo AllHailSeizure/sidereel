@@ -9,19 +9,19 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from simulations.star_system.collisions import advance_prepared
-from simulations.star_system.core import G
-from simulations.star_system.data import CATALOG
-from simulations.star_system.experiments import capture_current_setup
-from simulations.star_system.initialization import build_system
-from simulations.star_system.persistence import load_setup, save_setup, setup_digest
-from simulations.star_system.recording import Calculation, CalculationRequest
-from simulations.star_system.stellar_merger import (
+from sidereel.collisions import advance_prepared
+from sidereel.core import G
+from sidereel.data import CATALOG
+from sidereel.experiments import capture_current_setup
+from sidereel.initialization import build_system
+from sidereel.persistence import load_setup, save_setup, setup_digest
+from sidereel.recording import Calculation, CalculationRequest
+from sidereel.stellar_merger import (
     MODE, MODEL_ID, OBSERVATION_FACTOR, REMNANT_RADIUS_EXPONENT, SEPARATION_FACTOR,
     analytic_contact_time, binary_star_merger_setup, estimated_remnant_radius,
     head_on_rest_contact_time, observation_years, outcome_text,
 )
-from simulations.star_system.templates import EXPERIMENTS, get_experiment
+from sidereel.templates import EXPERIMENTS, get_experiment
 
 
 def integrate(setup, years=None):
@@ -200,7 +200,7 @@ def test_saved_merger_cli_completes_and_other_contact_halts(tmp_path):
     save_setup(setup, path)
     env = dict(os.environ, MPLBACKEND='Agg')
     completed = subprocess.run(
-        [sys.executable, '-m', 'simulations.star_system', '--load', str(path),
+        [sys.executable, '-m', 'sidereel', '--load', str(path),
          '--years', str(observation_years(setup)), '--sample-stride', '1', '--output', str(image)],
         capture_output=True, text=True, env=env)
     assert completed.returncode == 0, completed.stderr
@@ -211,7 +211,7 @@ def test_saved_merger_cli_completes_and_other_contact_halts(tmp_path):
     other, other_image = tmp_path / 'other.json', tmp_path / 'other.png'
     save_setup(edited, other)
     halted = subprocess.run(
-        [sys.executable, '-m', 'simulations.star_system', '--load', str(other),
+        [sys.executable, '-m', 'sidereel', '--load', str(other),
          '--years', str(observation_years(setup)), '--sample-stride', '5', '--output', str(other_image)],
         capture_output=True, text=True, env=env)
     assert halted.returncode == 2, halted.stderr
@@ -230,7 +230,7 @@ def qtapp():
 
 @pytest.fixture
 def window(qtapp):
-    from simulations.star_system.desktop import Observatory
+    from sidereel.desktop import Observatory
     instance = Observatory()
     instance.timer.stop()
     instance.show()

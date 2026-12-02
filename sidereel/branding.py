@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import QSplashScreen
 
 
 def asset_bytes(name):
-    return files('simulations.star_system').joinpath('assets', name).read_bytes()
+    return files(__package__).joinpath('assets', name).read_bytes()
 
 
 def svg_pixmap(name, width):
@@ -34,7 +34,7 @@ def register_fonts():
     """Qt falls back to DejaVu Sans/system sans if registration fails."""
     registered = []
     for name in ('JosefinSans-Regular.ttf', 'JosefinSans-Bold.ttf'):
-        with as_file(files('simulations.star_system').joinpath('assets', name)) as path:
+        with as_file(files(__package__).joinpath('assets', name)) as path:
             registered.append(QFontDatabase.addApplicationFont(str(path)) >= 0)
     return all(registered)
 

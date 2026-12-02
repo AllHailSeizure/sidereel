@@ -4,22 +4,22 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from simulations.star_system.body_detail import LASTING_NEEDS_SPIN
-from simulations.star_system.core import G
-from simulations.star_system.initialization import build_system
-from simulations.star_system.lasting_tides import (
+from sidereel.body_detail import LASTING_NEEDS_SPIN
+from sidereel.core import G
+from sidereel.initialization import build_system
+from sidereel.lasting_tides import (
     TOGETHER, circular_recession_rate, ctl_acceleration, ctl_torque, earth_lag_seconds,
     lunar_pair, measure_lunar_recession,
 )
-from simulations.star_system.model import BodyDetailPolicy, LastingTidePolicy, TidalPolicy
-from simulations.star_system.persistence import _decode, _document, load_setup, save_setup, setup_digest
-from simulations.star_system.tides import dissipate_close_passes
+from sidereel.model import BodyDetailPolicy, LastingTidePolicy, TidalPolicy
+from sidereel.persistence import _decode, _document, load_setup, save_setup, setup_digest
+from sidereel.tides import dissipate_close_passes
 
 
 def test_the_time_lag_that_hits_the_lunar_recession_is_an_effective_oceanic_lag():
     lag = earth_lag_seconds()
     earth, moon, semi_major, mean_motion = lunar_pair()
-    from simulations.star_system.body_detail import EARTH_K2, EARTH_SIDEREAL_SECONDS, YEAR_SECONDS
+    from sidereel.body_detail import EARTH_K2, EARTH_SIDEREAL_SECONDS, YEAR_SECONDS
     spin = 2.0 * np.pi * YEAR_SECONDS / EARTH_SIDEREAL_SECONDS
     rate = circular_recession_rate(earth.mass, moon.mass, earth.radius, semi_major, spin, EARTH_K2, lag / YEAR_SECONDS)
     cm = rate * (149597870.7 * 1e5)
@@ -83,8 +83,8 @@ def test_close_pass_and_lasting_tides_add_and_the_kick_stays_spin_free():
     point = build_system(_policy('point_mass', lasting=False))
     assert not np.allclose(lasting.system.accelerations(), point.system.accelerations())
 
-    from simulations.star_system.data import CATALOG
-    from simulations.star_system.model import InitialBody, InitialSetup
+    from sidereel.data import CATALOG
+    from sidereel.model import InitialBody, InitialSetup
     jupiter, earth = CATALOG['jupiter'], CATALOG['earth']
     radius = float(jupiter.radius)
     setup = InitialSetup('Close pass beside spin', (
@@ -125,8 +125,8 @@ def test_a_disabled_lasting_tide_is_omitted_and_an_enabled_one_round_trips(tmp_p
 
 
 def test_a_formation_checkpoint_keeps_the_spin(tmp_path):
-    from simulations.star_system.body_detail import leo_initial_setup
-    from simulations.star_system.formation import FormationExperiment, load_checkpoint, save_checkpoint
+    from sidereel.body_detail import leo_initial_setup
+    from sidereel.formation import FormationExperiment, load_checkpoint, save_checkpoint
     setup, _axis, _inclination = leo_initial_setup(level='spin', primary_kind='star', collision_mode='ignore')
     setup = replace(setup, lasting_tides=LastingTidePolicy(enabled=True))
     experiment = FormationExperiment(setup, ejection_radius=1.0)
@@ -143,15 +143,15 @@ def test_a_formation_checkpoint_keeps_the_spin(tmp_path):
 
 
 def _policy(level, *, lasting):
-    from simulations.star_system.body_detail import leo_initial_setup
+    from sidereel.body_detail import leo_initial_setup
     setup, _semi, _inclination = leo_initial_setup(level='point_mass')
     return replace(setup, body_detail=BodyDetailPolicy(level), lasting_tides=LastingTidePolicy(enabled=lasting))
 
 
 def _aligned_moon():
     """The same initial Earth–Moon state the recession measurement integrates."""
-    from simulations.star_system.body_detail import EARTH_SIDEREAL_SECONDS, YEAR_SECONDS
-    from simulations.star_system.model import InitialBody, InitialSetup
+    from sidereel.body_detail import EARTH_SIDEREAL_SECONDS, YEAR_SECONDS
+    from sidereel.model import InitialBody, InitialSetup
     earth, moon, semi_major, mean_motion = lunar_pair()
     moon_spec = replace(moon, kind='planet')
     fraction = moon.mass / (earth.mass + moon.mass)

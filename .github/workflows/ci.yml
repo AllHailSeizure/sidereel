@@ -91,11 +91,11 @@ jobs:
           wheels = glob.glob("dist/*.whl")
           assert len(wheels) == 1, wheels
           names = zipfile.ZipFile(wheels[0]).namelist()
-          assert "simulations/star_system/catalog-sources.json" in names, names
+          assert "sidereel/catalog-sources.json" in names, names
           entry = next(name for name in names if name.endswith(".dist-info/entry_points.txt"))
           text = zipfile.ZipFile(wheels[0]).read(entry).decode()
-          assert "[gui_scripts]" in text and "sidereel = simulations.star_system.desktop:main" in text
-          assert "sidereel-cli = simulations.star_system.__main__:main" in text
+          assert "[gui_scripts]" in text and "sidereel = sidereel.desktop:main" in text
+          assert "sidereel-cli = sidereel.__main__:main" in text
           PY
       - name: Install the wheel into a clean virtual environment
         run: |
@@ -117,12 +117,12 @@ jobs:
           from pathlib import Path
           gui = {ep.name: ep.value for ep in metadata.entry_points(group="gui_scripts")}
           cli = {ep.name: ep.value for ep in metadata.entry_points(group="console_scripts")}
-          assert gui["sidereel"] == "simulations.star_system.desktop:main"
+          assert gui["sidereel"] == "sidereel.desktop:main"
           assert "sidereel" not in cli
-          assert cli["sidereel-cli"] == "simulations.star_system.__main__:main"
-          text = files("simulations.star_system").joinpath("catalog-sources.json").read_text(encoding="utf-8")
+          assert cli["sidereel-cli"] == "sidereel.__main__:main"
+          text = files("sidereel").joinpath("catalog-sources.json").read_text(encoding="utf-8")
           assert '"sun"' in text
-          from simulations.star_system.data import CATALOG
+          from sidereel.data import CATALOG
           assert CATALOG["sun"].name == "Sun"
           image = Path(os.environ["RUNNER_TEMP"]) / "sidereel.png"
           data = image.read_bytes()

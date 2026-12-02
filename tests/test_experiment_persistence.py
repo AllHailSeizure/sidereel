@@ -8,14 +8,14 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from simulations.star_system.data import CATALOG, AU_KM
-from simulations.star_system.initialization import build_system, legacy_setup, circular_relative_velocity
-from simulations.star_system.model import InitialBody, InitialSetup, PopulationSpec
-from simulations.star_system.populations import Population
-from simulations.star_system.persistence import (
+from sidereel.data import CATALOG, AU_KM
+from sidereel.initialization import build_system, legacy_setup, circular_relative_velocity
+from sidereel.model import InitialBody, InitialSetup, PopulationSpec
+from sidereel.populations import Population
+from sidereel.persistence import (
     NUMERICAL_VERSION, SOLVER_BUILD, load_setup, save_setup, setup_digest)
-from simulations.star_system.recording import Calculation, CalculationRequest
-from simulations.star_system.scenarios import compare_recordings, get_scenario, make_jupiter_comparison
+from sidereel.recording import Calculation, CalculationRequest
+from sidereel.scenarios import compare_recordings, get_scenario, make_jupiter_comparison
 
 
 def fixtures():
@@ -53,7 +53,7 @@ def test_subprocess_load_is_independent(tmp_path):
     setup = replace(fixtures()[3], population=PopulationSpec('ring', 'earth', Population('ring', 8, .01, .01, 9)))
     path, image = tmp_path/'setup.json', tmp_path/'loaded.png'
     save_setup(setup, path)
-    result = subprocess.run([sys.executable, '-m', 'simulations.star_system', '--load', str(path),
+    result = subprocess.run([sys.executable, '-m', 'sidereel', '--load', str(path),
                              '--years', '.01', '--output', str(image)], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     with Image.open(image) as png:
@@ -125,7 +125,7 @@ def test_unknown_population_configuration_rejected(tmp_path, key, value):
 
 @pytest.mark.parametrize('operation', ['replace', 'fsync'])
 def test_failed_atomic_replace_and_invalid_save_preserve_destination(tmp_path, monkeypatch, operation):
-    import simulations.star_system.persistence as codec
+    import sidereel.persistence as codec
     path = tmp_path/'setup.json'
     original = fixtures()[0]
     save_setup(original, path)
@@ -146,7 +146,7 @@ def test_failed_atomic_replace_and_invalid_save_preserve_destination(tmp_path, m
 @pytest.mark.parametrize('flag', ['--star=sun', '--planet=earth', '--population=ring', '--count=200',
                                  '--inner=2', '--outer=3.5', '--seed=0', '--angles=random', '--sta=sun', '--co=200'])
 def test_cli_load_rejects_explicit_construction_defaults(flag):
-    from simulations.star_system.__main__ import main
+    from sidereel.__main__ import main
     with pytest.raises(SystemExit) as error:
         main(['--load', 'irrelevant.json', flag, '--output', 'irrelevant.png'])
     assert error.value.code == 2
@@ -243,7 +243,7 @@ def test_version1_preset_and_control_still_pair_on_another_numpy(tmp_path, monke
     ['--star', 'sun', '--max-recording-mib', '128'],
 ])
 def test_cli_recording_flags_require_output(argv):
-    from simulations.star_system.__main__ import main
+    from sidereel.__main__ import main
     with pytest.raises(SystemExit) as error:
         main(argv)
     assert error.value.code == 2

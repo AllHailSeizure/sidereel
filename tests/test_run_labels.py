@@ -1,8 +1,8 @@
 """Scenario/value names and event lines use authored bases without Qt."""
 import pytest
 
-from simulations.star_system.inspector import event_line
-from simulations.star_system.player import run_caption, run_label
+from sidereel.inspector import event_line
+from sidereel.player import run_caption, run_label
 
 
 @pytest.mark.parametrize('value,percent', [(5e-7, 50), (1e-6, 100), (1.2999999999999998e-6, 130)])

@@ -5,15 +5,15 @@ import math
 import numpy as np
 import pytest
 
-from simulations.star_system.collisions import (
+from sidereel.collisions import (
     advance_prepared, classify_impact, fragment_mass_fractions, mutual_escape_speed,
 )
-from simulations.star_system.core import G, SOLAR_RADIUS_AU
-from simulations.star_system.initialization import build_system
-from simulations.star_system.model import (
+from sidereel.core import G, SOLAR_RADIUS_AU
+from sidereel.initialization import build_system
+from sidereel.model import (
     PERFECT_MERGE_PAIRS, SPEED_ANGLE_VERSION, BodySpec, InitialBody, InitialSetup, with_collision_rule,
 )
-from simulations.star_system.persistence import load_setup, save_setup
+from sidereel.persistence import load_setup, save_setup
 
 
 def pair(mode, *, y=0., speed=5., mass=1e-3, radius=.05, dt=.05, gap=.1001):

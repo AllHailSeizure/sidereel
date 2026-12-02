@@ -5,11 +5,11 @@ from matplotlib.backend_bases import CloseEvent, KeyEvent, MouseEvent
 import numpy as np
 import pytest
 
-from simulations.star_system.plotting import App
-from simulations.star_system.populations import Population, with_population
-from simulations.star_system.core import G, kepler_period, make_system
-from simulations.star_system.model import BodySpec, InitialBody, InitialSetup, PopulationSpec
-from simulations.star_system.initialization import build_system, insert_body
+from sidereel.plotting import App
+from sidereel.populations import Population, with_population
+from sidereel.core import G, kepler_period, make_system
+from sidereel.model import BodySpec, InitialBody, InitialSetup, PopulationSpec
+from sidereel.initialization import build_system, insert_body
 
 
 @pytest.fixture

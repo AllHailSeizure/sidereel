@@ -6,14 +6,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from simulations.star_system.core import G, SOLAR_RADIUS_AU
-from simulations.star_system.formation import (
+from sidereel.core import G, SOLAR_RADIUS_AU
+from sidereel.formation import (
     ROCKY_YEAR_COUNT, FormationExperiment, VelocityChange, load_checkpoint, make_late_stage_setup,
     make_sun_giant_flyby, run_rocky_year, run_sun_giant_flyby, save_checkpoint, with_physics,
 )
-from simulations.star_system.model import DragPolicy, TidalPolicy, BodySpec, InitialBody, InitialSetup
-from simulations.star_system.persistence import save_setup
-from simulations.star_system.scenarios import get_scenario
+from sidereel.model import DragPolicy, TidalPolicy, BodySpec, InitialBody, InitialSetup
+from sidereel.persistence import save_setup
+from sidereel.scenarios import get_scenario
 
 ROOT = Path(__file__).resolve().parents[1]
 NUMERICS = ROOT / 'docs' / 'formation-numerics.md'
@@ -113,7 +113,7 @@ def test_disk_equilibrium_fluid_and_vertical_drag_use_the_primary_mass(disk, rad
 
 
 def test_noncontacting_pass_loses_energy_only_when_tides_are_on():
-    from simulations.star_system.tides import jupiter_earth_pass
+    from sidereel.tides import jupiter_earth_pass
     passage = jupiter_earth_pass(True)
     bodies = (_star((20., 0.)), *passage.bodies)
 

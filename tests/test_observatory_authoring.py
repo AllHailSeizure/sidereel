@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from simulations.star_system.data import SOLAR_KG
-from simulations.star_system.persistence import setup_digest
+from sidereel.data import SOLAR_KG
+from sidereel.persistence import setup_digest
 
 
 @pytest.fixture(scope='module')
@@ -20,7 +20,7 @@ def qtapp():
 
 @pytest.fixture
 def window(qtapp):
-    from simulations.star_system.desktop import Observatory
+    from sidereel.desktop import Observatory
     instance = Observatory()
     instance.timer.stop()
     instance.show()
