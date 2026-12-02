@@ -4,10 +4,10 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from simulations.star_system.data import CATALOG
-from simulations.star_system.initialization import build_system
-from simulations.star_system.persistence import load_setup, save_setup, setup_digest
-from simulations.star_system.templates import (
+from sidereel.data import CATALOG
+from sidereel.initialization import build_system
+from sidereel.persistence import load_setup, save_setup, setup_digest
+from sidereel.templates import (
     EXPERIMENTS, SOLAR_PLANETS, get_experiment, update_body, place_body, remove_body,
 )
 

@@ -1,7 +1,7 @@
 """Optional energy loss on resolved close pericenters.
 
 ``close-pass-energy-dissipation-v1`` is off unless an experiment stores an
-enabled :class:`~simulations.star_system.model.TidalPolicy`. The advance is
+enabled :class:`~sidereel.model.TidalPolicy`. The advance is
 unchanged when the policy is off. The kick is not a collision outcome and it
 is not gas drag. On a contact-solver step it applies only to a pair that does
 not become a contact in that step. The energy formula is the same in two and

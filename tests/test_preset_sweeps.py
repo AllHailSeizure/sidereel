@@ -5,13 +5,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from simulations.star_system.core import YOSHIDA_NUMERICAL
-from simulations.star_system.data import CATALOG
-from simulations.star_system.experiment_file import load_experiment, main
-from simulations.star_system.model import CollisionPolicy
-from simulations.star_system.persistence import SOLVER_BUILD
-from simulations.star_system.player import Player
-from simulations.star_system.preset_sweeps import (
+from sidereel.core import YOSHIDA_NUMERICAL
+from sidereel.data import CATALOG
+from sidereel.experiment_file import load_experiment, main
+from sidereel.model import CollisionPolicy
+from sidereel.persistence import SOLVER_BUILD
+from sidereel.playback.player import Player
+from sidereel.preset_sweeps import (
     PRESET_KEYS, build_preset_playback, document, menu_preset_keys, write_all,
 )
 

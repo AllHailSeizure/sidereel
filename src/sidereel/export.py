@@ -14,7 +14,7 @@ from matplotlib.offsetbox import AnchoredOffsetbox, DrawingArea, HPacker, TextAr
 from matplotlib.patches import Circle
 
 from .display_names import display_name
-from .player import _bodies, load_playback, run_label
+from .playback.player import _bodies, load_playback, run_label
 from .panel_visuals import (
     AXIS, BACKGROUND, FOOTER_INK, GAS_DISK_ALPHA, GAS_DISK_COLOR, PanelVisuals, TITLE,
     body_color, body_dot, gas_disk_bounds,

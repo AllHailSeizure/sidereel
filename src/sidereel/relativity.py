@@ -1,6 +1,6 @@
 """Opt-in post-Newtonian corrections on top of Newtonian gravity.
 
-The module is off unless a :class:`~simulations.star_system.model.RelativisticPolicy`
+The module is off unless a :class:`~sidereel.model.RelativisticPolicy`
 enables it. Newtonian inverse-square gravity is unchanged when it is off.
 
 Two pairwise terms are added, in harmonic coordinates, for every pair with a

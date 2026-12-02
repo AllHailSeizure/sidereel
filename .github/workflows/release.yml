@@ -184,7 +184,7 @@ jobs:
       - name: Bundle the desktop application
         run: >-
           python -m PyInstaller --noconfirm --onefile --windowed
-          --name "${{ matrix.name }}" --collect-data simulations.star_system
+          --name "${{ matrix.name }}" --collect-data sidereel
           scripts/launch_sidereel.py
       - name: Smoke-test the executable away from the repository
         shell: bash

@@ -5,14 +5,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from simulations.star_system.experiments import ExperimentSession, capture_current_setup
-from simulations.star_system.initialization import build_system, insert_body, circular_relative_velocity
-from simulations.star_system.model import InitialBody, InitialSetup, PopulationSpec
-from simulations.star_system.data import CATALOG, AU_KM
-from simulations.star_system.persistence import save_setup, load_setup, setup_digest
-from simulations.star_system.plotting import App
-from simulations.star_system.populations import Population
-from simulations.star_system.scenarios import COMPATIBILITY, get_scenario
+from sidereel.experiments import ExperimentSession, capture_current_setup
+from sidereel.initialization import build_system, insert_body, circular_relative_velocity
+from sidereel.model import InitialBody, InitialSetup, PopulationSpec
+from sidereel.data import CATALOG, AU_KM
+from sidereel.persistence import save_setup, load_setup, setup_digest
+from sidereel.plotting import App
+from sidereel.populations import Population
+from sidereel.scenarios import COMPATIBILITY, get_scenario
 
 
 @pytest.fixture
@@ -197,7 +197,7 @@ def finish_calculation(app):
 
 
 def test_calculation_lifecycle_retains_source_through_draft_and_live(app):
-    from simulations.star_system.recording import CalculationRequest
+    from sidereel.recording import CalculationRequest
     original = app.initial_setup
     app.start_calculation(CalculationRequest(original.dt*9, 4))
     assert app.mode_name == 'CALCULATING' and app.sidebar.calculate.active
@@ -242,7 +242,7 @@ def test_calculate_and_cancel_buttons_use_bounded_lifecycle(app):
 
 
 def test_calculation_cancel_halt_and_previous_results(app):
-    from simulations.star_system.recording import CalculationRequest
+    from sidereel.recording import CalculationRequest
     request = CalculationRequest(app.initial_setup.dt*100, 9)
     app.start_calculation(request)
     app.calculation.advance(3)
@@ -286,7 +286,7 @@ def test_calculate_dialog_preflight_overlay_and_cancel_is_recoverable(app):
 
 
 def test_recorded_authoring_returns_to_preparation_without_insertion(app):
-    from simulations.star_system.recording import CalculationRequest
+    from sidereel.recording import CalculationRequest
     app.start_calculation(CalculationRequest(app.initial_setup.dt*3, 2))
     finish_calculation(app)
     result = app.playback.recording
@@ -302,7 +302,7 @@ def test_recorded_authoring_returns_to_preparation_without_insertion(app):
 
 
 def test_recorded_capture_uses_displayed_sample_and_true_source_after_draft_edit(app, tmp_path):
-    from simulations.star_system.recording import CalculationRequest
+    from sidereel.recording import CalculationRequest
     original = app.initial_setup
     app.start_calculation(CalculationRequest(original.dt*9, 4))
     finish_calculation(app)

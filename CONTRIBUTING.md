@@ -8,7 +8,7 @@ python -m ruff check .
 python -m pytest -q
 ```
 
-The `dev` extra adds pytest and ruff. `pip install -r requirements-dev.txt` is the same set. Tests use Matplotlib's Agg backend and need no display. On Linux, the Qt tests also need `libegl1` and `libopengl0`.
+The editable install makes the package under `src/sidereel/` importable. The `dev` extra adds pytest and ruff. Tests use Matplotlib's Agg backend and need no display. On Linux, the Qt tests also need `libegl1` and `libopengl0`.
 
 Ruff checks Python errors, undefined names, and ambiguous statements (`ruff.toml`). It does not format the code.
 
@@ -27,7 +27,7 @@ Pull requests must be up to date with `master`. A pull request labelled `automer
 
 A `Wheel` job builds the sdist and wheel and smoke-tests `sidereel-cli`. It is separate from the four checks above.
 
-Model notes and tolerances are in [simulations/star_system/README.md](simulations/star_system/README.md).
+Model notes and tolerances are in [src/sidereel/README.md](src/sidereel/README.md).
 
 ## Publishing
 

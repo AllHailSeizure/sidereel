@@ -10,15 +10,15 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from simulations.star_system.core import System
-from simulations.star_system.collisions import advance_prepared
-from simulations.star_system.experiments import capture_current_setup
-from simulations.star_system.initialization import build_system, insert_body
-from simulations.star_system.model import BodySpec, InitialBody, InitialSetup
-from simulations.star_system.persistence import save_setup, load_setup, setup_digest
-from simulations.star_system.plotting import App
-from simulations.star_system.recording import Calculation, CalculationRequest, frame_storage_bytes
-from simulations.star_system.scenarios import get_scenario
+from sidereel.core import System
+from sidereel.collisions import advance_prepared
+from sidereel.experiments import capture_current_setup
+from sidereel.initialization import build_system, insert_body
+from sidereel.model import BodySpec, InitialBody, InitialSetup
+from sidereel.persistence import save_setup, load_setup, setup_digest
+from sidereel.plotting import App
+from sidereel.recording import Calculation, CalculationRequest, frame_storage_bytes
+from sidereel.scenarios import get_scenario
 
 
 def setup_fixture(kind='planet'):
@@ -196,8 +196,8 @@ def test_live_and_replay_selection_event_frames_trails_and_prior_membership(app,
     assert len(app.scene.trails_by_id['a'].get_segments()) == 1
     def unexpected(*args, **kwargs): raise AssertionError('Replay must not integrate either numerical mode')
     monkeypatch.setattr(System, 'step', unexpected)
-    monkeypatch.setattr('simulations.star_system.collisions.advance_prepared', unexpected)
-    monkeypatch.setattr('simulations.star_system.plotting.advance_prepared', unexpected)
+    monkeypatch.setattr('sidereel.collisions.advance_prepared', unexpected)
+    monkeypatch.setattr('sidereel.plotting.advance_prepared', unexpected)
     app.show_recording(calc.result)
     app.selected_id = 'a'
     app.following = True
@@ -279,7 +279,7 @@ def test_population_moon_insertion_and_display_scale_do_not_change_physics(app, 
     original = calculate(app.initial_setup, steps=1)
     app.ax.set_xlim(-.01, .01)
     app.ax.set_ylim(-.02, .02)
-    monkeypatch.setattr('simulations.star_system.rendering.body_size', lambda spec: 200.)
+    monkeypatch.setattr('sidereel.rendering.body_size', lambda spec: 200.)
     app.step_once()
     assert app.prepared.events == original.prepared.events
     np.testing.assert_array_equal(app.system.r, original.prepared.system.r)
@@ -292,7 +292,7 @@ def test_saved_collision_cli_completes_for_a_planet_and_a_star(tmp_path):
     for kind in ('planet', 'star'):
         path, image = tmp_path/(kind+'.json'), tmp_path/(kind+'.png')
         save_setup(setup_fixture(kind), path)
-        result = subprocess.run([sys.executable, '-m', 'simulations.star_system', '--load', str(path),
+        result = subprocess.run([sys.executable, '-m', 'sidereel', '--load', str(path),
             '--years', '.2', '--sample-stride', '100', '--output', str(image)], capture_output=True, text=True)
         assert result.returncode == 0, result.stderr
         assert 'halted' not in result.stderr

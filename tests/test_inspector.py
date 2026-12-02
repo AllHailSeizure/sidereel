@@ -1,7 +1,7 @@
 """Inspector formatting uses stored data and does not require Qt."""
 import json
 
-from simulations.star_system.inspector import recorded_events, sections
+from sidereel.inspector import recorded_events, sections
 from test_experiment_file import _approaching_planets, _build
 from test_player import _run
 
@@ -53,7 +53,7 @@ def test_events_assumptions_and_flattened_provenance():
 def test_qt_focused_panel_updates_inspector_and_event_link(tmp_path):
     from PyQt6.QtCore import QUrl
     from PyQt6.QtWidgets import QApplication
-    from simulations.star_system.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
     app = QApplication.instance() or QApplication([])
     left, right = _run(0), _run(0, status='halted', reason='Close encounter unresolved', end=.5,
                                    events=[dict(time=.25, kind='flyby', bodies=['earth'], message='<near>')])
@@ -91,7 +91,7 @@ def test_qt_focused_panel_updates_inspector_and_event_link(tmp_path):
 def test_qt_contact_stops_are_collisions_and_numerical_halts_are_errors(tmp_path):
     from PyQt6.QtCore import QUrl
     from PyQt6.QtWidgets import QApplication
-    from simulations.star_system.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
 
     contact_playback, _ = _build(tmp_path, bodies=('sun',), collision='stop_on_contact', years=.32,
                                  watch=('collision',), custom=_approaching_planets(.1, 0.))
@@ -139,7 +139,7 @@ def test_qt_contact_stops_are_collisions_and_numerical_halts_are_errors(tmp_path
 def test_qt_inspector_includes_offscreen_world_and_all_runs(tmp_path):
     from PyQt6.QtCore import QUrl
     from PyQt6.QtWidgets import QApplication
-    from simulations.star_system.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
     app = QApplication.instance() or QApplication([])
     worlds = [dict(name=f'World {i + 1}', physics={}, runs=[_run(0), _run(1)]) for i in range(5)]
     worlds[4]['runs'][1] = _run(1, status='halted', reason='Fifth world stopped early', end=.5,
@@ -171,7 +171,7 @@ def test_qt_inspector_includes_offscreen_world_and_all_runs(tmp_path):
 def test_qt_names_each_scenario_value_and_styles_event_links(tmp_path):
     from PyQt6.QtGui import QTextCursor
     from PyQt6.QtWidgets import QApplication
-    from simulations.star_system.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
     app = QApplication.instance() or QApplication([])
     runs = [_run(i, variable=dict(body='visitor', parameter='mass', value=value),
                  events=[dict(kind='capture', time=.25, bodies=['visitor', 'sun'], message='Captured by Sun'),

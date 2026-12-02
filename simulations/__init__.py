@@ -1,1 +1,0 @@
-"""Small, checkable physics simulations."""

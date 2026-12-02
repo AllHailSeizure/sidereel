@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from simulations.star_system.model import BodySpec, InitialBody, InitialSetup
-from simulations.star_system.persistence import setup_digest
+from sidereel.model import BodySpec, InitialBody, InitialSetup
+from sidereel.persistence import setup_digest
 
 
 @pytest.fixture(scope='module')
@@ -21,7 +21,7 @@ def qtapp():
 
 @pytest.fixture
 def window(qtapp):
-    from simulations.star_system.desktop import Observatory
+    from sidereel.desktop import Observatory
     instance = Observatory()
     instance.timer.stop()
     instance.show()
@@ -64,8 +64,8 @@ def test_launch_menu_then_frozen_solar_system(window, qtapp):
 
 
 def test_module_default_uses_desktop_entry(monkeypatch):
-    from simulations.star_system import desktop
-    from simulations.star_system.__main__ import main
+    from sidereel import desktop
+    from sidereel.__main__ import main
     monkeypatch.setattr(desktop, 'main', lambda: 23)
     assert main([]) == 23
 
@@ -236,8 +236,8 @@ def test_planetary_view_return_is_visible_without_a_moon(window, qtapp):
 
 def test_planetary_view_membership_is_the_planet_and_its_moons(window, qtapp):
     from PyQt6.QtCore import Qt
-    from simulations.star_system.model import BodySpec
-    from simulations.star_system.templates import place_body
+    from sidereel.model import BodySpec
+    from sidereel.templates import place_body
     window.open_experiment('earth-moon')
     earth = window.prepared.body_ids.index('earth')
     tracer = BodySpec('tracer', 'particle', 0., None)
@@ -597,7 +597,7 @@ def _open_lunar_catalog(window, qtapp):
 
 
 def test_adding_a_catalog_moon_uses_an_explicit_parent_and_kilometer_distance(window, qtapp):
-    from simulations.star_system.data import AU_KM
+    from sidereel.data import AU_KM
     _open_lunar_catalog(window, qtapp)
     names = [window.catalog.body_combo.itemData(i) for i in range(window.catalog.body_combo.count())]
     assert {'moon', 'io', 'europa', 'ganymede', 'callisto', 'titan'} <= set(names)
@@ -646,7 +646,7 @@ def test_adding_a_catalog_moon_uses_an_explicit_parent_and_kilometer_distance(wi
 
 
 def test_invalid_moon_parent_or_distance_leaves_the_setup_unchanged(window, qtapp):
-    from simulations.star_system.data import CATALOG
+    from sidereel.data import CATALOG
     _open_lunar_catalog(window, qtapp)
     before = setup_digest(window.setup)
     window.begin_placement({'spec': CATALOG['moon'], 'reference_id': 'sun', 'circular': True,
@@ -677,14 +677,14 @@ def test_authored_moon_velocity_and_parent_survive_an_edit(window, qtapp):
     window.properties.fields['mass'].setText('1e20')
     window.properties.fields['vx'].setText('4')
     window.properties.apply_button.click()
-    from simulations.star_system.data import SOLAR_KG
+    from sidereel.data import SOLAR_KG
     moon = window.prepared.body_ids.index('moon')
     assert window.prepared.body_specs[moon].name == 'Custom satellite'
     assert window.prepared.body_specs[moon].kind == 'moon'
     assert window.prepared.reference_ids[moon] == 'earth'
     assert window.prepared.system.masses[moon]*SOLAR_KG == pytest.approx(1e20, rel=1e-6)
     relative = window.prepared.system.v[moon]-window.prepared.system.v[window.prepared.body_ids.index('earth')]
-    from simulations.star_system.desktop_panels import AUYR_TO_KMS
+    from sidereel.desktop_panels import AUYR_TO_KMS
     assert relative[0]*AUYR_TO_KMS == pytest.approx(4)
 
 
@@ -697,7 +697,7 @@ def test_moon_separation_stays_current_while_running_paused_stepping_and_recorde
 
     def separation_text_matches_world():
         distance = np.linalg.norm(window.prepared.system.r[moon]-window.prepared.system.r[earth])
-        from simulations.star_system.data import AU_KM
+        from sidereel.data import AU_KM
         text = window.context_label.text()
         assert f'Current separation: {distance*AU_KM:,.6g} km' in text
         assert f'({distance:.6g} AU)' in text

@@ -7,11 +7,11 @@ import os
 import numpy as np
 import pytest
 
-from simulations.star_system import collisions
-from simulations.star_system.experiment_file import (
+from sidereel import collisions
+from sidereel.experiment_file import (
     _decode, build_experiment, empty_experiment, load_experiment, main,
 )
-from simulations.star_system.player import Player, load_playback
+from sidereel.playback.player import Player, load_playback
 
 
 def document(count=2, dimensions=2):
@@ -157,7 +157,7 @@ def test_old_experiment_and_old_playback_still_load(tmp_path):
 
 
 def test_worlds_record_each_gas_disk_with_its_catalog_primary():
-    from simulations.star_system.data import CATALOG
+    from sidereel.data import CATALOG
 
     value = document()
     value['experiment']['independent_variable'] = None
@@ -207,7 +207,7 @@ def test_world_open_scan_keeps_values_aligned():
 def test_qt_world_views_navigation_and_shared_selector(tmp_path, monkeypatch):
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
     from PyQt6.QtWidgets import QApplication
-    from simulations.star_system.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
     playback = build_experiment(_decode(document(6)))
     playback['worlds'][4]['runs'][0]['events'] = [
         dict(kind=kind, time=0., bodies=['earth'], message=kind)
@@ -218,8 +218,8 @@ def test_qt_world_views_navigation_and_shared_selector(tmp_path, monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError('Playback called the integrator')
 
-    monkeypatch.setattr('simulations.star_system.recording.Calculation.advance', forbidden)
-    monkeypatch.setattr('simulations.star_system.formation.FormationExperiment.integrate', forbidden)
+    monkeypatch.setattr('sidereel.recording.Calculation.advance', forbidden)
+    monkeypatch.setattr('sidereel.formation.FormationExperiment.integrate', forbidden)
     app = QApplication.instance() or QApplication([])
     window = PlayerShell(path)
     window.timer.stop()
@@ -276,7 +276,7 @@ def test_qt_world_views_navigation_and_shared_selector(tmp_path, monkeypatch):
 def test_qt_world_keeps_branched_comparison_and_exact_sample_inspection(tmp_path, monkeypatch):
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
     from PyQt6.QtWidgets import QApplication
-    from simulations.star_system import player_window
+    from sidereel.playback import player_window
     playback = build_experiment(_decode(document()))
     for world in playback['worlds']:
         for index, run in enumerate(world['runs']):

@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from simulations.star_system.formation import (
+from sidereel.formation import (
     BENCHMARK_EMBRYO_COUNT, BENCHMARK_EMBRYO_MASS, BENCHMARK_EMBRYO_RADIUS,
     DEMONSTRATION_EJECTION_RADIUS, FORMATION_MODEL, PHYSICAL_PROBE_COUNT,
     FormationExperiment, SynchronizedPlayback, VelocityChange, compare_resolution,
@@ -14,15 +14,15 @@ from simulations.star_system.formation import (
     make_inclined_circular_setup, make_late_stage_setup, playback, rocky_radius,
     run_benchmark, run_physical_probe, save_checkpoint, specification,
 )
-from simulations.star_system.frames import frame_transform
-from simulations.star_system.history import StateFrame
-from simulations.star_system.model import SPEED_ANGLE_VERSION, BodySpec, InitialBody, InitialSetup, with_collision_rule
-from simulations.star_system.outside_pulls import OutsidePulls, attach, make_acceleration
-from simulations.star_system.persistence import (
+from sidereel.frames import frame_transform
+from sidereel.history import StateFrame
+from sidereel.model import SPEED_ANGLE_VERSION, BodySpec, InitialBody, InitialSetup, with_collision_rule
+from sidereel.outside_pulls import OutsidePulls, attach, make_acceleration
+from sidereel.persistence import (
     MODEL_VERSION, SPATIAL_MODEL_VERSION, load_setup, save_setup, setup_digest,
 )
-from simulations.star_system.playback import Playback
-from simulations.star_system.core import G, SOLAR_RADIUS_AU, kepler_period
+from sidereel.playback import Playback
+from sidereel.core import G, SOLAR_RADIUS_AU, kepler_period
 
 
 def demonstration():
@@ -205,7 +205,7 @@ def test_checkpoint_and_branch_continue_the_attached_outside_pulls(tmp_path, mon
     def fail_if_redrawn(*args, **kwargs):
         pytest.fail('Checkpoint restoration drew a new encounter schedule.')
 
-    monkeypatch.setattr('simulations.star_system.outside_pulls.draw_encounters', fail_if_redrawn)
+    monkeypatch.setattr('sidereel.outside_pulls.draw_encounters', fail_if_redrawn)
     path = tmp_path/'outside.json'
     checkpoint_id = save_checkpoint(experiment, path)
     stored = json.loads(path.read_text())['outside_pulls']

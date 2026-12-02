@@ -1756,5 +1756,5 @@ def main(argv=None):
     from .experiment_file import is_experiment_command, main as experiment_main
     if is_experiment_command(arguments):
         return experiment_main(arguments)
-    from .player_window import launch
+    from .playback.player_window import launch
     return launch(arguments)

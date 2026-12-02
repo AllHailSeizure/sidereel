@@ -7,10 +7,10 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from simulations.star_system.core import make_system, SOLAR_RADIUS_AU
-from simulations.star_system.data import STARS, PLANETS, star_size
-from simulations.star_system.plotting import App
-from simulations.star_system.rendering import (
+from sidereel.core import make_system, SOLAR_RADIUS_AU
+from sidereel.data import STARS, PLANETS, star_size
+from sidereel.plotting import App
+from sidereel.rendering import (
     MAX_TRAIL_VERTICES, coordinates, draw, planet_sprite, star_sprite, planet_size,
 )
 
@@ -59,7 +59,7 @@ def test_scene_keeps_artists_and_camera_and_places_bodies_on_their_orbits():
     try:
         scene = draw(ax, system, 'sun', ['earth', 'jupiter'])
         from matplotlib.colors import to_rgba
-        from simulations.star_system.rendering import BACKGROUND
+        from sidereel.rendering import BACKGROUND
         assert fig.get_facecolor() == to_rgba(BACKGROUND)
         artists = tuple(ax.get_children())
         ax.set_xlim(-5, 7)
@@ -109,7 +109,7 @@ def test_keyboard_controls(app):
 
 def test_clock_advances_only_when_running(app, monkeypatch):
     app.toggle_pause()
-    monkeypatch.setattr('simulations.star_system.plotting.time.monotonic', lambda: app.last+.05)
+    monkeypatch.setattr('sidereel.plotting.time.monotonic', lambda: app.last+.05)
     app.update(1)
     assert app.system.time > 0
     app.toggle_pause()
@@ -145,9 +145,9 @@ def test_click_inspects_body_and_follow_tracks_its_motion(app):
 
 
 def test_close_moon_body_list_selection_current_separation_pause_step_follow():
-    from simulations.star_system.data import CATALOG, AU_KM
-    from simulations.star_system.initialization import circular_relative_velocity, recommended_moon_step
-    from simulations.star_system.model import InitialBody, InitialSetup
+    from sidereel.data import CATALOG, AU_KM
+    from sidereel.initialization import circular_relative_velocity, recommended_moon_step
+    from sidereel.model import InitialBody, InitialSetup
     r=(384400/AU_KM,0)
     v=circular_relative_velocity(r,CATALOG['earth'].mass,CATALOG['moon'].mass)
     setup=InitialSetup('Sun / Earth / Moon',(
@@ -285,8 +285,8 @@ def test_budgeted_frames_account_for_only_completed_physics_steps(app, monkeypat
         elapsed[0] += .004
     app.speed.set_val(10.)
     monkeypatch.setattr(app.system, 'step', slow_step)
-    monkeypatch.setattr('simulations.star_system.plotting.time.perf_counter', lambda: elapsed[0])
-    monkeypatch.setattr('simulations.star_system.plotting.time.monotonic', lambda: 1.1)
+    monkeypatch.setattr('sidereel.plotting.time.perf_counter', lambda: elapsed[0])
+    monkeypatch.setattr('sidereel.plotting.time.monotonic', lambda: 1.1)
     app.paused = False
     app.last = 1.
     app.update(0)

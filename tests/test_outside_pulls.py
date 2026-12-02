@@ -5,12 +5,12 @@ import math
 import numpy as np
 import pytest
 
-from simulations.star_system.core import G, SOLAR_RADIUS_AU, System
-from simulations.star_system.experiment_file import main
-from simulations.star_system.formation import FormationExperiment
-from simulations.star_system.initialization import build_system
-from simulations.star_system.model import BodySpec, InitialBody, InitialSetup
-from simulations.star_system.outside_pulls import (
+from sidereel.core import G, SOLAR_RADIUS_AU, System
+from sidereel.experiment_file import main
+from sidereel.formation import FormationExperiment
+from sidereel.initialization import build_system
+from sidereel.model import BodySpec, InitialBody, InitialSetup
+from sidereel.outside_pulls import (
     ENCOUNTERS_PER_MYR_WITHIN_1_PC,
     MEAN_ENCOUNTER_SPEED_KM_S,
     MIDPLANE_DENSITY,
@@ -289,7 +289,7 @@ def test_open_scan_ignores_seeded_flybys_after_contact(tmp_path):
 @pytest.mark.parametrize('tides', [False, True], ids=['calculation', 'formation'])
 @pytest.mark.parametrize('status, time_end', [('complete', .03), ('halted', .01)])
 def test_open_scan_records_flybys_through_the_accepted_time(tmp_path, monkeypatch, tides, status, time_end):
-    from simulations.star_system import formation, outside_pulls, recording
+    from sidereel import formation, outside_pulls, recording
 
     times = (-1e-10, 0., .005, .01, math.nextafter(.01, math.inf), .03)
     schedule = tuple(Flyby(time, 1e4, 10., .5, (1e4, 0., 0.), (0., 10., 0.)) for time in times)

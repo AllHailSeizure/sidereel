@@ -17,9 +17,9 @@ import numpy as np
 from matplotlib.colors import is_color_like
 from matplotlib.figure import Figure
 
-from .data import CATALOG
-from .display_names import display_name
-from .panel_visuals import BACKGROUND, GRID
+from ..data import CATALOG
+from ..display_names import display_name
+from ..panel_visuals import BACKGROUND, GRID
 
 PLAYBACK_SCHEMA = 'sidereel-playback-v1'
 VIEW_SWEEP = 'sweep'
@@ -417,7 +417,7 @@ class Player:
         return self.runs[self.run_index]
 
     def comparison(self):
-        from .observatory import RecordedComparison
+        from ..observatory import RecordedComparison
         key = (self.left_index, self.right_index)
         if self._comparison_key != key:
             self._comparison = RecordedComparison(self.runs[key[0]], self.runs[key[1]])
@@ -638,7 +638,7 @@ def _render(player, figure):
 
 
 def render(player, figure):
-    from .observatory import carriers
+    from ..observatory import carriers
     if player.sample_index is None or player.comparing or player.view == VIEW_OVERLAY:
         _render(player, figure)
     else:
@@ -885,7 +885,7 @@ def _overlay_label(player, run, state):
 
 
 def _overlay(figure, player):
-    from .panel_visuals import body_color
+    from ..panel_visuals import body_color
     if player.observable == 'trajectory':
         figure.subplots_adjust(left=0.08, right=0.98, top=0.88, bottom=0.14)
         trail_axis = figure.add_subplot(1, 1, 1)
@@ -981,7 +981,7 @@ def _draw_pair(axes, run, time, caption, overrides=None):
 def _draw_run(axis, run, time, *, axes_values, title, limits=None, stamp=False, overrides=None):
     _style_dark(axis, axes_values=axes_values)
     axis.set_aspect('equal', adjustable='box' if limits is not None else 'datalim')
-    from .panel_visuals import PanelVisuals, body_color, body_dot
+    from ..panel_visuals import PanelVisuals, body_color, body_dot
     visuals = PanelVisuals(axis, run)
     positions = {}
     bodies = _bodies(run)

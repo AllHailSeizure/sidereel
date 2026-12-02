@@ -1,6 +1,6 @@
 # Gas-and-dust formation
 
-This note is the earlier starting stage left open by the late-stage embryo prototype. The code is `simulations.star_system.gas_dust`, model `gas-dust-annular-isothermal-v1`. The late-stage run in `simulations.star_system.formation` is unchanged: it still begins with one rocky embryo per parcel. A formed body can be handed to that prototype with its parcel ledger intact.
+This note is the earlier starting stage left open by the late-stage embryo prototype. The code is `sidereel.gas_dust`, model `gas-dust-annular-isothermal-v1`. The late-stage run in `sidereel.formation` is unchanged: it still begins with one rocky embryo per parcel. A formed body can be handed to that prototype with its parcel ledger intact.
 
 The fluid method here is a planar annular isothermal disk. GADGET is a reference for a particle fluid, not the method this slice runs. The step stays fixed. Three-dimensional orbits, an adaptive step, fragmenting collisions, and tides stay in #70, #69, and #79.
 
@@ -109,7 +109,7 @@ The formation integrator can apply this same quadratic law and these same annula
 - Does quadratic drag from a gaseous envelope bind a hyperbolic flyby that stays unbound when the same drag is turned off?
 
 ```python
-from simulations.star_system.gas_dust import (
+from sidereel.gas_dust import (
     GasDustExperiment, make_disk_setup, run_disk_experiment, save_checkpoint,
 )
 

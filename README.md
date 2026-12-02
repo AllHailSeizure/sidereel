@@ -141,16 +141,16 @@ sidereel-cli --star sun --planet mercury --planet venus --planet earth --years 0
 
 `--years` works only with `--output`. So do `--sample-stride` and `--max-recording-mib`. Name bodies without `--output` and the Matplotlib window opens instead.
 
-In a checkout, `python -m simulations.star_system` is the same program. `sidereel-cli --help` lists every flag.
+In a checkout, `python -m sidereel` is the same program. `sidereel-cli --help` lists every flag.
 
 ### Movie export
 
 Export a finished recording to a smooth movie without calculating physics:
 
 ```bash
-python -m simulations.star_system --export flyby.sidereel --output flyby.gif \
+python -m sidereel --export flyby.sidereel --output flyby.gif \
   --layout 2x2 --fps 24 --years-per-frame 0.01
-python -m simulations.star_system --export flyby.sidereel --output flyby.mp4 \
+python -m sidereel --export flyby.sidereel --output flyby.mp4 \
   --fps 30 --years-per-frame 0.005
 ```
 
@@ -177,7 +177,7 @@ Rendering runs synchronously; the dialog returns when the movie is written.
 
 ## Formation prototype
 
-`simulations.star_system.formation` starts from a star and massive embryos, merges them on contact, and keeps the mass each parcel contributed. Save a checkpoint, change one velocity, and play both runs across the years they share. The bundled embryo radii are inflated, and the run does not include gas or fragmentation. The measured benchmark and the recommended scope are in [docs/formation-feasibility.md](docs/formation-feasibility.md).
+`sidereel.formation` starts from a star and massive embryos, merges them on contact, and keeps the mass each parcel contributed. Save a checkpoint, change one velocity, and play both runs across the years they share. The bundled embryo radii are inflated, and the run does not include gas or fragmentation. The measured benchmark and the recommended scope are in [docs/formation-feasibility.md](docs/formation-feasibility.md).
 
 ## License
 

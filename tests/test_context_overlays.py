@@ -5,12 +5,12 @@ import numpy as np
 
 import pytest
 
-from simulations.star_system.context import selection_context
-from simulations.star_system.frames import lagrange_guides
-from simulations.star_system.history import StateFrame
-from simulations.star_system.initialization import build_system
-from simulations.star_system.model import BodySpec, InitialBody, InitialSetup
-from simulations.star_system.templates import get_experiment
+from sidereel.context import selection_context
+from sidereel.frames import lagrange_guides
+from sidereel.history import StateFrame
+from sidereel.initialization import build_system
+from sidereel.model import BodySpec, InitialBody, InitialSetup
+from sidereel.templates import get_experiment
 
 
 def test_clear_selection_clears_all_context():

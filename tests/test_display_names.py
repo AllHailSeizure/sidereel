@@ -1,6 +1,6 @@
 """Presentation names preserve authored spelling and leave data identifiers alone."""
-from simulations.star_system.display_names import display_name
-from simulations.star_system.player import run_caption
+from sidereel.display_names import display_name
+from sidereel.playback.player import run_caption
 
 
 def test_display_name_uses_recorded_name_catalog_and_unknown_id():
@@ -21,8 +21,8 @@ def test_capture_message_uses_frame_names_and_preserves_body_ids():
 
     import numpy as np
 
-    from simulations.star_system.core import G
-    from simulations.star_system.experiment_file import _trajectory_watch
+    from sidereel.core import G
+    from sidereel.experiment_file import _trajectory_watch
 
     frames = [SimpleNamespace(
         time=time, body_ids=('sun', 'visitor'),
@@ -37,11 +37,11 @@ def test_capture_message_uses_frame_names_and_preserves_body_ids():
 
 
 def test_stop_contact_names_reach_inspector_status_and_export_notes():
-    from simulations.star_system.collisions import advance_prepared
-    from simulations.star_system.initialization import build_system
-    from simulations.star_system.inspector import sections
-    from simulations.star_system.model import BodySpec, InitialBody, InitialSetup
-    from simulations.star_system.player import run_notes
+    from sidereel.collisions import advance_prepared
+    from sidereel.initialization import build_system
+    from sidereel.inspector import sections
+    from sidereel.model import BodySpec, InitialBody, InitialSetup
+    from sidereel.playback.player import run_notes
 
     setup = InitialSetup('Contact', (
         InitialBody('jupiter', BodySpec('Jupiter', 'planet', 1e-14, .1), (-1., 0.), (10., 0.)),

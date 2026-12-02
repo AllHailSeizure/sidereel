@@ -5,12 +5,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from simulations.star_system.frames import frame_transform, labeled_lagrange_guides
-from simulations.star_system.initialization import build_system
-from simulations.star_system.persistence import load_setup, save_setup
-from simulations.star_system.rendering import coordinates
-from simulations.star_system.scenarios import compare_recordings
-from simulations.star_system.templates import get_experiment
+from sidereel.frames import frame_transform, labeled_lagrange_guides
+from sidereel.initialization import build_system
+from sidereel.persistence import load_setup, save_setup
+from sidereel.rendering import coordinates
+from sidereel.scenarios import compare_recordings
+from sidereel.templates import get_experiment
 
 
 @pytest.fixture(scope='module')
@@ -23,7 +23,7 @@ def qtapp():
 
 @pytest.fixture
 def window(qtapp):
-    from simulations.star_system.desktop import Observatory
+    from sidereel.desktop import Observatory
     instance = Observatory()
     instance.timer.stop()
     instance.show()

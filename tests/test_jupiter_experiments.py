@@ -4,11 +4,11 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from simulations.star_system.initialization import build_system
-from simulations.star_system.scenarios import get_scenario, make_jupiter_comparison, compare_recordings
-from simulations.star_system.persistence import save_setup, load_setup
-from simulations.star_system.recording import Calculation, CalculationRequest
-from simulations.star_system.model import InitialBody, BodySpec
+from sidereel.initialization import build_system
+from sidereel.scenarios import get_scenario, make_jupiter_comparison, compare_recordings
+from sidereel.persistence import save_setup, load_setup
+from sidereel.recording import Calculation, CalculationRequest
+from sidereel.model import InitialBody, BodySpec
 
 
 def calculate(setup, steps=600, stride=30):
@@ -51,8 +51,8 @@ def test_control_uses_resolved_identical_vectors_without_hidden_jupiter(tmp_path
 
 
 def test_control_preserves_unrelated_moon_parent_and_rejects_removing_required_parent():
-    from simulations.star_system.data import CATALOG, AU_KM
-    from simulations.star_system.initialization import circular_relative_velocity
+    from sidereel.data import CATALOG, AU_KM
+    from sidereel.initialization import circular_relative_velocity
     setup = get_scenario('sun-jupiter-ring')
     separation = (384400/AU_KM, 0., 0.)
     moon_v = circular_relative_velocity(separation, CATALOG['earth'].mass, CATALOG['moon'].mass)
@@ -118,7 +118,7 @@ def test_halted_comparison_preserves_real_common_time():
 
 
 def test_comparison_rejects_a_renamed_catalog_and_a_changed_jupiter():
-    from simulations.star_system.data import CATALOG
+    from sidereel.data import CATALOG
     setup = get_scenario('sun-jupiter-ring')
     saturns = tuple(replace(body, spec=CATALOG['saturn']) if body.spec.catalog_key == 'jupiter' else body
                     for body in setup.bodies)
@@ -151,9 +151,9 @@ def test_original_recording_pairs_without_rewriting_source_and_edited_control_is
 
 def test_selected_particle_history_uses_stable_identity():
     import matplotlib.pyplot as plt
-    from simulations.star_system.history import StateFrame
-    from simulations.star_system.rendering import draw_system, coordinates
-    from simulations.star_system.frames import frame_transform
+    from sidereel.history import StateFrame
+    from sidereel.rendering import draw_system, coordinates
+    from sidereel.frames import frame_transform
     prepared = build_system(get_scenario('sun-jupiter-ring'))
     first = StateFrame.capture(prepared)
     prepared.system.step(3)
@@ -190,7 +190,7 @@ def test_jupiter_workflow_preserves_saved_initial_conditions(tmp_path):
     import subprocess
     import sys
     import matplotlib.pyplot as plt
-    from simulations.star_system.plotting import App
+    from sidereel.plotting import App
     setup = get_scenario('sun-jupiter-ring')
     initial = build_system(setup)
     path, image = tmp_path/'preset.json', tmp_path/'preset.png'
@@ -224,7 +224,7 @@ def test_jupiter_workflow_preserves_saved_initial_conditions(tmp_path):
     finally:
         app.close()
         plt.close(app.fig)
-    result = subprocess.run([sys.executable, '-m', 'simulations.star_system', '--load', str(path),
+    result = subprocess.run([sys.executable, '-m', 'sidereel', '--load', str(path),
         '--years', str(setup.dt*12), '--sample-stride', '2', '--output', str(image)], capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
     assert image.stat().st_size > 10000
@@ -232,8 +232,8 @@ def test_jupiter_workflow_preserves_saved_initial_conditions(tmp_path):
 
 def test_shared_picker_calculate_control_and_result_switching():
     import matplotlib.pyplot as plt
-    from simulations.star_system.plotting import App
-    from simulations.star_system.scenarios import JUPITER_RING
+    from sidereel.plotting import App
+    from sidereel.scenarios import JUPITER_RING
     app = App()
     app.timer.stop()
     try:

@@ -6,14 +6,14 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from simulations.star_system.collisions import advance_prepared
-from simulations.star_system.core import G, System
-from simulations.star_system.experiment_file import empty_experiment, main
-from simulations.star_system.initialization import build_system
-from simulations.star_system.model import BodySpec, InitialBody, InitialSetup, RelativisticPolicy
-from simulations.star_system.persistence import load_setup, save_setup, setup_digest
-from simulations.star_system.scenarios import get_scenario
-from simulations.star_system.relativity import (
+from sidereel.collisions import advance_prepared
+from sidereel.core import G, System
+from sidereel.experiment_file import empty_experiment, main
+from sidereel.initialization import build_system
+from sidereel.model import BodySpec, InitialBody, InitialSetup, RelativisticPolicy
+from sidereel.persistence import load_setup, save_setup, setup_digest
+from sidereel.scenarios import get_scenario
+from sidereel.relativity import (
     SPEED_OF_LIGHT, peters_coalescence_time, peters_semi_major_decay, relativistic_context, schwarzschild_perihelion_advance,
 )
 

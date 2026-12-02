@@ -7,7 +7,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from simulations.star_system.experiment_file import main
+from sidereel.experiment_file import main
 
 
 def _write(path, *, dimensions=2, bodies=('sun', 'earth', 'jupiter'), collision=None,
@@ -83,8 +83,8 @@ def test_sidereel_new_does_not_open_the_desktop(tmp_path, monkeypatch):
     def boom(*_args, **_kwargs):
         raise AssertionError('desktop opened')
 
-    monkeypatch.setattr('simulations.star_system.desktop.QApplication', boom)
-    from simulations.star_system.desktop import main as desktop_main
+    monkeypatch.setattr('sidereel.desktop.QApplication', boom)
+    from sidereel.desktop import main as desktop_main
     path = tmp_path / 'experiment.json'
     assert desktop_main(['--new', str(path)]) == 0
     assert json.loads(path.read_text(encoding='utf-8'))['schema'] == 'sidereel-experiment-v1'
@@ -92,7 +92,7 @@ def test_sidereel_new_does_not_open_the_desktop(tmp_path, monkeypatch):
 
 def test_sidereel_cli_build_writes_the_playback_file(tmp_path):
     source = _write(tmp_path / 'experiment.json', bodies=('sun', 'earth'), years=0.005)
-    from simulations.star_system.__main__ import main as cli_main
+    from sidereel.__main__ import main as cli_main
     assert cli_main(['--build', str(source)]) == 0
     playback = json.loads((tmp_path / 'experiment.sidereel').read_text(encoding='utf-8'))
     assert playback['schema'] == 'sidereel-playback-v1'
@@ -114,7 +114,7 @@ def test_build_validates_optional_recording_settings(tmp_path, capsys, key, valu
 
 @pytest.mark.parametrize('formation', [False, True], ids=['calculation', 'formation'])
 def test_sparse_build_watches_discarded_macro_states(tmp_path, monkeypatch, formation):
-    from simulations.star_system import formation as formation_module, recording
+    from sidereel import formation as formation_module, recording
 
     source = _write(tmp_path / 'watch.json', dimensions=3, bodies=('sun',), years=.035,
                     tides=formation, watch=('capture', 'escape'), custom=[
@@ -201,8 +201,8 @@ def _colored_planet():
 
 @pytest.mark.parametrize(('drag', 'solver'), [(False, 'yoshida'), (True, 'formation')])
 def test_build_stores_authored_body_metadata_for_view(tmp_path, drag, solver):
-    from simulations.star_system.panel_visuals import body_colors
-    from simulations.star_system.player import load_playback
+    from sidereel.panel_visuals import body_colors
+    from sidereel.playback.player import load_playback
 
     _, path = _build(tmp_path, dimensions=3, bodies=('sun',), custom=[_colored_planet()], drag=drag)
     playback = load_playback(path)
@@ -216,13 +216,13 @@ def test_build_stores_authored_body_metadata_for_view(tmp_path, drag, solver):
 
 @pytest.mark.parametrize('legacy', [False, True], ids=['current', 'legacy'])
 def test_formation_checkpoint_retains_body_metadata_for_playback_and_watches(tmp_path, legacy):
-    from simulations.star_system.experiment_file import (
+    from sidereel.experiment_file import (
         _initial_setup, _setup_for_value, _trajectory_watch, load_experiment,
     )
-    from simulations.star_system.formation import (
+    from sidereel.formation import (
         FormationExperiment, VelocityChange, as_recorded_run, load_checkpoint, save_checkpoint,
     )
-    from simulations.star_system.observatory import formation_run
+    from sidereel.observatory import formation_run
 
     source = _write(tmp_path / 'experiment.json', dimensions=3, bodies=('sun',),
                     custom=[_colored_planet()], drag=True)
@@ -271,7 +271,7 @@ def _authored_tracer(dimensions=2, **overrides):
     (2, None, None), (3, 'perfect_merge', 1e-5),
 ])
 def test_build_authored_tracer_receives_gravity_without_feedback(tmp_path, dimensions, collision, radius):
-    from simulations.star_system.player import load_playback
+    from sidereel.playback.player import load_playback
 
     tracer = _authored_tracer(dimensions, radius=radius)
     playback, path = _build(tmp_path, dimensions=dimensions, collision=collision,
@@ -333,7 +333,7 @@ def test_build_runs_tides_with_a_contact_rule(tmp_path, collision):
 
 
 def test_build_formation_playback_records_actual_adaptive_steps(tmp_path):
-    from simulations.star_system.player import load_playback
+    from sidereel.playback.player import load_playback
 
     source = _write(tmp_path / 'adaptive.json', bodies=('sun',), collision='perfect_merge',
                     tides=True, years=.035, custom=[
@@ -381,7 +381,7 @@ def test_build_runs_gas_dust_drag_with_a_collision_rule(tmp_path):
 
 @pytest.mark.parametrize(('model', 'bounds'), [('annular', (.8, 2.4)), ('giant', (4.2, 6.4))])
 def test_build_records_effective_gas_disk_for_each_primary_mass(tmp_path, model, bounds):
-    from simulations.star_system.player import load_playback
+    from sidereel.playback.player import load_playback
 
     _, path = _build(tmp_path, bodies=('sun', 'earth'), drag={'enabled': True, 'disk': model},
                      variable={'parameter': 'mass', 'body': 'sun', 'start': 1., 'stop': 2., 'step': 1.})
@@ -434,8 +434,8 @@ def test_build_rejects_a_step_that_skips_the_end(tmp_path, capsys):
 
 
 def test_build_fixed_run_matches_the_existing_solver_and_stores_trails(tmp_path):
-    from simulations.star_system.initialization import legacy_setup
-    from simulations.star_system.recording import Calculation, CalculationRequest
+    from sidereel.initialization import legacy_setup
+    from sidereel.recording import Calculation, CalculationRequest
     playback, _output = _build(tmp_path, years=0.01)
     setup = legacy_setup()
     calculation = Calculation(setup, CalculationRequest(0.01, 1))
@@ -491,8 +491,8 @@ def test_build_open_scan_does_not_treat_initial_unbound_speed_as_escape(tmp_path
 def test_escape_requires_a_bound_to_unbound_transition(speeds, escape_time):
     from types import SimpleNamespace
 
-    from simulations.star_system.core import G
-    from simulations.star_system.experiment_file import _trajectory_watch
+    from sidereel.core import G
+    from sidereel.experiment_file import _trajectory_watch
 
     # At unit separation and total mass 1/G, speed sqrt(2) has zero energy.
     frames = [SimpleNamespace(
@@ -515,7 +515,7 @@ def test_escape_requires_a_bound_to_unbound_transition(speeds, escape_time):
 def test_tracer_can_be_captured_and_escape_but_cannot_host():
     from types import SimpleNamespace
 
-    from simulations.star_system.experiment_file import collect_watch_events
+    from sidereel.experiment_file import collect_watch_events
 
     frames = [SimpleNamespace(
         time=float(index), body_ids=('sun', 'tracer'),
@@ -540,8 +540,8 @@ def test_tracer_can_be_captured_and_escape_but_cannot_host():
 def test_capture_records_one_unbound_to_bound_pair(pair_ids, masses, captured, host):
     from types import SimpleNamespace
 
-    from simulations.star_system.core import G
-    from simulations.star_system.experiment_file import _trajectory_watch, collect_watch_events
+    from sidereel.core import G
+    from sidereel.experiment_file import _trajectory_watch, collect_watch_events
 
     # Both non-primary bodies are visited by the scan. At unit separation and
     # total mass 1/G, speed 2 is unbound and speed 0.5 is bound.
@@ -566,8 +566,8 @@ def test_capture_records_one_unbound_to_bound_pair(pair_ids, masses, captured, h
 def _capture_frames(samples, *, visitor_mass=.001):
     from types import SimpleNamespace
 
-    from simulations.star_system.core import G
-    from simulations.star_system.history import StateFrame
+    from sidereel.core import G
+    from sidereel.history import StateFrame
 
     # These masses and the star-planet separation put Jupiter's Hill radius
     # at 1 AU. The visitor's displacement is along the third axis.
@@ -588,7 +588,7 @@ def _capture_frames(samples, *, visitor_mass=.001):
     (.5, .5, 'sun', 'Sun'),  # Inside the Hill sphere, with positive planet-relative energy.
 ])
 def test_capture_requires_hill_membership_and_negative_energy(distance, speed, expected_host, host_name, visitor_mass):
-    from simulations.star_system.experiment_file import _trajectory_watch
+    from sidereel.experiment_file import _trajectory_watch
 
     frames = _capture_frames([(0., .5, 2.), (1., distance, speed)], visitor_mass=visitor_mass)
     assert _trajectory_watch(frames, {'capture'}, 'sun') == [{
@@ -602,7 +602,7 @@ def test_capture_requires_hill_membership_and_negative_energy(distance, speed, e
     (.5, 1.5, ['jupiter', 'sun']),
 ])
 def test_capture_allows_a_later_host_transfer(first_distance, second_distance, expected_hosts):
-    from simulations.star_system.experiment_file import _trajectory_watch
+    from sidereel.experiment_file import _trajectory_watch
 
     frames = _capture_frames([
         (0., .5, 2.), (1., first_distance, .05), (2., second_distance, .05),
@@ -615,7 +615,7 @@ def test_capture_allows_a_later_host_transfer(first_distance, second_distance, e
 
 
 def test_capture_uses_one_host_across_samples_with_the_same_time():
-    from simulations.star_system.experiment_file import _trajectory_watch
+    from sidereel.experiment_file import _trajectory_watch
 
     frames = _capture_frames([(0., .5, 2.), (1., 1.5, .05), (1., .5, .05)])
     events = _trajectory_watch(frames, {'capture'}, 'sun')
@@ -745,7 +745,7 @@ def test_build_near_miss_does_not_satisfy_a_collision_scan(tmp_path, collision):
 
 
 def test_build_contact_refinement_halt_is_a_run_error(tmp_path, monkeypatch):
-    from simulations.star_system import experiment_file
+    from sidereel import experiment_file
 
     setup_for_value = experiment_file._setup_for_value
 
@@ -778,11 +778,11 @@ def test_build_runs_planar_tides_with_stop_on_contact(tmp_path):
 
 
 def test_watch_list_records_a_merger_time():
-    from simulations.star_system.collisions import CollisionEvent
-    from simulations.star_system.experiment_file import collect_watch_events
-    from simulations.star_system.history import StateFrame
-    from simulations.star_system.initialization import build_system
-    from simulations.star_system.scenarios import get_scenario
+    from sidereel.collisions import CollisionEvent
+    from sidereel.experiment_file import collect_watch_events
+    from sidereel.history import StateFrame
+    from sidereel.initialization import build_system
+    from sidereel.scenarios import get_scenario
     prepared = build_system(get_scenario('sun-earth-jupiter'))
     frame = replace(StateFrame.capture(prepared), time=0.25, events=(
         CollisionEvent(0.25, 'merge', ('earth', 'jupiter'), 'remnant', ('earth', 'jupiter'), 0.0, 0.0, 'merged'),))
@@ -791,11 +791,11 @@ def test_watch_list_records_a_merger_time():
 
 
 def test_watch_list_records_a_tide_without_calling_it_a_collision():
-    from simulations.star_system.experiment_file import collect_watch_events
-    from simulations.star_system.history import StateFrame
-    from simulations.star_system.initialization import build_system
-    from simulations.star_system.scenarios import get_scenario
-    from simulations.star_system.tides import TideEvent
+    from sidereel.experiment_file import collect_watch_events
+    from sidereel.history import StateFrame
+    from sidereel.initialization import build_system
+    from sidereel.scenarios import get_scenario
+    from sidereel.tides import TideEvent
     prepared = build_system(get_scenario('sun-earth-jupiter'))
     frame = replace(StateFrame.capture(prepared), events=(
         TideEvent(0.1, 'close-pass-dissipation', ('earth', 'jupiter'), 0.01, 1.0, 0.0, 'a tide'),))
@@ -889,7 +889,7 @@ def test_build_honors_relativistic_corrections_in_three_dimensions(tmp_path):
 
 @pytest.mark.parametrize('planet', ['mercury', 'earth'])
 def test_build_honors_stellar_mass_loss(tmp_path, planet):
-    from simulations.star_system.model import MASS_LOSS_RATE_PER_YEAR
+    from sidereel.model import MASS_LOSS_RATE_PER_YEAR
     playback, _output = _build(tmp_path, bodies=('sun', planet), mass_loss=True, years=1.0)
     samples = playback['runs'][0]['samples']
     assert playback['runs'][0]['status'] == 'complete'

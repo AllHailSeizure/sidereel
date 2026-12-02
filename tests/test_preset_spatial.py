@@ -5,20 +5,20 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from simulations.star_system.core import ADAPTIVE_DT_MIN, ADAPTIVE_GROWTH, adaptive_macro_step, make_system
-from simulations.star_system.data import AU_KM
-from simulations.star_system.experiment_file import main
-from simulations.star_system.frames import frame_transform
-from simulations.star_system.history import StateFrame
-from simulations.star_system.initialization import (
+from sidereel.core import ADAPTIVE_DT_MIN, ADAPTIVE_GROWTH, adaptive_macro_step, make_system
+from sidereel.data import AU_KM
+from sidereel.experiment_file import main
+from sidereel.frames import frame_transform
+from sidereel.history import StateFrame
+from sidereel.initialization import (
     PRESET_INCLINATION, build_system, legacy_setup, recommended_moon_step,
 )
-from simulations.star_system.model import BodySpec, InitialBody, InitialSetup
-from simulations.star_system.persistence import GENERATOR_VERSION, SPATIAL_GENERATOR_VERSION, MODEL_VERSION, save_setup
-from simulations.star_system.recording import Calculation, CalculationRequest
-from simulations.star_system.rendering import draw_system
-from simulations.star_system.scenarios import DESCRIPTIONS, get_scenario
-from simulations.star_system.templates import EXPERIMENTS, get_experiment
+from sidereel.model import BodySpec, InitialBody, InitialSetup
+from sidereel.persistence import GENERATOR_VERSION, SPATIAL_GENERATOR_VERSION, MODEL_VERSION, save_setup
+from sidereel.recording import Calculation, CalculationRequest
+from sidereel.rendering import draw_system
+from sidereel.scenarios import DESCRIPTIONS, get_scenario
+from sidereel.templates import EXPERIMENTS, get_experiment
 
 
 def _text(setup):
@@ -130,7 +130,7 @@ def test_planar_helpers_and_recordings_are_not_padded(tmp_path):
 
 
 def test_population_generator_id_follows_the_setup_dimension(tmp_path):
-    from simulations.star_system.populations import Population
+    from sidereel.populations import Population
     spatial = get_scenario('sun-jupiter-ring')
     spatial_path = tmp_path / 'ring.json'
     save_setup(spatial, spatial_path)

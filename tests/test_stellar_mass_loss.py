@@ -7,19 +7,19 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from simulations.star_system.collisions import advance_prepared
-from simulations.star_system.core import G, SOLAR_RADIUS_AU
-from simulations.star_system.data import CATALOG
-from simulations.star_system.formation import FormationExperiment, load_checkpoint, save_checkpoint
-from simulations.star_system.initialization import build_system, insert_body, legacy_setup
-from simulations.star_system.model import (
+from sidereel.collisions import advance_prepared
+from sidereel.core import G, SOLAR_RADIUS_AU
+from sidereel.data import CATALOG
+from sidereel.formation import FormationExperiment, load_checkpoint, save_checkpoint
+from sidereel.initialization import build_system, insert_body, legacy_setup
+from sidereel.model import (
     MASS_LOSS_MODEL_ID, MASS_LOSS_RATE_PER_YEAR, BodySpec, InitialBody, InitialSetup, RelativisticPolicy,
     StellarMassLossPolicy,
 )
-from simulations.star_system.persistence import load_setup, save_setup, setup_digest
-from simulations.star_system.scenarios import get_scenario
-from simulations.star_system.recording import Calculation, CalculationRequest
-from simulations.star_system.stellar_merger import analytic_contact_time, binary_star_merger_setup
+from sidereel.persistence import load_setup, save_setup, setup_digest
+from sidereel.scenarios import get_scenario
+from sidereel.recording import Calculation, CalculationRequest
+from sidereel.stellar_merger import analytic_contact_time, binary_star_merger_setup
 
 
 def _star_planet(rate=None):

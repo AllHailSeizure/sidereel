@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from simulations.star_system.experiment_file import (
+from sidereel.experiment_file import (
     _decode, build_experiment, empty_experiment, main,
 )
-from simulations.star_system.player import load_playback
+from sidereel.playback.player import load_playback
 
 
 ROOT = Path(__file__).resolve().parents[1]

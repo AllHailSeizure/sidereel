@@ -7,10 +7,10 @@ import os
 import pytest
 from matplotlib.figure import Figure
 
-from simulations.star_system.observatory import (
+from sidereel.observatory import (
     RecordedComparison, carriers, contributions, formation_metadata, history_indices,
 )
-from simulations.star_system.player import Player, render
+from sidereel.playback.player import Player, render
 
 
 def formation_run():
@@ -83,8 +83,8 @@ def test_comparison_uses_shared_interval_and_stops_without_switching_runs():
 def test_offscreen_observatory_scrubs_events_removed_history_and_branches(tmp_path, monkeypatch):
     os.environ['QT_QPA_PLATFORM'] = 'offscreen'
     from PyQt6.QtWidgets import QApplication
-    from simulations.star_system.player_window import PlayerShell
-    from simulations.star_system import core
+    from sidereel.playback.player_window import PlayerShell
+    from sidereel import core
     monkeypatch.setattr(core.System, 'step', lambda *a, **kw: pytest.fail('player called solver'))
     application = QApplication.instance() or QApplication([])
     left, right = formation_run(), formation_run()
@@ -117,8 +117,8 @@ def test_offscreen_observatory_scrubs_events_removed_history_and_branches(tmp_pa
 
 
 def test_headless_writer_preserves_prototype_metadata():
-    from simulations.star_system.formation import FormationExperiment, make_demonstration_setup
-    from simulations.star_system.experiment_file import _formation_sample
+    from sidereel.formation import FormationExperiment, make_demonstration_setup
+    from sidereel.experiment_file import _formation_sample
     experiment = FormationExperiment(make_demonstration_setup(), ejection_radius=6.)
     metadata = formation_metadata(experiment)
     assert metadata['assumptions']
@@ -129,9 +129,9 @@ def test_headless_writer_preserves_prototype_metadata():
 
 
 def test_formation_player_preserves_accepted_adaptive_steps(tmp_path):
-    from simulations.star_system.formation import FormationExperiment, load_checkpoint, make_close_pass_setup, save_checkpoint
-    from simulations.star_system.observatory import formation_playback, recorded
-    from simulations.star_system.player import load_playback
+    from sidereel.formation import FormationExperiment, load_checkpoint, make_close_pass_setup, save_checkpoint
+    from sidereel.observatory import formation_playback, recorded
+    from sidereel.playback.player import load_playback
 
     setup = make_close_pass_setup(dt=.02)
     experiment = FormationExperiment(setup, ejection_radius=80., adaptive=True).integrate(.4, finish=True)
@@ -152,9 +152,9 @@ def test_formation_player_preserves_accepted_adaptive_steps(tmp_path):
 
 
 def test_formation_player_retains_both_sides_of_off_stride_stop_on_contact():
-    from simulations.star_system.formation import FormationExperiment, make_demonstration_setup
-    from simulations.star_system.model import with_collision_rule
-    from simulations.star_system.observatory import formation_run as export_formation_run, recorded
+    from sidereel.formation import FormationExperiment, make_demonstration_setup
+    from sidereel.model import with_collision_rule
+    from sidereel.observatory import formation_run as export_formation_run, recorded
 
     setup = with_collision_rule(make_demonstration_setup(), 'stop_on_contact')
     experiment = FormationExperiment(setup, ejection_radius=100., sample_stride=10).integrate(.2, finish=True)
@@ -172,8 +172,8 @@ def test_formation_player_retains_both_sides_of_off_stride_stop_on_contact():
 
 
 def test_formation_player_exports_legacy_checkpoint_with_sparse_samples(tmp_path):
-    from simulations.star_system.formation import FormationExperiment, load_checkpoint, make_inclined_circular_setup, save_checkpoint
-    from simulations.star_system.observatory import formation_run as export_formation_run
+    from sidereel.formation import FormationExperiment, load_checkpoint, make_inclined_circular_setup, save_checkpoint
+    from sidereel.observatory import formation_run as export_formation_run
 
     setup = make_inclined_circular_setup(dt=.01)
     experiment = FormationExperiment(setup, ejection_radius=8., sample_stride=5).integrate(.03, finish=True)
@@ -207,9 +207,9 @@ def test_removed_body_history_includes_following_empty_region(status, kind):
 
 
 def test_calculated_branches_export_without_further_integration(monkeypatch, tmp_path):
-    from simulations.star_system.formation import FormationExperiment, VelocityChange, make_demonstration_setup
-    from simulations.star_system.observatory import formation_playback
-    from simulations.star_system.player import load_playback
+    from sidereel.formation import FormationExperiment, VelocityChange, make_demonstration_setup
+    from sidereel.observatory import formation_playback
+    from sidereel.playback.player import load_playback
     parent = FormationExperiment(make_demonstration_setup(), ejection_radius=6., sample_stride=5)
     parent.integrate(.02)
     left = parent.branch(VelocityChange('alpha', (.01, 0.), 'left kick'))
@@ -239,7 +239,7 @@ def test_calculated_branches_export_without_further_integration(monkeypatch, tmp
 
 def test_panel_branch_with_later_start_keeps_shared_clock(tmp_path):
     from PyQt6.QtWidgets import QApplication
-    from simulations.star_system.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
     app = QApplication.instance() or QApplication([])
     left, right = formation_run(), formation_run()
     right['time_start'] += 1

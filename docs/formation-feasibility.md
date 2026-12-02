@@ -1,6 +1,6 @@
 # Late-stage formation feasibility
 
-This note is the first slice of a formation experience: a star and massive rocky embryos, a parcel ledger, checkpoints, and two runs branched from one saved state. The code is `simulations.star_system.formation`. It reuses the existing perfect-merge contact solver, `StateFrame`, `RecordedRun`, and `Playback`. The Qt observatory is unchanged. Scrubbing a finished run goes through those playback types, and the checkpoint file is the saved recording.
+This note is the first slice of a formation experience: a star and massive rocky embryos, a parcel ledger, checkpoints, and two runs branched from one saved state. The code is `sidereel.formation`. It reuses the existing perfect-merge contact solver, `StateFrame`, `RecordedRun`, and `Playback`. The Qt observatory is unchanged. Scrubbing a finished run goes through those playback types, and the checkpoint file is the saved recording.
 
 ## Starting stage, material, and collisions
 
@@ -16,7 +16,7 @@ The questions this prototype can answer are:
 - Do mass, parcel totals, and linear momentum follow the perfect-merge and ejection rules, and does the kinetic-energy drop at a merge match the recorded loss?
 - How much does the first merger time move when the fixed step changes, while the remnant mass stays the combined parcel mass?
 
-Outside this slice: a gas disk and drag, grain growth, a rule for turning a swarm into one body, the full Stewart and Leinhardt strength map, three-dimensional orbits, relativity, and stellar mergers. The speed-and-angle rule is a smaller disclosed map with tracked fragments and recorded losses. The gas-and-dust stage is a separate prototype, `simulations.star_system.gas_dust`, written up in `docs/gas-dust-formation.md`. It does not change this late-stage run. Optional close-pass tidal dissipation is a separate experiment choice and is not turned on here. Three-dimensional state, rocky radii, and the adaptive macro step are recorded separately in [formation-numerics.md](formation-numerics.md). This page is the inflated planar prototype.
+Outside this slice: a gas disk and drag, grain growth, a rule for turning a swarm into one body, the full Stewart and Leinhardt strength map, three-dimensional orbits, relativity, and stellar mergers. The speed-and-angle rule is a smaller disclosed map with tracked fragments and recorded losses. The gas-and-dust stage is a separate prototype, `sidereel.gas_dust`, written up in `docs/gas-dust-formation.md`. It does not change this late-stage run. Optional close-pass tidal dissipation is a separate experiment choice and is not turned on here. Three-dimensional state, rocky radii, and the adaptive macro step are recorded separately in [formation-numerics.md](formation-numerics.md). This page is the inflated planar prototype.
 
 ## Benchmark
 
@@ -72,7 +72,7 @@ That earlier gas-and-dust start is the annular isothermal prototype in `docs/gas
 The in-repo Verlet contact solver was enough for these inflated-radius runs. A close-encounter integrator such as REBOUND is the piece to revisit if the radii become physical and the fixed step starts halting. It is not required for the questions above.
 
 ```python
-from simulations.star_system.formation import (
+from sidereel.formation import (
     FormationExperiment, make_late_stage_setup, run_benchmark, save_checkpoint,
 )
 

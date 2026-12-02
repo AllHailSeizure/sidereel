@@ -7,16 +7,16 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from simulations.star_system.collisions import advance_prepared
-from simulations.star_system.core import G
-from simulations.star_system.data import CATALOG
-from simulations.star_system.experiments import capture_current_setup
-from simulations.star_system.formation import specification
-from simulations.star_system.initialization import build_system
-from simulations.star_system.model import TIDAL_MODEL_ID, BodySpec, InitialBody, InitialSetup, TidalPolicy
-from simulations.star_system.persistence import load_setup, save_setup, setup_digest
-from simulations.star_system.scenarios import compare_recordings, get_scenario, make_jupiter_comparison
-from simulations.star_system.tides import (
+from sidereel.collisions import advance_prepared
+from sidereel.core import G
+from sidereel.data import CATALOG
+from sidereel.experiments import capture_current_setup
+from sidereel.formation import specification
+from sidereel.initialization import build_system
+from sidereel.model import TIDAL_MODEL_ID, BodySpec, InitialBody, InitialSetup, TidalPolicy
+from sidereel.persistence import load_setup, save_setup, setup_digest
+from sidereel.scenarios import compare_recordings, get_scenario, make_jupiter_comparison
+from sidereel.tides import (
     INTERACTION, MODEL_DISCLOSURE, TideEvent, compare_jupiter_earth_passes, contact_separation,
     dissipate_close_passes, jupiter_earth_pass, pair_energy_loss,
 )
@@ -224,7 +224,7 @@ def test_disclosure_limits_the_claim_to_the_selected_model(comparison):
     assert 'unbound' in text and 'bound' in text
     assert 'only when that policy is on' in text
     assert '#69' in text and '#70' in text and '#71' in text
-    readme = (ROOT / 'simulations/star_system/README.md').read_text(encoding='utf-8')
+    readme = (ROOT / 'src/sidereel/README.md').read_text(encoding='utf-8')
     for phrase in (TIDAL_MODEL_ID, 'off unless', '#69', '#70', '#71',
                    'not the dominant capture path', 'not gas drag', 'does not change collision rules'):
         assert phrase in readme
@@ -233,7 +233,7 @@ def test_disclosure_limits_the_claim_to_the_selected_model(comparison):
 
 
 def test_matched_jupiter_control_rejects_a_different_tide_policy():
-    from simulations.star_system.recording import Calculation, CalculationRequest
+    from sidereel.recording import Calculation, CalculationRequest
     treatment, control = make_jupiter_comparison(get_scenario('sun-jupiter-ring'))
     treatment = replace(treatment, tides=TidalPolicy(enabled=True))
 
@@ -248,7 +248,7 @@ def test_matched_jupiter_control_rejects_a_different_tide_policy():
 
 def test_legacy_controller_stores_the_tide_choice():
     import matplotlib.pyplot as plt
-    from simulations.star_system.plotting import App
+    from sidereel.plotting import App
     app = App(setup=jupiter_earth_pass(False))
     try:
         app.set_tides(True)
@@ -272,7 +272,7 @@ def qtapp():
 
 @pytest.fixture
 def window(qtapp):
-    from simulations.star_system.desktop import Observatory
+    from sidereel.desktop import Observatory
     instance = Observatory()
     instance.timer.stop()
     instance.show()

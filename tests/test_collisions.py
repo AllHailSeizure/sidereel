@@ -3,11 +3,11 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from simulations.star_system.model import BodySpec, InitialBody, InitialSetup
-from simulations.star_system.initialization import build_system
-from simulations.star_system.collisions import advance_prepared, merge_pair, CollisionEvent
-from simulations.star_system.core import System
-from simulations.star_system.data import CATALOG
+from sidereel.model import BodySpec, InitialBody, InitialSetup
+from sidereel.initialization import build_system
+from sidereel.collisions import advance_prepared, merge_pair, CollisionEvent
+from sidereel.core import System
+from sidereel.data import CATALOG
 
 
 def fixture(dt=.2, *, y=0., speed=10., mass=1e-14, kind='planet'):
@@ -231,7 +231,7 @@ def test_natural_close_approach_resolves_substeps_before_physical_contact():
 
 
 def test_collision_substeps_obey_start_and_end_guard(monkeypatch):
-    from simulations.star_system import collisions
+    from sidereel import collisions
     original = System.accelerations
     states = []
     def capture(s, separation_floor=None):

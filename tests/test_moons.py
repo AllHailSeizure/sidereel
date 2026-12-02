@@ -4,13 +4,13 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from simulations.star_system.core import G, System, kepler_period
-from simulations.star_system.data import AU_KM, CATALOG
-from simulations.star_system.history import StateFrame, relative_state
-from simulations.star_system.initialization import (
+from sidereel.core import G, System, kepler_period
+from sidereel.data import AU_KM, CATALOG
+from sidereel.history import StateFrame, relative_state
+from sidereel.initialization import (
     build_system, circular_relative_velocity, insert_body, recommended_moon_step,
 )
-from simulations.star_system.model import InitialBody, InitialSetup
+from sidereel.model import InitialBody, InitialSetup
 
 # NASA Moon Fact Sheet mean semimajor axis; an illustrative circular fixture,
 # not the eccentric, inclined Moon's ephemeris. Physical values come from CATALOG.
@@ -160,8 +160,8 @@ def test_separation_inspection_uses_frame_world_state_and_reports_missing_parent
 
 
 def test_live_moon_uses_planet_identity_appended_after_population_particles():
-    from simulations.star_system.initialization import legacy_setup
-    from simulations.star_system.populations import Population
+    from sidereel.initialization import legacy_setup
+    from sidereel.populations import Population
     p = build_system(legacy_setup(population=Population(count=4)))
     p = insert_body(p, InitialBody('other-earth', EARTH, (4, 3), (.1, .2)))
     saved_r, saved_v, saved_time = p.system.r.copy(), p.system.v.copy(), p.system.time

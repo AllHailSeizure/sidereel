@@ -5,17 +5,17 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from simulations.star_system.core import System
-from simulations.star_system.history import StateFrame, relative_state
-from simulations.star_system.initialization import build_system, circular_relative_velocity
-from simulations.star_system.data import CATALOG, AU_KM
-from simulations.star_system.model import InitialBody, InitialSetup, PopulationSpec
-from simulations.star_system.persistence import save_setup, load_setup
-from simulations.star_system.populations import Population
-from simulations.star_system.recording import Calculation, CalculationRequest, RecordedRun
-from simulations.star_system.playback import Playback
-from simulations.star_system.plotting import App
-from simulations.star_system.scenarios import get_scenario
+from sidereel.core import System
+from sidereel.history import StateFrame, relative_state
+from sidereel.initialization import build_system, circular_relative_velocity
+from sidereel.data import CATALOG, AU_KM
+from sidereel.model import InitialBody, InitialSetup, PopulationSpec
+from sidereel.persistence import save_setup, load_setup
+from sidereel.populations import Population
+from sidereel.recording import Calculation, CalculationRequest, RecordedRun
+from sidereel.playback import Playback
+from sidereel.plotting import App
+from sidereel.scenarios import get_scenario
 
 
 def calculate(setup, steps=11, stride=4):

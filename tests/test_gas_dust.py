@@ -6,9 +6,9 @@ import math
 import numpy as np
 import pytest
 
-from simulations.star_system.core import G, SOLAR_RADIUS_AU
-from simulations.star_system.formation import VelocityChange
-from simulations.star_system.gas_dust import (
+from sidereel.core import G, SOLAR_RADIUS_AU
+from sidereel.formation import VelocityChange
+from sidereel.gas_dust import (
     CAPTURE_RADIUS, DISK_DURATION_YEARS, DISK_MODEL, DISK_SEED, DISK_SWARM_COUNT, DISK_ZONE_COUNT,
     GRAIN_DENSITY, GRAIN_RADIUS_MIN, MILLIMETER, READY_INTERNAL_SPEED, READY_MASS, READY_SWARM_ID,
     SWARM_RULE_ID, Body, GasDustExperiment, Swarm, continue_as_late_stage, evaluate_swarm_rule,
