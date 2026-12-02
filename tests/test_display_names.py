@@ -1,6 +1,6 @@
 """Presentation names preserve authored spelling and leave data identifiers alone."""
 from sidereel.display_names import display_name
-from sidereel.player import run_caption
+from sidereel.playback.player import run_caption
 
 
 def test_display_name_uses_recorded_name_catalog_and_unknown_id():
@@ -41,7 +41,7 @@ def test_stop_contact_names_reach_inspector_status_and_export_notes():
     from sidereel.initialization import build_system
     from sidereel.inspector import sections
     from sidereel.model import BodySpec, InitialBody, InitialSetup
-    from sidereel.player import run_notes
+    from sidereel.playback.player import run_notes
 
     setup = InitialSetup('Contact', (
         InitialBody('jupiter', BodySpec('Jupiter', 'planet', 1e-14, .1), (-1., 0.), (10., 0.)),

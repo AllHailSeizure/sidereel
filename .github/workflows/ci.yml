@@ -65,6 +65,8 @@ jobs:
           sudo apt-get install --yes --no-install-recommends libegl1 libopengl0
       - name: Install test dependencies
         run: python -m pip install -r requirements-dev.txt
+      - name: Install SideReel
+        run: python -m pip install --no-deps .
       - name: Run complete test suite
         run: python -m pytest -q
 

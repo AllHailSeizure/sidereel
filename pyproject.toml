@@ -50,6 +50,7 @@ sidereel = "sidereel.desktop:main"
 sidereel-cli = "sidereel.__main__:main"
 
 [tool.setuptools.packages.find]
+where = ["src"]
 include = ["sidereel", "sidereel.*"]
 
 [tool.setuptools.package-data]

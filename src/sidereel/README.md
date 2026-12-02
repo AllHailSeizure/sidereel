@@ -1,7 +1,7 @@
 # Sidereel
 
-Run from the repository root with `requirements.txt` installed, or from an
-install of this package. `sidereel` opens the player (on Windows
+Install SideReel from the checkout with `python -m pip install -e .`.
+`sidereel` opens the player (on Windows
 that launcher uses `pythonw`, so no console window stays open).
 `sidereel-cli` is the command line below, including headless `--output`.
 `python -m sidereel` is the same program.
@@ -27,7 +27,7 @@ legacy Matplotlib controller or headless export described below.
 
 ## Playing a .sidereel file
 
-`sidereel experiment.sidereel` opens a finished recording. Run `sidereel` with no file to choose one with **Open playback file**. To build a recording, run `sidereel --build "path/to/experiment.json"` with the path to your experiment JSON, then open the `.sidereel` file created beside it. The examples listed on the home screen come from the [source checkout](../experiments/).
+`sidereel experiment.sidereel` opens a finished recording. Run `sidereel` with no file to choose one with **Open playback file**. To build a recording, run `sidereel --build "path/to/experiment.json"` with the path to your experiment JSON, then open the `.sidereel` file created beside it. The examples listed on the home screen come from the [source checkout](../../experiments/).
 
 In a `sidereel-experiment-v1` file, the shared `experiment` section accepts
 `sample_stride` (default 1) and `max_recording_mib` (default 256). Both are
@@ -541,7 +541,7 @@ backends redraw fully. Resize preserves center and compressed units/pixel.
 
 Gravity is unsoftened Newtonian gravity unless an experiment turns on relativistic corrections. The overhead presets store three components.
 Formation can store a third component; that schedule is
-[formation numerics](../docs/formation-numerics.md). The force is
+[formation numerics](../../docs/formation-numerics.md). The force is
 `a_i = G sum(j != i) m_j (r_j - r_i) / |r_j - r_i|^3`.
 Positive masses mutually interact; zero-mass test particles feel massive bodies
 without backreaction or particle/particle gravity. Units use 1 AU = 149597870700 m,

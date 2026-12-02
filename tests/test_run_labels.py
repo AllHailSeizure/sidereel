@@ -2,7 +2,7 @@
 import pytest
 
 from sidereel.inspector import event_line
-from sidereel.player import run_caption, run_label
+from sidereel.playback.player import run_caption, run_label
 
 
 @pytest.mark.parametrize('value,percent', [(5e-7, 50), (1e-6, 100), (1.2999999999999998e-6, 130)])

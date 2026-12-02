@@ -224,7 +224,7 @@ def test_disclosure_limits_the_claim_to_the_selected_model(comparison):
     assert 'unbound' in text and 'bound' in text
     assert 'only when that policy is on' in text
     assert '#69' in text and '#70' in text and '#71' in text
-    readme = (ROOT / 'sidereel/README.md').read_text(encoding='utf-8')
+    readme = (ROOT / 'src/sidereel/README.md').read_text(encoding='utf-8')
     for phrase in (TIDAL_MODEL_ID, 'off unless', '#69', '#70', '#71',
                    'not the dominant capture path', 'not gas drag', 'does not change collision rules'):
         assert phrase in readme

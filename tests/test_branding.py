@@ -7,7 +7,8 @@ import pytest
 from PyQt6.QtGui import QFontDatabase
 from PyQt6.QtWidgets import QApplication
 
-from sidereel import branding, desktop, player_window
+from sidereel import branding, desktop
+from sidereel.playback import player_window
 
 
 @pytest.fixture(scope='module')

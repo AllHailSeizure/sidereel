@@ -10,7 +10,7 @@ from matplotlib.figure import Figure
 from sidereel.observatory import (
     RecordedComparison, carriers, contributions, formation_metadata, history_indices,
 )
-from sidereel.player import Player, render
+from sidereel.playback.player import Player, render
 
 
 def formation_run():
@@ -83,7 +83,7 @@ def test_comparison_uses_shared_interval_and_stops_without_switching_runs():
 def test_offscreen_observatory_scrubs_events_removed_history_and_branches(tmp_path, monkeypatch):
     os.environ['QT_QPA_PLATFORM'] = 'offscreen'
     from PyQt6.QtWidgets import QApplication
-    from sidereel.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
     from sidereel import core
     monkeypatch.setattr(core.System, 'step', lambda *a, **kw: pytest.fail('player called solver'))
     application = QApplication.instance() or QApplication([])
@@ -131,7 +131,7 @@ def test_headless_writer_preserves_prototype_metadata():
 def test_formation_player_preserves_accepted_adaptive_steps(tmp_path):
     from sidereel.formation import FormationExperiment, load_checkpoint, make_close_pass_setup, save_checkpoint
     from sidereel.observatory import formation_playback, recorded
-    from sidereel.player import load_playback
+    from sidereel.playback.player import load_playback
 
     setup = make_close_pass_setup(dt=.02)
     experiment = FormationExperiment(setup, ejection_radius=80., adaptive=True).integrate(.4, finish=True)
@@ -209,7 +209,7 @@ def test_removed_body_history_includes_following_empty_region(status, kind):
 def test_calculated_branches_export_without_further_integration(monkeypatch, tmp_path):
     from sidereel.formation import FormationExperiment, VelocityChange, make_demonstration_setup
     from sidereel.observatory import formation_playback
-    from sidereel.player import load_playback
+    from sidereel.playback.player import load_playback
     parent = FormationExperiment(make_demonstration_setup(), ejection_radius=6., sample_stride=5)
     parent.integrate(.02)
     left = parent.branch(VelocityChange('alpha', (.01, 0.), 'left kick'))
@@ -239,7 +239,7 @@ def test_calculated_branches_export_without_further_integration(monkeypatch, tmp
 
 def test_panel_branch_with_later_start_keeps_shared_clock(tmp_path):
     from PyQt6.QtWidgets import QApplication
-    from sidereel.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
     app = QApplication.instance() or QApplication([])
     left, right = formation_run(), formation_run()
     right['time_start'] += 1

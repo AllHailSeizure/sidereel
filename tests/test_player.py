@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from matplotlib.figure import Figure
 
-from sidereel.player import (
+from sidereel.playback.player import (
     GOLD, INNER_LIMIT_AU, OUTER_LIMIT_AU, VIEW_INNER_OUTER, VIEW_SWEEP, VIEW_OVERLAY,
     Player, export_overlay_csv, export_overlay_png, export_overlay_svg,
     export_split_gif, export_split_png, load_playback, render, run_caption, run_notes,
@@ -127,7 +127,7 @@ def test_playback_rejects_invalid_transport_or_plotting_metadata(fields, message
 def test_qt_rejected_open_preserves_player_and_movie_source(tmp_path, monkeypatch):
     from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
     from sidereel import export_dialog
-    from sidereel.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
 
     first = tmp_path / 'valid.sidereel'
     first.write_text(json.dumps(_playback(_run(0))), encoding='utf-8')
@@ -334,7 +334,7 @@ def test_overlay_omits_a_shorter_run_and_exports_it_as_not_equal_time(tmp_path):
 def test_built_unequal_step_sweep_compares_at_the_shared_endpoint(tmp_path):
     from PyQt6.QtWidgets import QApplication
     from sidereel.experiment_file import empty_experiment, main
-    from sidereel.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
 
     document = empty_experiment()
     document['dimensions'] = 2
@@ -503,7 +503,7 @@ def test_overlay_and_csv_do_not_compare_members_with_disjoint_recordings(tmp_pat
 
 def test_qt_analysis_csv_covers_hidden_world_and_every_member(tmp_path, monkeypatch):
     from PyQt6.QtWidgets import QApplication, QFileDialog
-    from sidereel.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
 
     app = QApplication.instance() or QApplication([])
     worlds = []
@@ -593,7 +593,7 @@ def test_player_window_opens_a_file_on_sweep_with_the_control_board(tmp_path, mo
     import os
     os.environ['QT_QPA_PLATFORM'] = 'offscreen'
     from PyQt6.QtWidgets import QApplication, QLabel
-    from sidereel.player_window import PlayerShell, launch
+    from sidereel.playback.player_window import PlayerShell, launch
     playback = _playback(
         _run(0, variable={'parameter': 'mass', 'body': 'sun', 'value': 1.0, 'unit': 'solar_mass'}),
         _run(1, variable={'parameter': 'mass', 'body': 'sun', 'value': 1.1, 'unit': 'solar_mass'}))
@@ -662,7 +662,7 @@ def test_module_entry_sends_a_playback_path_to_the_player(tmp_path):
 
 
 def test_player_source_does_not_call_the_integrator():
-    source = Path(__import__('sidereel.player', fromlist=['player']).__file__).read_text(encoding='utf-8')
+    source = Path(__import__('sidereel.playback.player', fromlist=['player']).__file__).read_text(encoding='utf-8')
     assert 'Calculation' not in source
     assert 'build_experiment' not in source
     assert 'from .recording' not in source
@@ -688,7 +688,7 @@ def test_custom_mass_sweep_uses_disclosed_base_only():
 def test_decluttered_settings_notes_and_full_screen_scale(tmp_path):
     from PyQt6.QtCore import Qt
     from PyQt6.QtWidgets import QApplication, QGroupBox, QLabel
-    from sidereel.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
     app = QApplication.instance() or QApplication([])
     run = _run(0)
     run['reason'] = 'Long end note ' * 50
@@ -741,7 +741,7 @@ def test_decluttered_settings_notes_and_full_screen_scale(tmp_path):
 
 def test_main_progress_event_menu_and_scale_override_across_runs(tmp_path):
     from PyQt6.QtWidgets import QApplication
-    from sidereel.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
     app = QApplication.instance() or QApplication([])
     event = dict(time=.5, kind='capture', message='Captured planet')
     path = tmp_path / 'transport.sidereel'
@@ -836,7 +836,7 @@ def test_shared_interval_covers_plan_and_recording(planned, recorded, expected):
 
 def test_shared_transport_outlasts_focused_early_world(tmp_path, monkeypatch):
     from PyQt6.QtWidgets import QApplication
-    import sidereel.player_window as module
+    import sidereel.playback.player_window as module
     app = QApplication.instance() or QApplication([])
     short = _run(0, status='halted', reason='step floor', end=.93)
     playback = dict(schema='sidereel-playback-v2', experiment={'fixed_duration': {'years': 2}},
@@ -882,7 +882,7 @@ def test_shared_transport_outlasts_focused_early_world(tmp_path, monkeypatch):
 def test_distance_modes_and_side_inspector(tmp_path, view):
     from PyQt6.QtCore import Qt
     from PyQt6.QtWidgets import QApplication
-    from sidereel.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
     app = QApplication.instance() or QApplication([])
     path = tmp_path / 'distance.sidereel'
     path.write_text(json.dumps(_playback(_run(0))))
@@ -931,7 +931,7 @@ def test_distance_modes_and_side_inspector(tmp_path, view):
 def test_inspector_event_categories_keep_seek_links(tmp_path):
     from PyQt6.QtCore import QUrl
     from PyQt6.QtWidgets import QApplication
-    from sidereel.player_window import PlayerShell, event_category
+    from sidereel.playback.player_window import PlayerShell, event_category
     app = QApplication.instance() or QApplication([])
     kinds = ['capture', 'collision', 'merger', 'merge', 'graze', 'fragment', 'absorption',
              'unmodeled', 'close_encounter', 'escape', 'stop', 'branch', 'orbital_change']
@@ -999,7 +999,7 @@ def test_qt_body_color_picker_is_render_only_and_resets(tmp_path, monkeypatch):
     from PyQt6.QtGui import QColor
     from PyQt6.QtWidgets import QApplication, QColorDialog
     from matplotlib.colors import to_hex
-    from sidereel.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
     app = QApplication.instance() or QApplication([])
     path = tmp_path / 'colors.sidereel'
     from copy import deepcopy

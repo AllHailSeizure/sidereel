@@ -10,7 +10,7 @@ from sidereel.data import CATALOG
 from sidereel.experiment_file import load_experiment, main
 from sidereel.model import CollisionPolicy
 from sidereel.persistence import SOLVER_BUILD
-from sidereel.player import Player
+from sidereel.playback.player import Player
 from sidereel.preset_sweeps import (
     PRESET_KEYS, build_preset_playback, document, menu_preset_keys, write_all,
 )

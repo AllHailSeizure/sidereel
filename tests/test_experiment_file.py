@@ -202,7 +202,7 @@ def _colored_planet():
 @pytest.mark.parametrize(('drag', 'solver'), [(False, 'yoshida'), (True, 'formation')])
 def test_build_stores_authored_body_metadata_for_view(tmp_path, drag, solver):
     from sidereel.panel_visuals import body_colors
-    from sidereel.player import load_playback
+    from sidereel.playback.player import load_playback
 
     _, path = _build(tmp_path, dimensions=3, bodies=('sun',), custom=[_colored_planet()], drag=drag)
     playback = load_playback(path)
@@ -271,7 +271,7 @@ def _authored_tracer(dimensions=2, **overrides):
     (2, None, None), (3, 'perfect_merge', 1e-5),
 ])
 def test_build_authored_tracer_receives_gravity_without_feedback(tmp_path, dimensions, collision, radius):
-    from sidereel.player import load_playback
+    from sidereel.playback.player import load_playback
 
     tracer = _authored_tracer(dimensions, radius=radius)
     playback, path = _build(tmp_path, dimensions=dimensions, collision=collision,
@@ -333,7 +333,7 @@ def test_build_runs_tides_with_a_contact_rule(tmp_path, collision):
 
 
 def test_build_formation_playback_records_actual_adaptive_steps(tmp_path):
-    from sidereel.player import load_playback
+    from sidereel.playback.player import load_playback
 
     source = _write(tmp_path / 'adaptive.json', bodies=('sun',), collision='perfect_merge',
                     tides=True, years=.035, custom=[
@@ -381,7 +381,7 @@ def test_build_runs_gas_dust_drag_with_a_collision_rule(tmp_path):
 
 @pytest.mark.parametrize(('model', 'bounds'), [('annular', (.8, 2.4)), ('giant', (4.2, 6.4))])
 def test_build_records_effective_gas_disk_for_each_primary_mass(tmp_path, model, bounds):
-    from sidereel.player import load_playback
+    from sidereel.playback.player import load_playback
 
     _, path = _build(tmp_path, bodies=('sun', 'earth'), drag={'enabled': True, 'disk': model},
                      variable={'parameter': 'mass', 'body': 'sun', 'start': 1., 'stop': 2., 'step': 1.})

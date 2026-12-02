@@ -19,17 +19,17 @@ from PyQt6.QtWidgets import (
     QSlider, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget, QMenuBar,
     QColorDialog, QScrollArea, QDialog, QFormLayout, QTabWidget, QMenu, QDialogButtonBox, QSizePolicy,
 )
-from .branding import STYLE, app_icon, apply_branding, create_splash
-from .display_names import display_name
-from .icons import ICON_SIZE, SCALE_ICONS, icon_button_size, panel_icon
+from ..branding import STYLE, app_icon, apply_branding, create_splash
+from ..display_names import display_name
+from ..icons import ICON_SIZE, SCALE_ICONS, icon_button_size, panel_icon
 from .player import (
     INNER_LIMIT_AU, OUTER_LIMIT_AU, OBSERVABLE_LABELS, OBSERVABLES, VIEW_CHOICES, VIEW_OVERLAY, Player,
     export_overlay_csv, export_overlay_png, export_overlay_svg, export_split_gif, export_split_png,
     load_playback, render, run_caption, run_label, run_notes,
 )
-from .preset_sweeps import PRESETS
-from .inspector import sections, flatten, event_line
-from .run_events import CONTACT_OUTCOMES, event_bodies, recorded_events, run_status
+from ..preset_sweeps import PRESETS
+from ..inspector import sections, flatten, event_line
+from ..run_events import CONTACT_OUTCOMES, event_bodies, recorded_events, run_status
 
 USAGE = """\
 sidereel [file.sidereel]
@@ -203,7 +203,7 @@ class PlayerShell(QMainWindow):
     def _export_movie(self):
         if self.player is None:
             return
-        from .export_dialog import ExportDialog
+        from ..export_dialog import ExportDialog
         ExportDialog(self.playback_path, load_playback(self.playback_path), self,
                      run_index=self.player.run_index,
                      body_color_overrides=self.player.body_color_overrides).exec()
@@ -427,7 +427,7 @@ class PlayerShell(QMainWindow):
         return page
 
     def _rebuild_body_colors(self):
-        from .panel_visuals import body_colors
+        from ..panel_visuals import body_colors
         while self.body_colors_form.rowCount():
             self.body_colors_form.removeRow(0)
         self.body_color_buttons = {}
@@ -711,7 +711,7 @@ class PlayerShell(QMainWindow):
         return recorded_events(self.player.current)
 
     def _refresh_inspection(self):
-        from .observatory import contributions, history_indices
+        from ..observatory import contributions, history_indices
         run = self.player.current
         self._syncing = True
         try:

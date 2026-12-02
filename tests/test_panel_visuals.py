@@ -8,7 +8,7 @@ from matplotlib.figure import Figure
 
 from sidereel.export import MovieScene
 from sidereel.panel_visuals import BACKGROUND, ORBIT, PANEL, binding_state, gas_disk_bounds
-from sidereel.player import Player, _draw_run, load_playback, render
+from sidereel.playback.player import Player, _draw_run, load_playback, render
 from sidereel.run_events import recorded_events
 from test_experiment_file import _approaching_planets, _build
 

@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt
 
 from .export import export_movie
-from .player import run_caption
+from .playback.player import run_caption
 
 
 class ExportDialog(QDialog):

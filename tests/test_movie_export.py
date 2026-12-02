@@ -9,7 +9,7 @@ from PIL import Image
 from sidereel.export import (
     MovieScene, export_movie, interpolate_positions, panel_shape, select_runs,
 )
-from sidereel.player import load_playback
+from sidereel.playback.player import load_playback
 
 
 def recording():
@@ -99,7 +99,7 @@ def test_invalid_options_and_missing_ffmpeg(tmp_path, monkeypatch):
 def test_qt_export_menu_and_dialog(tmp_path, monkeypatch):
     from PyQt6.QtWidgets import QApplication, QMenuBar
     from sidereel.export_dialog import ExportDialog
-    from sidereel.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
     app = QApplication.instance() or QApplication([])
     source = tmp_path / 'input.sidereel'
     source.write_text(json.dumps(recording()))

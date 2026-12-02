@@ -11,7 +11,7 @@ from sidereel.inspector import sections
 from sidereel.model import CollisionPolicy
 from sidereel.observatory import recorded
 from sidereel.persistence import SOLVER_BUILD
-from sidereel.player import load_playback
+from sidereel.playback.player import load_playback
 
 
 @pytest.mark.parametrize('tides, path, integrator', [

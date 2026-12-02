@@ -8,7 +8,7 @@ import pytest
 from sidereel.experiment_file import (
     _decode, build_experiment, empty_experiment, main,
 )
-from sidereel.player import load_playback
+from sidereel.playback.player import load_playback
 
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -11,7 +11,7 @@ from sidereel import collisions
 from sidereel.experiment_file import (
     _decode, build_experiment, empty_experiment, load_experiment, main,
 )
-from sidereel.player import Player, load_playback
+from sidereel.playback.player import Player, load_playback
 
 
 def document(count=2, dimensions=2):
@@ -207,7 +207,7 @@ def test_world_open_scan_keeps_values_aligned():
 def test_qt_world_views_navigation_and_shared_selector(tmp_path, monkeypatch):
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
     from PyQt6.QtWidgets import QApplication
-    from sidereel.player_window import PlayerShell
+    from sidereel.playback.player_window import PlayerShell
     playback = build_experiment(_decode(document(6)))
     playback['worlds'][4]['runs'][0]['events'] = [
         dict(kind=kind, time=0., bodies=['earth'], message=kind)
@@ -276,7 +276,7 @@ def test_qt_world_views_navigation_and_shared_selector(tmp_path, monkeypatch):
 def test_qt_world_keeps_branched_comparison_and_exact_sample_inspection(tmp_path, monkeypatch):
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
     from PyQt6.QtWidgets import QApplication
-    from sidereel import player_window
+    from sidereel.playback import player_window
     playback = build_experiment(_decode(document()))
     for world in playback['worlds']:
         for index, run in enumerate(world['runs']):

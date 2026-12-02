@@ -29,7 +29,7 @@ def body_color(key, stored, overrides=None, *, name=None):
 
 def body_colors(playback):
     """Ordered union of displayed bodies across all worlds and runs."""
-    from .player import _PALETTE, _bodies, _plot_ids
+    from .playback.player import _PALETTE, _bodies, _plot_ids
     colors = {}
     for world in playback.get('worlds') or [playback]:
         for run in world['runs']:

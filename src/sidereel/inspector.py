@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 
 from .display_names import display_name
-from .player import run_label
+from .playback.player import run_label
 from .recording import playback_provenance
 from .run_events import event_bodies, recorded_events, run_status
 
