@@ -731,7 +731,7 @@ class FormationExperiment:
     """One formation integration with a parcel ledger and recorded samples."""
 
     def __init__(self, setup, *, ejection_radius, sample_stride=1, seed=None, adaptive=False, dt_min=None,
-                 composition=None, max_recording_bytes=None, observe_frame=None, retain_accepted_steps=True):
+                 composition=None, max_recording_bytes=None, observe_frame=None, retain_accepted_steps=True, reel_schedule=None):
         if not isinstance(setup, InitialSetup):
             raise TypeError('Formation starts from an InitialSetup.')
         if setup.collision_mode not in FORMATION_COLLISION_MODES:
@@ -775,6 +775,7 @@ class FormationExperiment:
         self._last_accepted_dt = None
         self._retain_accepted_steps = retain_accepted_steps
         self._observe_frame = observe_frame
+        self._reel_schedule = reel_schedule
         self._max_recording_bytes = max_recording_bytes
         self._recorded_bytes = 0
         self.dimensions = int(self.prepared.system.r.shape[1])
@@ -885,7 +886,10 @@ class FormationExperiment:
                 math.ceil(ratio), self.sample_stride,
                 recording_storage_bytes(self.samples[-1]) + 256, self._max_recording_bytes - self._recorded_bytes)
         limit = min(math.ceil(years/floor)+2, math.ceil(years/nominal)*50000+2)
-        while self.status == 'running' and self.time < target-1e-12*max(1., abs(target)):
+        if self._reel_schedule is not None:
+            limit += len(self._reel_schedule.boundaries)
+        finish_time = target if self._reel_schedule is not None else target - 1e-12 * max(1., abs(target))
+        while self.status == 'running' and self.time < finish_time:
             self.advance(1)
             guard += 1
             if guard > limit:
@@ -913,8 +917,19 @@ class FormationExperiment:
             time_before = float(self.prepared.system.time)
             event_count = len(self.prepared.events)
             formation_event_count = len(self.events)
+            trial = self.prepared
+            reel_schedule = self._reel_schedule
+            if reel_schedule is not None:
+                end = reel_schedule.end_of_step(time_before, scheduled)
+                scheduled = end - time_before
+                midpoint = time_before + scheduled / 2
             try:
-                outcome = advance_prepared(self.prepared)
+                if reel_schedule is not None:
+                    trial = reel_schedule.apply_mass(trial, time_before, midpoint)
+                    trial.system.dt = scheduled
+                outcome = advance_prepared(trial)
+                if reel_schedule is not None and not outcome.stopped:
+                    outcome.prepared.system.time = end
             except ValueError as exc:
                 self.prepared.system.dt = previous
                 self.status = 'halted'
@@ -937,18 +952,24 @@ class FormationExperiment:
                 if isinstance(event, CollisionEvent) and event.kind in ('close_encounter', 'orbital_change'):
                     self._record_passive(event)
             self.prepared = outcome.prepared
-            self._sync_composition_masses()
+            if reel_schedule is not None:
+                self.prepared = reel_schedule.apply_mass(self.prepared, midpoint, self.time)
+            self._sync_composition_masses(force=reel_schedule is not None and bool(reel_schedule.ramps))
             self._record_tides(event_count)
             if outcome.stopped:
                 self.status = 'stopped'
                 stop = next((event for event in reversed(self.events) if event.kind == 'stop'), None)
                 self.reason = stop.message if stop is not None else 'Stop on contact.'
-            elif self.drag_policy.enabled and actual > 0 and self.status == 'running':
+            has_star = reel_schedule is None or any(spec.kind == 'star' for spec in self.prepared.body_specs)
+            if not outcome.stopped and self.drag_policy.enabled and actual > 0 and self.status == 'running' and has_star:
                 self._apply_drag(actual)
             self._last_accepted_dt = macro_dt
             if self._retain_accepted_steps:
                 self.accepted_steps.append(macro_dt)
-            self._eject()
+            if reel_schedule is not None:
+                self._apply_reel_removal(macro_dt)
+            if reel_schedule is None or any(spec.kind == 'star' for spec in self.prepared.body_specs):
+                self._eject()
             if self._max_recording_bytes is not None and len(self.events) != formation_event_count:
                 self._charge_recording(self.events[formation_event_count:])
             self.completed_steps += 1
@@ -1179,7 +1200,7 @@ class FormationExperiment:
                                           tuple(contributions), descendants, float(event.lost_relative_kinetic),
                                           float(event.unmodeled_spin), location, event.message))
 
-    def _sync_composition_masses(self):
+    def _sync_composition_masses(self, *, force=False):
         """Scale parcel ledgers when stellar mass loss has changed a body's mass.
 
         Lost mass leaves the system, so the parcels shrink with the star and are
@@ -1187,7 +1208,7 @@ class FormationExperiment:
         """
         setup = self.prepared.setup
         policy = None if setup is None else setup.stellar_mass_loss
-        if policy is None or not policy.enabled:
+        if not force and (policy is None or not policy.enabled):
             return
         for index, body_id in enumerate(self.prepared.body_ids):
             parcels = self.composition.get(body_id)
@@ -1253,6 +1274,23 @@ class FormationExperiment:
         self.events.append(FormationEvent(float(event.time), event.kind, tuple(event.parent_ids), None,
                                           tuple(contributions), tuple(event.descendant_ids) or tuple(event.parent_ids),
                                           0., 0., location, event.message))
+
+    def _apply_reel_removal(self, dt):
+        prepared, frames = self._reel_schedule.remove_bodies(self.prepared)
+        if not frames:
+            return
+        before, after = frames
+        pre_sample = self._sample_from_frame(before, 'pre', dt)
+        self._append_sample(pre_sample)
+        for body in pre_sample.bodies:
+            if body.id not in prepared.body_ids:
+                self.removed[body.id] = replace(body, status='removed')
+                del self.composition[body.id]
+        self.prepared = prepared
+        self._append_sample(self._sample_from_frame(after, 'post', dt))
+        if self._observe_frame is not None:
+            self._observe_frame(before)
+            self._observe_frame(after)
 
     def _eject(self):
         system = self.prepared.system
@@ -1445,7 +1483,7 @@ class FormationExperiment:
     def _scheduled_dt(self):
         """Authored step, or a smaller one while a pair is unresolved."""
         if not self.adaptive:
-            return float(self.prepared.system.dt)
+            return self.dt_max if self._reel_schedule is not None else float(self.prepared.system.dt)
         return adaptive_macro_step(
             float(self.prepared.system.dt), self.dt_max, self.dt_min,
             float(self.prepared.system.resolution_limit()))
@@ -1766,6 +1804,7 @@ def _experiment_from_document(document):
     experiment._last_accepted_dt = None
     experiment._retain_accepted_steps = True
     experiment._observe_frame = None
+    experiment._reel_schedule = None
     experiment._max_recording_bytes = None
     experiment._recorded_bytes = 0
     widths = {len(body.r) for body in (*active, *removed_list)}

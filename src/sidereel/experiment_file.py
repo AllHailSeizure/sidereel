@@ -173,6 +173,7 @@ class Experiment:
     force_verlet: bool = False
     sample_stride: int = _OUTPUT_DEFAULTS['sample_stride']
     max_recording_mib: int = _OUTPUT_DEFAULTS['max_recording_mib']
+    reel_schedule: object | None = None
 
     @property
     def tides_on(self):
@@ -434,6 +435,9 @@ def main(argv=None):
         if isinstance(document, dict) and document.get('schema') == 'sidereel-preset-sweep-v1':
             from .preset_sweeps import build_preset_playback
             playback = build_preset_playback(document)
+        elif isinstance(document, dict) and document.get('schema') == 'sidereel-sandbox-v1':
+            from .sandbox import build_sandbox
+            playback = build_sandbox(document)
         else:
             playback = build_experiment(_decode(document))
         playback['source_name'] = source.name
@@ -853,8 +857,9 @@ def _with_mass(spec, mass):
     return replace(spec, mass=float(mass), sources=sources, provenance='User-edited ' + (spec.catalog_key or spec.name))
 
 
-def _integrate(setup, request, outside, run_index, *, force_verlet=False, observe_frame=None):
-    calculation = Calculation(setup, request, force_verlet=force_verlet, observe_frame=observe_frame)
+def _integrate(setup, request, outside, run_index, *, force_verlet=False, observe_frame=None, reel_schedule=None):
+    calculation = Calculation(setup, request, force_verlet=force_verlet, observe_frame=observe_frame,
+                              reel_schedule=reel_schedule)
     flybys = ()
     if outside is not None:
         flybys = attach(calculation.prepared.system, outside, run_index, request.duration_years)
@@ -865,11 +870,12 @@ def _integrate(setup, request, outside, run_index, *, force_verlet=False, observ
     return calculation.result, flybys
 
 
-def _integrate_formation(setup, request, outside, run_index, *, observe_frame=None):
+def _integrate_formation(setup, request, outside, run_index, *, observe_frame=None, reel_schedule=None):
     from .formation import FormationExperiment
     experiment = FormationExperiment(
         setup, ejection_radius=_EJECTION_AU, sample_stride=request.sample_stride, adaptive=setup.adaptive,
-        max_recording_bytes=request.max_bytes, observe_frame=observe_frame, retain_accepted_steps=False)
+        max_recording_bytes=request.max_bytes, observe_frame=observe_frame, retain_accepted_steps=False,
+        reel_schedule=reel_schedule)
     flybys = ()
     if outside is not None:
         flybys = attach(experiment.prepared.system, outside, run_index, request.duration_years)
@@ -905,6 +911,9 @@ def _record_run(experiment, base, value, index, request):
             record['events'].extend(
                 flyby.watch_event() for flyby in flybys if time_start <= flyby.time_years <= time_end)
             record['events'].sort(key=lambda item: (item['time'], item['kind'], tuple(item['bodies']), item['message']))
+    if experiment.reel_schedule is not None:
+        record['events'].extend(experiment.reel_schedule.events)
+        record['events'].sort(key=lambda event: (event['time'], event['kind'], tuple(event['bodies'])))
     variable = None
     if experiment.variable is not None:
         variable = {
@@ -927,7 +936,8 @@ def _record_run(experiment, base, value, index, request):
 
 def _calculation_record(experiment, setup, request, index, watch):
     result, flybys = _integrate(
-        setup, request, experiment.outside, index, force_verlet=experiment.force_verlet, observe_frame=watch.observer)
+        setup, request, experiment.outside, index, force_verlet=experiment.force_verlet, observe_frame=watch.observer,
+        reel_schedule=experiment.reel_schedule)
     record = {
         'status': result.status,
         'reason': result.reason,
@@ -954,7 +964,8 @@ def _calculation_record(experiment, setup, request, index, watch):
 
 def _formation_record(experiment, setup, request, index, watch):
     from .observatory import formation_metadata
-    result, flybys = _integrate_formation(setup, request, experiment.outside, index, observe_frame=watch.observer)
+    result, flybys = _integrate_formation(
+        setup, request, experiment.outside, index, observe_frame=watch.observer, reel_schedule=experiment.reel_schedule)
     samples = result.samples
     wanted = set(experiment.watch_for)
     events = _formation_watch(result.events, wanted)

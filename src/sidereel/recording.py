@@ -1,5 +1,5 @@
 """Bounded calculation of immutable, timestamped world states using the live solver."""
-from dataclasses import dataclass, fields, is_dataclass
+from dataclasses import dataclass, fields, is_dataclass, replace
 import math
 import sys
 import time
@@ -147,13 +147,14 @@ class Calculation:
     A checkpoint is kept for every accepted whole step, even off the output
     stride, so cancellation/halting always includes the last valid state.
     """
-    def __init__(self, setup, request, *, force_verlet=False, observe_frame=None):
+    def __init__(self, setup, request, *, force_verlet=False, observe_frame=None, reel_schedule=None):
         self.request = request
         self.source_setup = setup
         self.prepared = build_system(setup)
         self.adaptive = setup.adaptive
         self._force_verlet = force_verlet
         self._observe_frame = observe_frame
+        self._reel_schedule = reel_schedule
         self.dt_max = float(self.prepared.system.dt)
         # A Yoshida macro that fails its own mid-step check is retried smaller.
         # The cap climbs back through the shared growth rule after a step lands.
@@ -170,6 +171,9 @@ class Calculation:
         if self.total_steps*self.prepared.system.dt < request.duration_years:
             self.total_steps += 1
         self.resolved_end_time = self.total_steps*self.prepared.system.dt
+        if reel_schedule is not None:
+            self.total_steps += len(reel_schedule.boundaries) - 1
+            self.resolved_end_time = request.duration_years
         self.completed_steps, self.status, self.reason = 0, None, ''
         self._checkpoint = StateFrame.capture(self.prepared)
         self._frames = [self._checkpoint]
@@ -187,7 +191,7 @@ class Calculation:
 
     @property
     def progress(self):
-        if self.adaptive:
+        if self.adaptive or self._reel_schedule is not None:
             if self.status == 'complete':
                 return 1.0
             return min(1.0, float(self.prepared.system.time)/self.request.duration_years)
@@ -222,6 +226,7 @@ class Calculation:
         while not self.done and advanced < max_steps:
             detail_before = None if self.prepared.system.detail is None else self.prepared.system.detail.copy()
             previous_dt = float(self.prepared.system.dt)
+            scheduled = self.dt_max
             if self.adaptive:
                 scheduled = adaptive_macro_step(
                     previous_dt, min(self.dt_max, self._adaptive_cap), ADAPTIVE_DT_MIN,
@@ -231,10 +236,26 @@ class Calculation:
                         self.prepared.system.resolution_limit(), ADAPTIVE_DT_MIN))
                     break
                 self.prepared.system.dt = scheduled
+            trial = self.prepared
+            reel_schedule = self._reel_schedule
+            if reel_schedule is not None:
+                start = float(trial.system.time)
+                end = reel_schedule.end_of_step(start, scheduled)
+                midpoint = start + (end - start) / 2
             try:
-                outcome = advance_prepared(self.prepared, force_verlet=self._force_verlet)
+                if reel_schedule is not None:
+                    trial = reel_schedule.apply_mass(trial, start, midpoint)
+                    trial.system.dt = end - start
+                outcome = advance_prepared(trial, force_verlet=self._force_verlet)
+                if reel_schedule is not None:
+                    prepared = outcome.prepared
+                    if not outcome.stopped:
+                        prepared.system.time = end
+                    prepared = reel_schedule.apply_mass(prepared, midpoint, prepared.system.time)
+                    prepared, frames = reel_schedule.remove_bodies(prepared)
+                    outcome = replace(outcome, prepared=prepared, event_frames=outcome.event_frames + frames)
             except ValueError as exc:
-                failed = float(self.prepared.system.dt)
+                failed = float(trial.system.dt)
                 self.prepared.system.dt = previous_dt
                 if self.adaptive and 'unresolved' in str(exc):
                     self._adaptive_cap = min(self._adaptive_cap, failed/ADAPTIVE_GROWTH)
@@ -263,7 +284,6 @@ class Calculation:
             required = sum(addition_sizes) + candidate_bytes
             if self._bytes + required > self.request.max_bytes:
                 previous = self._checkpoint
-                from dataclasses import replace
                 live = self.prepared.system
                 self.prepared = replace(self.prepared, system=live.with_state(
                     previous.r.copy(), previous.v.copy(), previous.time, masses=previous.masses.copy(), dt=previous.dt),
@@ -292,7 +312,9 @@ class Calculation:
                 self._finish('stopped', candidate.events[-1].message)
                 break
             reached = self.completed_steps == self.total_steps
-            if self.adaptive:
+            if reel_schedule is not None:
+                reached = self.prepared.system.time >= reel_schedule.duration
+            elif self.adaptive:
                 target = self.request.duration_years
                 reached = self.prepared.system.time >= target-1e-12*max(1., abs(target))
             if reached:

@@ -105,7 +105,9 @@ def test_qt_export_menu_and_dialog(tmp_path, monkeypatch):
     source.write_text(json.dumps(recording()))
     shell = PlayerShell()
     assert isinstance(shell.menuBar(), QMenuBar)
-    assert [a.text() for a in shell.menus['File'].actions()] == ['Open...', 'Export...', 'Export analysis', 'Quit']
+    assert [a.text() for a in shell.menus['File'].actions()] == [
+        'Open...', 'Export...', 'Export analysis', 'New Sandbox…', 'Quit',
+    ]
     assert shell.export_action.text() == 'Export...'
     assert not shell.export_action.isEnabled()
     # Avoid unrelated live rendering of the minimal fixture.

@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
     QSlider, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget, QMenuBar,
     QColorDialog, QScrollArea, QDialog, QFormLayout, QTabWidget, QMenu, QDialogButtonBox, QSizePolicy,
+    QInputDialog,
 )
 from ..branding import STYLE, app_icon, apply_branding, create_splash
 from ..display_names import display_name
@@ -28,6 +29,7 @@ from .player import (
     load_playback, render, run_caption, run_label, run_notes,
 )
 from ..preset_sweeps import PRESETS
+from ..reels import DAYS_PER_YEAR, default_sequences, validate_composites
 from ..inspector import sections, flatten, event_line
 from ..run_events import CONTACT_OUTCOMES, event_bodies, recorded_events, run_status
 
@@ -150,6 +152,7 @@ class PlayerShell(QMainWindow):
                             ('Overlay CSV...', 'overlay-csv'), ('Inner/outer PNG...', 'split-png'),
                             ('Inner/outer GIF...', 'split-gif')):
             analysis.addAction(title, lambda checked=False, value=kind: self._export(value))
+        file.addAction('New Sandbox…', QKeySequence('Ctrl+N'), self._new_sandbox)
         file.addAction('Quit', QKeySequence('Ctrl+Q'), self.close)
         view = self.menus['View']
         self.view_group = QActionGroup(self)
@@ -205,7 +208,7 @@ class PlayerShell(QMainWindow):
             return
         from ..export_dialog import ExportDialog
         ExportDialog(self.playback_path, load_playback(self.playback_path), self,
-                     run_index=self.player.run_index,
+                     run_index=0 if self.player.sandbox else self.player.run_index,
                      body_color_overrides=self.player.body_color_overrides).exec()
 
     def _home(self):
@@ -215,6 +218,9 @@ class PlayerShell(QMainWindow):
         title = QLabel('Sidereel')
         title.setProperty('role', 'title')
         layout.addWidget(title)
+        new_sandbox = QPushButton('New Sandbox…')
+        new_sandbox.clicked.connect(self._new_sandbox)
+        layout.addWidget(new_sandbox)
         note = QLabel('Open a finished .sidereel playback file.')
         note.setWordWrap(True)
         note.setProperty('role', 'muted')
@@ -332,8 +338,25 @@ class PlayerShell(QMainWindow):
         self.world_list = QListWidget()
         self.world_list.setObjectName('world_list')
         self.world_list.currentRowChanged.connect(self._pick_world)
-        self.world_list.itemDoubleClicked.connect(lambda _item: self._world_view('full'))
-        self.world_stack.addWidget(self.world_list)
+        self.world_list.itemDoubleClicked.connect(lambda _item: self._list_double_click())
+        self.list_page = QWidget()
+        list_layout = QVBoxLayout(self.list_page)
+        list_layout.addWidget(self.world_list)
+        self.list_controls = QWidget()
+        list_controls = QHBoxLayout(self.list_controls)
+        list_controls.setContentsMargins(0, 0, 0, 0)
+        self.list_members = QComboBox()
+        self.list_members.setAccessibleName('Composite playback selection')
+        self.list_members.activated.connect(self._select_list_member)
+        list_controls.addWidget(self.list_members, 1)
+        play = QPushButton('Show in Panel')
+        play.clicked.connect(self._show_list_reel)
+        list_controls.addWidget(play)
+        self.add_composite = QPushButton('New Composite…')
+        self.add_composite.clicked.connect(self._create_composite)
+        list_controls.addWidget(self.add_composite)
+        list_layout.addWidget(self.list_controls)
+        self.world_stack.addWidget(self.list_page)
         layout.addWidget(self.world_stack, 1)
         self.observable_combo = QComboBox()
         self.observable_combo.setObjectName('observable_combo')
@@ -347,6 +370,7 @@ class PlayerShell(QMainWindow):
         self.pause_button.setMaximumWidth(90)
         self.pause_button.clicked.connect(self._toggle_pause)
 
+        self._within_scale = 1.0
         self.within_speed = self._speed_box(1.0, ' yr/s')
         self.within_speed.setObjectName('within_speed')
         self.within_speed.valueChanged.connect(self._change_within)
@@ -467,6 +491,14 @@ class PlayerShell(QMainWindow):
             self.panel_headers[slot].setContentsMargins(
                 round(canvas.width() * bounds.x0), 0,
                 round(canvas.width() * (1 - bounds.x1)), 0)
+            if self.player is not None and self.player.sandbox:
+                self._elide_reel_title(self.world_labels[slot])
+
+    @staticmethod
+    def _elide_reel_title(label):
+        title = label.property('reel_title')
+        if title is not None:
+            label.setText(label.fontMetrics().elidedText(title, Qt.TextElideMode.ElideRight, label.width()))
 
     def _inspection_page(self, title):
         if title not in self.inspection_pages:
@@ -485,6 +517,12 @@ class PlayerShell(QMainWindow):
         box.setValue(value)
         box.setSuffix(suffix)
         return box
+
+    def _new_sandbox(self):
+        from ..sandbox_window import SandboxDialog
+        dialog = SandboxDialog(self)
+        if dialog.exec():
+            self.open_playback(dialog.recording_path)
 
     def _choose_file(self):
         path, _filter = QFileDialog.getOpenFileName(self, 'Open playback', '', 'Playback (*.sidereel)')
@@ -517,19 +555,45 @@ class PlayerShell(QMainWindow):
         self.playback_path = Path(path)
         self.export_action.setEnabled(True)
         self._rebuild_body_colors()
-        self.worlds = entries
+        self.worlds = player.sequences if player.sandbox else entries
         self.player.runs = self.worlds[0]['runs']
-        self.player.playback['worlds'] = self.worlds
+        if not player.sandbox:
+            self.player.playback['worlds'] = self.worlds
+        self.list_action.setText('Reel List' if player.sandbox else 'World list')
+        for button in self.swap_buttons:
+            button.setIcon(panel_icon('reel-menu' if player.sandbox else 'swap'))
+            button.setToolTip('Choose a reel or composite' if player.sandbox else 'Swap world in this panel')
+            button.setAccessibleName(button.toolTip())
+        self.list_controls.setVisible(player.sandbox)
+        self.world_list.clear()
+        if player.sandbox:
+            for index in default_sequences(self.worlds, limit=None):
+                self.world_list.addItem(self.worlds[index]['name'])
+                self.world_list.item(self.world_list.count() - 1).setData(Qt.ItemDataRole.UserRole, index)
+            self.world_list.setCurrentRow(0)
         self.world_mode = 'panels'
         self.focused_slot = 0
         self.list_action.setChecked(False)
         self.full_world = 0
-        self.panel_worlds = [i if i < len(self.worlds) else -1 for i in range(4)]
+        selected = default_sequences(self.worlds) if player.sandbox else list(range(min(4, len(self.worlds))))
+        self.panel_worlds = selected + [-1] * (4 - len(selected))
         self.panel_scales = ['fit'] * 4
         self.world_stack.setCurrentWidget(self.world_panels)
         self._inspection_run = None
         self.setWindowTitle(f'Sidereel — {Path(path).name}')
-        self.player.set_years_per_second(float(self.within_speed.value()))
+        if player.sandbox:
+            self._within_scale = DAYS_PER_YEAR
+            self.within_speed.setDecimals(6)
+            self.within_speed.setRange(0.000001, 1e9)
+            self.within_speed.setSuffix(' days/s')
+            self.within_speed.setValue(float(player.playback['requested_years']) * DAYS_PER_YEAR / 5)
+        elif self._within_scale != 1:
+            self._within_scale = 1.0
+            self.within_speed.setDecimals(2)
+            self.within_speed.setRange(0.05, 100.0)
+            self.within_speed.setSuffix(' yr/s')
+            self.within_speed.setValue(1)
+        self._change_within(self.within_speed.value())
         self.player.set_runs_per_second(float(self.between_speed.value()))
         self.player.reset_each_run = self.reset_each.isChecked()
         self._fill_runs()
@@ -540,7 +604,7 @@ class PlayerShell(QMainWindow):
     def _fill_runs(self):
         self._syncing = True
         try:
-            count = len(self.player.runs)
+            count = 1 if self.player.sandbox else len(self.player.runs)
             self.run_slider.setMaximum(max(count - 1, 0))
             self.run_slider.setValue(0)
             several = count > 1
@@ -550,6 +614,8 @@ class PlayerShell(QMainWindow):
             self.pause_button.setText('Pause')
             self.player.reset_each_run = True
             self.reset_each.setChecked(True)
+            self.settings.layout().setRowVisible(self.between_speed, not self.player.sandbox)
+            self.settings.layout().setRowVisible(self.reset_each, not self.player.sandbox)
             self.player.comparing = False
         finally:
             self._syncing = False
@@ -564,7 +630,8 @@ class PlayerShell(QMainWindow):
     def _sync_transport(self):
         self._syncing = True
         try:
-            self.run_slider.setValue(self.player.run_index)
+            if not self.player.sandbox:
+                self.run_slider.setValue(self.player.run_index)
             self.pause_button.setText('Play' if self.player.paused else 'Pause')
         finally:
             self._syncing = False
@@ -584,10 +651,18 @@ class PlayerShell(QMainWindow):
         self._refresh_inspection()
         self.canvas.draw_idle()
         self.ancestry_controls.setVisible(self.world_mode == 'full')
-        self.shared_time.setText(f'{self.player.time:.2f} / {self.player.interval()[1]:.2f} yr')
+        if self.player.sandbox:
+            time, end = (value * DAYS_PER_YEAR for value in (self.player.time, self.player.interval()[1]))
+            self.shared_time.setText(f'{time:.4g} / {end:.4g} days')
+        else:
+            self.shared_time.setText(f'{self.player.time:.2f} / {self.player.interval()[1]:.2f} yr')
         variable = self.player.current.get('variable') or {}
         self.run_caption.setText(run_caption(self.player.current, self.player.playback.get('experiment')))
-        self.run_caption.setToolTip(f"Swept variable: {variable.get('parameter', 'Run')}")
+        self.run_caption.setToolTip(
+            f'Composite step {self.player.run_index + 1}' if self.player.sandbox
+            else f"Swept variable: {variable.get('parameter', 'Run')}")
+
+
     def _distance_changed(self, mode):
         self.distance_mode = mode
         self._redraw()
@@ -600,14 +675,26 @@ class PlayerShell(QMainWindow):
 
     def _swap_menu(self, slot):
         menu = QMenu(self)
+        if self.player.sandbox:
+            menu.setToolTipsVisible(True)
         for index, world in enumerate(self.worlds):
-            menu.addAction(world['name'], lambda i=index: self._swap_world(slot, i))
+            if 'members' in world:
+                choices = menu.addMenu(world['name'])
+                choices.addAction('Play Full Composite', lambda i=index: self._swap_world(slot, i))
+                choices.addSeparator()
+                for member in world['members']:
+                    member_index = self.worlds.index(member)
+                    choices.addAction(member['name'], lambda i=member_index: self._swap_world(slot, i))
+            else:
+                menu.addAction(world['name'], lambda i=index: self._swap_world(slot, i))
         menu.popup(self.swap_buttons[slot].mapToGlobal(self.swap_buttons[slot].rect().bottomLeft()))
         self.swap_menu = menu
 
     def _swap_world(self, slot, index):
         slot = self.focused_slot if self.world_mode == 'full' else slot
         self.panel_worlds[slot] = index
+        if self.player.sandbox:
+            self.player.set_sequences(self.worlds[i] for i in self.panel_worlds if i >= 0)
         self.full_world = index
         self._focus_slot(slot)
         self._redraw()
@@ -621,15 +708,84 @@ class PlayerShell(QMainWindow):
         self.full_world = index
         world = self.worlds[index]
         self.player.runs = world['runs']
-        self.player.playback = dict(self.player.playback, runs=world['runs'], physics=world['physics'])
+        if not self.player.sandbox:
+            self.player.playback = dict(self.player.playback, runs=world['runs'], physics=world['physics'])
         self.player.sample_index = None
         self.player.selected_body = None
         self._inspection_run = None
         self._redraw()
 
     def _pick_world(self, index):
-        if index >= 0:
-            self.full_world = index
+        if index < 0:
+            return
+        if self.player is not None and self.player.sandbox:
+            sequence_index = self.world_list.item(index).data(Qt.ItemDataRole.UserRole)
+            if sequence_index is None:
+                return
+            self.list_members.clear()
+            sequence = self.worlds[sequence_index]
+            if 'members' in sequence:
+                self.list_members.addItem('Play Full Composite', sequence_index)
+                for member in sequence['members']:
+                    self.list_members.addItem(member['name'], self.worlds.index(member))
+            else:
+                self.list_members.addItem(sequence['name'], sequence_index)
+            self.list_members.setEnabled('members' in sequence)
+            return
+        self.full_world = index
+
+    def _select_list_member(self, _index):
+        self._show_list_reel()
+
+    def _show_list_reel(self):
+        index = self.list_members.currentData()
+        if index is not None:
+            self._world_view('panels')
+            self._swap_world(self.focused_slot, index)
+
+    def _list_double_click(self):
+        if self.player.sandbox:
+            self._show_list_reel()
+        else:
+            self._world_view('full')
+
+    def _create_composite(self):
+        from ..experiment_file import _atomic_text, _json_chunks, _read_document
+        name, accepted = QInputDialog.getText(self, 'New Composite', 'Name')
+        if not accepted:
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle('Choose Reel Order')
+        layout = QFormLayout(dialog)
+        available = QComboBox(dialog)
+        available.addItems([world['name'] for world in self.player.recorded_worlds])
+        members = QListWidget(dialog)
+        members.setDragDropMode(QListWidget.DragDropMode.InternalMove)
+        add = QPushButton('Add Reel', dialog)
+        add.clicked.connect(lambda: members.addItem(available.currentText()))
+        remove = QPushButton('Remove Selected Reel', dialog)
+        remove.clicked.connect(lambda: members.takeItem(members.currentRow()) if members.currentRow() >= 0 else None)
+        layout.addRow(available, add)
+        layout.addRow(members)
+        layout.addRow(remove)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addRow(buttons)
+        if not dialog.exec():
+            return
+        composite = {'name': name.strip(), 'reels': [members.item(i).text() for i in range(members.count())]}
+        try:
+            document = _read_document(self.playback_path)
+            composites = [*document.get('composites', []), composite]
+            validate_composites(document['worlds'], composites)
+            document['composites'] = composites
+            _atomic_text(self.playback_path, _json_chunks(document))
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, 'Sidereel', str(exc))
+            return
+        self.open_playback(self.playback_path)
+        self._world_view('list')
 
     def _full_slot(self, slot):
         if self.world_mode == 'full':
@@ -648,8 +804,8 @@ class PlayerShell(QMainWindow):
         self.list_action.blockSignals(False)
         self.player.selected_body = None
         self.ancestry_controls.setVisible(mode == 'full')
-        self.world_stack.setCurrentWidget(self.world_list if mode == 'list' else self.world_panels)
-        if previous == 'list' and mode == 'full':
+        self.world_stack.setCurrentWidget(self.list_page if mode == 'list' else self.world_panels)
+        if not self.player.sandbox and previous == 'list' and mode == 'full':
             world = self.worlds[self.full_world]
             self.player.runs = world['runs']
             self.player.playback = dict(self.player.playback, runs=world['runs'], physics=world['physics'])
@@ -662,6 +818,8 @@ class PlayerShell(QMainWindow):
     def _render_worlds(self):
         from copy import copy
         if self.world_mode == 'list':
+            if self.player.sandbox:
+                return
             self.world_list.blockSignals(True)
             selected = self.world_list.currentRow()
             self.world_list.clear()
@@ -700,8 +858,19 @@ class PlayerShell(QMainWindow):
             render(preview, canvas.figure)
             self.world_labels[slot].setStyleSheet('color: #B08D57;' if scale_slot == self.focused_slot else '')
             title = run_label(world['name'], preview.current, self.player.playback.get('experiment'))
-            self.world_labels[slot].setText(title)
-            self.world_labels[slot].setToolTip(title)
+            if 'members' in world:
+                member = world['members'][preview.current_index]['name']
+                suffix = f"{world['name']} ("
+                if member.startswith(suffix) and member.endswith(')'):
+                    member = member[len(suffix):-1]
+                title = f"{world['name']} · {member}"
+            label = self.world_labels[slot]
+            label.setToolTip(title)
+            if self.player.sandbox:
+                label.setProperty('reel_title', title)
+                self._elide_reel_title(label)
+            else:
+                label.setText(title)
             self.scale_buttons[slot].setIcon(panel_icon(SCALE_ICONS[self.panel_scales[scale_slot]]))
             self.scale_buttons[slot].setText('')
             panel.setToolTip('\n'.join(run_notes(preview.current)))
@@ -770,12 +939,17 @@ class PlayerShell(QMainWindow):
                 details.extend(row.text for row in flatten([member['samples'][0] for member in (left, right)], 'Starting states'))
             content = []
             event_content = {title: [] for title in self.inspection_pages if title != 'Status'}
-            for world_index, world in enumerate(self.worlds):
+            recorded = self.player.recorded_worlds if self.player.sandbox else self.worlds
+            for world_index, world in enumerate(recorded):
                 for run_index, member in enumerate(world['runs']):
                     # Branch aliases can repeat a run to match the sweep length.
                     if any(member is previous for previous in world['runs'][:run_index]):
                         continue
                     name = run_label(world['name'], member, self.player.playback.get('experiment'))
+                    if self.player.sandbox and member.get('conditions'):
+                        content.append(f'<h3 style="margin: 6px 0">{escape(name)} · Conditions</h3><ul>')
+                        content.extend(f'<li>{escape(row.text)}</li>' for row in flatten(member['conditions'], 'Condition'))
+                        content.append('</ul>')
                     events = recorded_events(member)
                     for section in sections(member, world['name'], experiment=self.player.playback.get('experiment'),
                                             scan=self.player.playback.get('scan')):
@@ -835,13 +1009,18 @@ class PlayerShell(QMainWindow):
         if isinstance(index, str) and index.startswith('event/'):
             _, world_index, run_index, event_index = index.split('/')
             world_index, run_index, event_index = int(world_index), int(run_index), int(event_index)
+            if self.player.sandbox:
+                world_index = self.worlds.index(self.player.recorded_worlds[world_index])
             slot = next((slot for slot, world in enumerate(self.panel_worlds) if world == world_index),
                         self.focused_slot)
             self.full_world = world_index
             self.panel_worlds[slot] = world_index
+            if self.player.sandbox:
+                self.player.set_sequences(self.worlds[i] for i in self.panel_worlds if i >= 0)
             self._focus_slot(slot)
             self.player.comparing = False
-            self.player.set_run(run_index)
+            if not self.player.sandbox:
+                self.player.set_run(run_index)
             event = recorded_events(self.player.current)[event_index - 1]
         else:
             index = int(index)
@@ -884,14 +1063,14 @@ class PlayerShell(QMainWindow):
 
     def _change_within(self, value):
         if self.player is not None:
-            self.player.set_years_per_second(float(value))
+            self.player.set_years_per_second(float(value) / self._within_scale)
 
     def _change_between(self, value):
         if self.player is not None:
             self.player.set_runs_per_second(float(value))
 
     def _change_reset(self, checked):
-        if self._syncing or self.player is None:
+        if self._syncing or self.player is None or self.player.sandbox:
             return
         self.player.reset_each_run = bool(checked)
 

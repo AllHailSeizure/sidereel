@@ -20,6 +20,7 @@ from matplotlib.figure import Figure
 from ..data import CATALOG
 from ..display_names import display_name
 from ..panel_visuals import BACKGROUND, GRID
+from ..reels import REEL_PLAYBACK_SCHEMA, default_sequences, reel_sequences, validate_composites
 
 PLAYBACK_SCHEMA = 'sidereel-playback-v1'
 VIEW_SWEEP = 'sweep'
@@ -59,7 +60,7 @@ def load_playback(source):
     else:
         raise ValueError('Playback must be a .sidereel path or a document.')
     schema = document.get('schema') if isinstance(document, dict) else None
-    if schema not in (PLAYBACK_SCHEMA, 'sidereel-playback-v2'):
+    if schema not in (PLAYBACK_SCHEMA, 'sidereel-playback-v2', REEL_PLAYBACK_SCHEMA):
         raise ValueError(f'Unsupported playback schema. Expected {PLAYBACK_SCHEMA}.')
 
     context = 'Playback'
@@ -71,6 +72,7 @@ def load_playback(source):
     _validate_experiment(authored)
     worlds = document.get('worlds')
     legacy = schema == PLAYBACK_SCHEMA
+    sandbox = schema == REEL_PLAYBACK_SCHEMA
     if legacy:
         name = document.get('source_name') or document.get('name') or 'Recorded world'
         runs = _load_runs(document.get('runs'), f'World {name!r}', physics, authored)
@@ -98,10 +100,18 @@ def load_playback(source):
         runs = _load_runs(world.get('runs'), context, physics, authored_worlds.get(name, {}),
                           world_physics='physics' in world)
         member_values = [run.get('variable') for run in runs]
-        if not legacy and values is not None and member_values != values:
+        if sandbox and len(runs) != 1:
+            raise ValueError(f'{context}: a reel must have exactly one recording.')
+        if not legacy and not sandbox and values is not None and member_values != values:
             raise ValueError(f'{context}: worlds must record the same variable values in the same order.')
         values = member_values
         loaded.append(dict(world, name=name, runs=runs))
+    if sandbox:
+        duration = document.get('requested_years')
+        if not _finite_number(duration) or duration <= 0:
+            raise ValueError('A sandbox recording needs a positive requested duration.')
+        composites = document.setdefault('composites', [])
+        validate_composites(loaded, composites)
     return dict(document, worlds=loaded, runs=document['runs'] if legacy else loaded[0]['runs'])
 
 
@@ -394,7 +404,13 @@ class Player:
             'physics': self.playback.get('physics') or {},
         }]
         self.body_color_overrides = {}
-        self.runs = self.playback['runs']
+        self.sandbox = self.playback['schema'] == REEL_PLAYBACK_SCHEMA
+        self.sequences = []
+        self.active_sequences = []
+        if self.sandbox:
+            self.sequences = reel_sequences(self.recorded_worlds, self.playback['composites'])
+            self.active_sequences = [self.sequences[i] for i in default_sequences(self.sequences)]
+        self.runs = self.active_sequences[0]['runs'] if self.sandbox else self.playback['runs']
         self.view = VIEW_SWEEP
         self.observable = 'radius'
         self.run_index = 0
@@ -414,7 +430,17 @@ class Player:
 
     @property
     def current(self):
-        return self.runs[self.run_index]
+        return self.runs[self.current_index]
+
+    @property
+    def current_index(self):
+        return self.run_index % len(self.runs) if self.sandbox else self.run_index
+
+    def set_sequences(self, sequences):
+        self.active_sequences = list(sequences)
+        start, end = self.interval()
+        self.time = min(max(self.time, start), end)
+        self.sample_index = None
 
     def comparison(self):
         from ..observatory import RecordedComparison
@@ -431,6 +457,8 @@ class Player:
         members = self.shared_runs()
         start = min(float(run['time_start']) for run in members)
         end = max(float(run['time_end']) for run in members)
+        if self.sandbox:
+            return start, end
         fixed = (self.playback.get('experiment') or {}).get('fixed_duration') or {}
         planned = fixed.get('years')
         if isinstance(planned, (int, float)) and not isinstance(planned, bool) and math.isfinite(planned):
@@ -439,6 +467,9 @@ class Player:
 
     def shared_runs(self):
         """Recorded members of the current shared transport interval."""
+        if self.sandbox:
+            return [sequence['runs'][self.run_index % len(sequence['runs'])]
+                    for sequence in self.active_sequences]
         worlds = self.playback.get('worlds')
         return [world['runs'][self.run_index] for world in worlds] if worlds else [self.current]
 
@@ -488,7 +519,10 @@ class Player:
         self.runs_per_second = float(value)
 
     def set_run(self, index):
-        self._enter(self._index(index))
+        if self.sandbox and isinstance(index, int) and not isinstance(index, bool) and index >= 0:
+            self._enter(index)
+        else:
+            self._enter(self._index(index))
         self._dwell = 0.0
 
     def set_right(self, index):
@@ -501,7 +535,7 @@ class Player:
         self.paused = False
 
     def advance(self, wall_seconds):
-        """Move the playhead. At the end of a run, wait, then step to the next."""
+        """Move the playhead across the current shared interval and subsequent steps."""
         if isinstance(wall_seconds, bool) or not isinstance(wall_seconds, (int, float)) or not math.isfinite(wall_seconds) or wall_seconds < 0:
             raise ValueError('Elapsed wall seconds must be nonnegative and finite.')
         if self.paused or wall_seconds == 0:
@@ -520,7 +554,7 @@ class Player:
         for _ in range(10000):
             if remaining <= 0:
                 return
-            end = self.interval()[1]
+            start, end = self.interval()
             if self.time < end:
                 self._dwell = 0.0
                 need = (end - self.time) / self.years_per_second
@@ -529,10 +563,11 @@ class Player:
                     return
                 self.time = end
                 remaining -= need
-            if self.run_index + 1 >= len(self.runs):
+            if not self.sandbox and self.run_index + 1 >= len(self.runs):
                 self.paused = True
                 return
-            dwell_need = (1.0 / self.runs_per_second) - self._dwell
+            dwell = 0.0 if self.sandbox and end > start else 1.0 / self.runs_per_second
+            dwell_need = dwell - self._dwell
             if remaining < dwell_need:
                 self._dwell += remaining
                 return
@@ -552,12 +587,12 @@ class Player:
         self.sample_index = None
         self.selected_body = None
         self.run_index = index
-        self.left_index = index
+        self.left_index = self.current_index
         if self.comparing:
             start, end = float(self.current['time_start']), float(self.current['time_end'])
         else:
             start, end = self.interval()
-        if self.reset_each_run:
+        if self.sandbox or self.reset_each_run:
             self.time = start
         else:
             self.time = min(max(self.time, start), end)
@@ -644,7 +679,7 @@ def render(player, figure):
     else:
         preview = copy(player)
         preview.runs = list(player.runs)
-        preview.runs[player.run_index] = dict(
+        preview.runs[player.current_index] = dict(
             player.current, samples=player.current['samples'][:player.sample_index + 1])
         _render(preview, figure)
     if player.selected_body is None or player.view == VIEW_OVERLAY:
@@ -1117,14 +1152,19 @@ def _scalar(run, time, body_id, kind):
 
 def _projected(sample, bodies):
     """Horizontal plane. A third component is not drawn."""
-    return _relative_positions(sample, _primary_row(sample, bodies))[:, :2]
+    lost_star = (
+        any(body.get('kind') == 'star' for body in bodies.values())
+        and not any(bodies.get(body_id, {}).get('kind') == 'star' for body_id in sample['ids'])
+    )
+    primary = None if lost_star else _primary_row(sample, bodies)
+    return _relative_positions(sample, primary)[:, :2]
 
 
 def _relative_positions(sample, primary):
     positions = np.asarray(sample['r'], dtype=float)
     if positions.ndim != 2 or positions.shape[1] not in (2, 3) or len(positions) != len(sample['ids']):
         raise ValueError('Sample positions must align with ids and have two or three components.')
-    return positions - positions[primary]
+    return positions if primary is None else positions - positions[primary]
 
 
 def _relative_velocities(sample, primary):
