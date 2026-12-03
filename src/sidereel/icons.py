@@ -7,7 +7,7 @@ from PyQt6.QtGui import QIcon, QImage, QPainter, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
 
 ICON_SIZE = 24
-ICON_NAMES = ('scale-fit', 'scale-inner', 'scale-outer', 'swap', 'full-screen')
+ICON_NAMES = ('scale-fit', 'scale-inner', 'scale-outer', 'swap', 'full-screen', 'reel-menu')
 SCALE_ICONS = {'fit': 'scale-fit', 'inner': 'scale-inner', 'outer': 'scale-outer'}
 
 

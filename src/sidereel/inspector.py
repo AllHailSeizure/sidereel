@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from .display_names import display_name
 from .playback.player import run_label
 from .recording import playback_provenance
+from .reels import DAYS_PER_YEAR
 from .run_events import event_bodies, recorded_events, run_status
 
 
@@ -53,7 +54,13 @@ def sections(run, world_name, variable=None, *, experiment=None, scan=None):
     duration = run.get('duration_years', end - start)
     stored_events = recorded_events(run)
     status = run_status(run, stored_events)
-    if status == 'complete':
+    sandbox = 'conditions' in run
+    if sandbox and status == 'complete':
+        summary = f'Finished · {duration * DAYS_PER_YEAR:.4g} days'
+    elif sandbox and run.get('requested_years') is not None:
+        requested_days = run['requested_years'] * DAYS_PER_YEAR
+        summary = f'Ended early at day {duration * DAYS_PER_YEAR:.4g} of {requested_days:.4g} · {label(status)}'
+    elif status == 'complete':
         summary = f'Finished · {format_years(duration)}'
     else:
         requested = run.get('requested_years')
@@ -72,8 +79,13 @@ def sections(run, world_name, variable=None, *, experiment=None, scan=None):
     caption_run = dict(run, variable=variable if variable is not None else run.get('variable'))
     events = [Row(event_line(event, world_name, caption_run, experiment), event_index=index)
               for index, event in enumerate(stored_events, 1)]
-    run_rows = [Row('World: ' + world_name), Row(run_label(world_name, caption_run, experiment)),
-                Row(f"Samples: {len(run.get('samples', []))} · Time span: {start:.6g}–{end:.6g} yr")]
+    if sandbox:
+        span = f'{start * DAYS_PER_YEAR:.4g}–{end * DAYS_PER_YEAR:.4g} days'
+        run_rows = [Row(f'Reel: {world_name}')]
+    else:
+        span = f'{start:.6g}–{end:.6g} yr'
+        run_rows = [Row('World: ' + world_name), Row(run_label(world_name, caption_run, experiment))]
+    run_rows.append(Row(f"Samples: {len(run.get('samples', []))} · Time span: {span}"))
     run_rows.extend(flatten(run.get('solver', {}), 'Solver'))
     provenance = playback_provenance(run)
     if run.get('branch_point'):
@@ -94,4 +106,5 @@ def event_line(event, scenario_name, run, experiment=None):
     name = display_name(subject, names) if subject else 'No body recorded'
     if event.get('kind') == 'capture' and len(bodies) > 1 and bodies[1]:
         name = f'{name} captured by {display_name(bodies[1], names)}'
-    return f"{name} • {format_years(event['time'])} • {run_label(scenario_name, run, experiment)}"
+    time = f"day {event['time'] * DAYS_PER_YEAR:.4g}" if 'conditions' in run else format_years(event['time'])
+    return f'{name} • {time} • {run_label(scenario_name, run, experiment)}'
