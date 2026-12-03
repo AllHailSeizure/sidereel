@@ -26,3 +26,24 @@ def test_unknown_property_is_not_silently_estimated():
     assert peg.sources['radius'].status == 'unknown'
     # Unknown radius does not block gravity; contact is not modeled.
     build_system(InitialSetup('Unknown radius', (InitialBody('peg', peg, (0,0), (0,0)),), .0001))
+
+
+@pytest.mark.parametrize(('key', 'gm', 'radius'), [
+    ('phobos', 0.0007087, 11.08),
+    ('enceladus', 7.21037, 252.10),
+    ('titania', 226.9, 788.9),
+    ('triton', 1428.49546, 1352.60),
+    ('charon', 106.1, 606.0),
+])
+def test_new_satellite_catalog_properties_use_jpl_units(key, gm, radius):
+    spec = CATALOG[key]
+    assert spec.kind == 'moon'
+    assert spec.catalog_key == key
+    assert spec.mass == pytest.approx(gm / 132712440041.279419, abs=0, rel=1e-12)
+    assert spec.radius == pytest.approx(radius / 149597870.7, abs=0, rel=1e-12)
+    assert spec.sources['mass'].original_value == gm
+    assert spec.sources['radius'].original_value == radius
+    assert spec.sources['mass'].original_units == 'km^3/s^2 (GM)'
+    assert spec.sources['radius'].original_units == 'km'
+    assert spec.sources['mass'].uncertainty > 0
+    assert spec.sources['radius'].uncertainty > 0

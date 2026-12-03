@@ -33,7 +33,7 @@ from .collisions import CollisionEvent, integrator_for
 from .core import ADAPTIVE_DT_MIN, ADAPTIVE_GROWTH, G, SOLAR_RADIUS_AU, make_system
 from .display_names import system_names
 from .data import CATALOG, PLANETS, STARS
-from .initialization import PRESET_INCLINATION, build_system, with_preset_inclination
+from .initialization import PRESET_INCLINATION, build_system, recommended_moon_step, with_preset_inclination
 from .model import (
     MASS_LOSS_RATE_PER_YEAR, BodySpec, DragPolicy, InitialBody, InitialSetup, PropertySource,
     RelativisticPolicy, StellarMassLossPolicy, TidalPolicy,
@@ -203,9 +203,8 @@ class Experiment:
         return {
             'schema': EXPERIMENT_SCHEMA,
             'dimensions': self.dimensions,
-            'bodies': {'catalog': list(self.catalog), 'new': [dict(id=b.id, name=b.spec.name,
-                kind=b.spec.kind, mass=b.spec.mass, radius=b.spec.radius, color=b.spec.color,
-                r=list(b.r), v=list(b.v)) for b in self.custom] or None},
+            'bodies': {'catalog': list(self.catalog),
+                       'new': [_explicit_body_document(body) for body in self.custom] or None},
             'physics': {
                 'collision': self.collision,
                 'tides': self.tides,
@@ -518,6 +517,54 @@ def _dimensions(value):
     return value
 
 
+def _explicit_body_document(body):
+    state = dict(id=body.id, r=list(body.r), v=list(body.v))
+    spec = body.spec
+    if spec.catalog_key is not None:
+        if body.reference_id is not None:
+            state['reference_id'] = body.reference_id
+        return dict(state, catalog=spec.catalog_key)
+    return dict(state, name=spec.name, kind=spec.kind, mass=spec.mass,
+                radius=spec.radius, color=spec.color)
+
+
+def _explicit_id(value, label):
+    if type(value) is not str or not value.strip():
+        raise ValueError(f'{label}.id must be a nonempty string.')
+    if value in CATALOG:
+        raise ValueError(f"{label}.id {value!r} clashes with a catalog name.")
+    return value
+
+
+def _explicit_vector(vector, dimensions, label):
+    if type(vector) is not list or len(vector) != dimensions:
+        raise ValueError(f'{label} must have {dimensions} components.')
+    return tuple(_finite(x, f'{label}[{i}]') for i, x in enumerate(vector))
+
+
+def _placed_catalog_body(value, dimensions, label):
+    key = value.get('catalog')
+    if type(key) is not str or key not in CATALOG:
+        raise ValueError(f'{label}.catalog: unknown catalog body {key!r}.')
+    spec = CATALOG[key]
+    fields = ('id', 'catalog', 'r', 'v')
+    reference = None
+    if spec.kind == 'moon':
+        fields += ('reference_id',)
+    _object(value, fields, label)
+    if spec.kind == 'moon':
+        reference = value['reference_id']
+        if type(reference) is not str or not reference.strip():
+            raise ValueError(f'{label}.reference_id must name an existing planet.')
+    body_id = _explicit_id(value['id'], label)
+    if spec.mass is None:
+        raise ValueError(f'{label}.catalog: {key!r} has no catalog mass.')
+    return InitialBody(body_id, spec,
+                       _explicit_vector(value['r'], dimensions, f'{label}.r'),
+                       _explicit_vector(value['v'], dimensions, f'{label}.v'),
+                       reference_id=reference)
+
+
 def _custom_body(value, dimensions, label):
     required = ('id', 'name', 'mass', 'radius', 'r', 'v')
     if type(value) is not dict:
@@ -530,11 +577,9 @@ def _custom_body(value, dimensions, label):
         raise ValueError(f'{label}: unknown fields {", ".join(sorted(unknown))}.')
     filled = dict(kind='planet', color=None)
     filled.update(value)
-    for key in ('id', 'name'):
-        if type(filled[key]) is not str or not filled[key].strip():
-            raise ValueError(f'{label}.{key} must be a nonempty string.')
-    if filled['id'] in CATALOG:
-        raise ValueError(f"{label}.id {filled['id']!r} clashes with a catalog name.")
+    _explicit_id(filled['id'], label)
+    if type(filled['name']) is not str or not filled['name'].strip():
+        raise ValueError(f'{label}.name must be a nonempty string.')
     kind = filled['kind']
     if kind not in ('star', 'planet', 'moon', 'asteroid', 'particle'):
         raise ValueError(f'{label}.kind must be star, planet, moon, asteroid, or particle.')
@@ -547,10 +592,7 @@ def _custom_body(value, dimensions, label):
     if kind != 'particle' or filled['radius'] is not None:
         filled['radius'] = _positive(filled['radius'], f'{label}.radius')
     for key in ('r', 'v'):
-        vector = filled[key]
-        if type(vector) is not list or len(vector) != dimensions:
-            raise ValueError(f'{label}.{key} must have {dimensions} components.')
-        filled[key] = tuple(_finite(x, f'{label}.{key}[{i}]') for i, x in enumerate(vector))
+        filled[key] = _explicit_vector(filled[key], dimensions, f'{label}.{key}')
     from matplotlib.colors import is_color_like
     if filled['color'] is not None and (type(filled['color']) is not str or not is_color_like(filled['color'])):
         raise ValueError(f'{label}.color must be a matplotlib color string or null.')
@@ -568,8 +610,11 @@ def _bodies(value, dimensions):
         if type(value['catalog']) is not list:
             raise ValueError('bodies.catalog must be a list of catalog names.')
         entries = value['catalog'] + (value['new'] or [])
-    custom = tuple(_custom_body(item, dimensions, f'bodies custom[{i}]')
-                   for i, item in enumerate(entries) if type(item) is dict)
+    custom = tuple(
+        (_placed_catalog_body if 'catalog' in item else _custom_body)(
+            item, dimensions, f'bodies explicit[{i}]')
+        for i, item in enumerate(entries) if type(item) is dict
+    )
     ids = [body.id for body in custom]
     if len(ids) != len(set(ids)):
         raise ValueError(f'Duplicate custom body id {next(key for key in ids if ids.count(key) > 1)!r}.')
@@ -604,7 +649,7 @@ def _bodies(value, dimensions):
         if name not in PLANETS:
             raise ValueError(
                 f'{name} is in the catalog and has no circular orbit in the existing placement. '
-                'This catalog placement is not implemented yet; use a custom definition with a distinct id.')
+                'Place it explicitly with a catalog reference and a distinct id.')
     return tuple(names), custom
 
 
@@ -806,6 +851,10 @@ def _setup_for_value(experiment, base, value):
         dt = float(limit) * 0.5
     else:
         dt = setup.dt
+    masses = {body.id: body.spec.mass for body in setup.bodies}
+    for body in setup.bodies:
+        if body.spec.kind == 'moon' and body.reference_id is not None:
+            dt = min(dt, recommended_moon_step(body.r, masses[body.reference_id], body.spec.mass))
     if not math.isfinite(dt) or dt <= 0:
         raise ValueError('The varied initial state has no usable fixed step.')
     prepared = replace(
@@ -820,6 +869,9 @@ def _apply_variable(setup, parameter, body_id, value):
         raise ValueError(f'independent_variable.body {body_id!r} is not in bodies.')
     star = next(body for body in setup.bodies if body.id in STARS)
     original = next(body for body in setup.bodies if body.id == body_id)
+    if original.reference_id is not None and parameter != 'mass':
+        raise ValueError('Distance and speed sweeps require a star-relative body. '
+                         'Use a mass sweep or compare separate planet-relative moon setups.')
     if parameter == 'distance':
         if body_id == star.id:
             raise ValueError('distance varies a planet. The star stays where the catalog placement put it.')
@@ -985,7 +1037,7 @@ def _formation_record(experiment, setup, request, index, watch):
         'solver_build': result.provenance['solver_build'],
         **formation_metadata(result),
         'dissipated_kinetic': float(result.dissipated_kinetic),
-        'bodies': _formation_bodies(samples),
+        'bodies': _formation_bodies(samples, {body.id: body.spec for body in setup.bodies}),
         'samples': [_formation_sample(sample, result.dt_max) for sample in samples],
         'events': events,
     }, flybys
@@ -1135,7 +1187,7 @@ def _formation_sample(sample, dt_max):
     }
 
 
-def _formation_bodies(samples):
+def _formation_bodies(samples, initial_specs=None):
     definitions = []
     seen = set()
     for sample in samples:
@@ -1143,13 +1195,13 @@ def _formation_bodies(samples):
             if body.id in seen:
                 continue
             seen.add(body.id)
-            catalog = CATALOG.get(body.id)
+            initial_spec = (CATALOG if initial_specs is None else initial_specs).get(body.id)
             definitions.append({
                 'id': body.id,
                 'name': body.name,
                 'kind': body.kind,
-                'catalog_key': body.id if catalog is not None else None,
-                'color': body.color if body.color is not None else getattr(catalog, 'color', None),
+                'catalog_key': getattr(initial_spec, 'catalog_key', None),
+                'color': body.color if body.color is not None else getattr(initial_spec, 'color', None),
                 'radius': None if body.radius is None else float(body.radius),
                 'mass': None if body.mass is None else float(body.mass),
             })

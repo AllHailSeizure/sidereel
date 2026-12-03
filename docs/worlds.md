@@ -78,6 +78,33 @@ The existing object form, `"bodies": {"catalog": ["sun"], "new": [...]}`,
 accepts the same custom objects in `new`; null continues to mean none. Saved
 experiment metadata uses this object form.
 
+To use a catalog body that has no automatic placement, reference its key and
+provide a distinct instance ID and explicit state. For example, add this entry
+to a planar experiment's body list alongside `"sun"` and `"saturn"`:
+
+```json
+{"id": "icy_visitor", "catalog": "enceladus", "reference_id": "saturn", "r": [0.00159, 0.0], "v": [0.0, 2.66]}
+```
+
+The vectors are illustrative and do not reconstruct Enceladus's actual orbit.
+The catalog supplies its physical properties, not a host or initial orbit.
+For moons, supply an existing planet's ID as `reference_id` and give the
+position and velocity relative to that planet. Other catalog bodies use
+star-relative vectors. Units are AU and AU per Julian year. To place multiple
+instances of one definition, give each instance a different non-catalog ID.
+To vary mass, use a mass sweep. Distance and speed sweeps still require
+star-relative placement.
+
+The [bundled physical catalog](../src/sidereel/catalog-sources.json) includes
+33 additional moons across Mars, Jupiter, Saturn, Uranus, Neptune, and Pluto.
+Their gravitational parameters and mean radii come from
+[JPL's satellite tables](https://ssd.jpl.nasa.gov/sats/phys_par/). Mass is
+the ratio of the moon's GM to [the DE440 solar GM](https://ssd.jpl.nasa.gov/astro_par.html);
+radius is converted from km to AU. The catalog retains reported uncertainties in
+the original units. This expansion leaves out rows without a positive mass
+estimate better constrained than its reported one-sigma uncertainty.
+Automatic circular placements and existing presets are unchanged.
+
 Custom states use the catalog star-relative frame: the primary is at rest at
 the origin. In 3D the catalog orbits have the preset inclination; custom `r` and
 `v` are already in those axes and receive no extra rotation. Adding a custom
