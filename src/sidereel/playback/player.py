@@ -389,7 +389,7 @@ def playback_run_label(playback, run):
     scenario = next((world['name'] for world in playback.get('worlds', [])
                      if any(member is run for member in world['runs'])),
                     playback.get('source_name') or playback.get('name') or 'Recorded world')
-    return run_label(scenario, run, playback.get('experiment'))
+    return scenario if playback.get('schema') == REEL_PLAYBACK_SCHEMA else run_label(scenario, run, playback.get('experiment'))
 
 
 class Player:
