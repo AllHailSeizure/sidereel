@@ -1,5 +1,6 @@
 """Qt authoring for a shared sandbox setup and its reels."""
 
+from functools import partial
 import json
 from pathlib import Path
 
@@ -33,24 +34,28 @@ CONDITION_LABELS = {
 }
 
 
-class _BuildThread(QThread):
-    built = pyqtSignal(str)
+class _RecordingJob(QThread):
+    built = pyqtSignal(object)
     failed = pyqtSignal(str)
 
-    def __init__(self, document, path, parent):
+    def __init__(self, task, parent):
         super().__init__(parent)
-        self.document = document
-        self.path = path
+        self.task = task
 
     def run(self):
         try:
-            playback = build_sandbox(self.document)
-            playback['source_name'] = self.path.stem
-            _atomic_text(self.path, _json_chunks(playback))
+            result = self.task()
         except (ValueError, OSError, OverflowError) as exc:
             self.failed.emit(str(exc))
         else:
-            self.built.emit(str(self.path))
+            self.built.emit(result)
+
+
+def _save_sandbox(document, path):
+    playback = build_sandbox(document)
+    playback['source_name'] = path.stem
+    _atomic_text(path, _json_chunks(playback))
+    return str(path)
 
 
 class SandboxDialog(QDialog):
@@ -246,7 +251,7 @@ class SandboxDialog(QDialog):
         self.document['setup']['bodies']['catalog'] = self._body_ids()
         self.document['duration_years'] = self.duration.value() / DAYS_PER_YEAR
         self.document['dimensions'] = self.dimensions.currentData()
-        self._builder = _BuildThread(self.document, path, self)
+        self._builder = _RecordingJob(partial(_save_sandbox, self.document, path), self)
         self._builder.built.connect(self._built)
         self._builder.failed.connect(self._build_failed)
         self._builder.finished.connect(self._build_finished)
