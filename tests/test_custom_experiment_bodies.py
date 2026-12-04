@@ -168,3 +168,75 @@ def test_drag_disk_validation(gas):
     value['worlds'][0]['physics']['gas_dust_drag'] = gas
     with pytest.raises(ValueError, match='gas_dust_drag'):
         _decode(value)
+
+
+@pytest.mark.parametrize('formation', [False, True])
+def test_explicit_catalog_body_roundtrips_through_cli_and_playback(formation, tmp_path):
+    from sidereel.data import CATALOG
+
+    value = document(dimensions=2, count=2)
+    placed = dict(id='icy_moon', catalog='enceladus', reference_id='jupiter',
+                  r=[0.002, 0.], v=[0., 4.3])
+    for world in value['worlds']:
+        world['bodies'] = ['sun', 'jupiter', custom(), placed.copy()]
+    if formation:
+        value['worlds'][1]['physics']['gas_dust_drag'] = True
+    experiment = _decode(value)
+    assert experiment.worlds[0][1].custom[-1].spec is CATALOG['enceladus']
+    assert _decode(experiment.document()) == experiment
+    source = tmp_path / 'with-moon.json'
+    source.write_text(json.dumps(experiment.document()), encoding='utf-8')
+    assert main(['--build', str(source)]) == 0
+    recording = source.with_suffix('.sidereel')
+    load_playback(recording)
+    for world in json.loads(recording.read_text(encoding='utf-8'))['worlds']:
+        for run in world['runs']:
+            body = next(body for body in run['bodies'] if body['id'] == 'icy_moon')
+            assert body['name'] == 'Enceladus'
+            assert body['catalog_key'] == 'enceladus'
+            assert body['mass'] == CATALOG['enceladus'].mass
+            assert body['radius'] == CATALOG['enceladus'].radius
+            frame = run['samples'][0]
+            index = frame['ids'].index('icy_moon')
+            host = frame['ids'].index('jupiter')
+            for field in ('r', 'v'):
+                offset = [a - b for a, b in zip(frame[field][index], frame[field][host])]
+                assert offset == pytest.approx(placed[field])
+
+
+@pytest.mark.parametrize(('changes', 'error'), [
+    ({'catalog': 'not_a_body'}, 'unknown catalog body'),
+    ({'id': 'enceladus'}, 'clashes with a catalog name'),
+    ({'r': [1.]}, 'must have 2 components'),
+    ({'mass': 2.}, 'expected exactly fields'),
+    ({'reference_id': ''}, 'must name an existing planet'),
+])
+def test_explicit_catalog_body_validation(changes, error):
+    value = document()
+    placed = dict(id='icy_moon', catalog='enceladus', reference_id='jupiter',
+                  r=[0.002, 0.], v=[0., 4.3])
+    value['worlds'][0]['bodies'].append(dict(placed, **changes))
+    with pytest.raises(ValueError, match=error):
+        _decode(value)
+
+
+def test_trappist_example_uses_catalog_host_and_all_seven_planets(tmp_path):
+    source = tmp_path / 'trappist-1.json'
+    source.write_bytes((ROOT / 'experiments' / source.name).read_bytes())
+    assert main(['--build', str(source)]) == 0
+    path = source.with_suffix('.sidereel')
+    load_playback(path)
+    run = json.loads(path.read_text(encoding='utf-8'))['runs'][0]
+    assert run['status'] == 'complete'
+    assert {body['catalog_key'] for body in run['bodies']} == {
+        'trappist_1', *(f'trappist_1_{letter}' for letter in 'bcdefgh')
+    }
+    first = run['samples'][0]
+    assert first['r'][first['ids'].index('trappist_1')] == [0., 0.]
+
+
+def test_new_catalog_host_requires_explicit_placements():
+    value = json.loads((ROOT / 'experiments' / 'trappist-1.json').read_text(encoding='utf-8'))
+    value['bodies'].append('earth')
+    with pytest.raises(ValueError, match='Place its companions explicitly'):
+        _decode(value)

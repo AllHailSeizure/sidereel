@@ -311,7 +311,7 @@ def test_build_refuses_tracers_on_formation_path(tmp_path, capsys):
 
 def test_build_rejects_a_catalog_body_without_a_placed_orbit(tmp_path, capsys):
     error = _refuse(tmp_path, capsys, bodies=('sun', 'moon'))
-    assert 'not implemented yet' in error
+    assert 'Place it explicitly with a catalog reference' in error
 
 
 def test_build_rejects_ignore(tmp_path, capsys):
