@@ -54,4 +54,4 @@ where = ["src"]
 include = ["sidereel", "sidereel.*"]
 
 [tool.setuptools.package-data]
-"sidereel" = ["catalog-sources.json", "assets/*.svg", "assets/*.ttf", "assets/OFL-*.txt", "assets/icons/*.svg"]
+"sidereel" = ["catalog-sources.json", "assets/*.svg", "assets/*.gif", "assets/*.ttf", "assets/OFL-*.txt", "assets/icons/*.svg"]
