@@ -30,7 +30,7 @@ from pathlib import Path
 import numpy as np
 
 from .collisions import CollisionEvent, integrator_for
-from .core import ADAPTIVE_DT_MIN, ADAPTIVE_GROWTH, G, SOLAR_RADIUS_AU, make_system
+from .core import ADAPTIVE_DT_MIN, ADAPTIVE_GROWTH, G, make_system
 from .display_names import system_names
 from .data import CATALOG, PLANETS, STARS
 from .initialization import PRESET_INCLINATION, build_system, recommended_moon_step, with_preset_inclination
@@ -321,7 +321,7 @@ def _build_worlds(experiment, budget):
     # selection-dependent orbital phase and the barycentre/momentum correction.
     placements = {}
     for _, world in experiment.worlds:
-        star = next(key for key in world.catalog if key in STARS)
+        star = next(key for key in world.catalog if CATALOG[key].kind == 'star')
         primary = _catalog_setup((star,), experiment.dimensions).bodies[0]
         placements.setdefault(star, replace(primary, r=(0.,)*experiment.dimensions, v=(0.,)*experiment.dimensions))
         for key in world.catalog:
@@ -632,17 +632,18 @@ def _bodies(value, dimensions):
         if name not in CATALOG:
             raise ValueError(f'Unknown catalog body {name!r}. Use a catalog key such as sun, earth, or jupiter.')
     stars = [name for name in names if CATALOG[name].kind == 'star']
-    if len(stars) != 1 or stars[0] not in STARS:
-        placed = ', '.join(sorted(STARS))
+    if len(stars) != 1:
         if len(stars) > 1:
             raise ValueError(
-                f'Choose one catalog star. {stars[1]} needs an explicit custom definition with a distinct id.')
-        if len(stars) == 1:
-            raise ValueError(
-                f'{stars[0]} is a catalog star without a placed circular system. Placed stars: {placed}. '
-                'Use a custom definition with a distinct id for an explicit placement.')
-        raise ValueError(f'Choose one star: {placed}.')
+                f'Choose one catalog star. {stars[1]} needs explicit placement with a distinct id.')
+        raise ValueError('Choose one star from the catalog.')
+    star = CATALOG[stars[0]]
+    if star.mass is None or star.radius is None:
+        raise ValueError('The catalog primary needs a known mass and radius.')
     planets = [name for name in names if name != stars[0]]
+    if planets and stars[0] not in STARS:
+        raise ValueError(f'{stars[0]} has no automatic circular placements. '
+                         'Place its companions explicitly with position and velocity.')
     if not planets and not custom:
         raise ValueError('Choose at least one planet from the catalog.')
     for name in planets:
@@ -794,11 +795,16 @@ def _engine_mode(experiment):
     return experiment.collision or 'none'
 
 
+def _is_catalog_primary(body):
+    # Explicit companions have distinct instance IDs that cannot be catalog keys.
+    return body.id in CATALOG and body.spec.kind == 'star'
+
+
 def _initial_setup(experiment):
     base = _catalog_setup(experiment.catalog, experiment.dimensions)
     if not experiment.custom:
         return base
-    star = next(body for body in base.bodies if body.id in STARS)
+    star = next(body for body in base.bodies if _is_catalog_primary(body))
     # Custom states are in the catalog star frame, already in the chosen axes.
     bodies = tuple(replace(body, r=tuple(np.asarray(body.r)-star.r),
                            v=tuple(np.asarray(body.v)-star.v)) for body in base.bodies)
@@ -806,7 +812,7 @@ def _initial_setup(experiment):
 
 
 def _catalog_setup(names, dimensions):
-    star = next(name for name in names if name in STARS)
+    star = next(name for name in names if CATALOG[name].kind == 'star')
     planets = tuple(name for name in names if name != star)
     if not planets:
         body = InitialBody(star, CATALOG[star], (0.,)*dimensions, (0.,)*dimensions)
@@ -867,7 +873,7 @@ def _setup_for_value(experiment, base, value):
 def _apply_variable(setup, parameter, body_id, value):
     if body_id not in {body.id for body in setup.bodies}:
         raise ValueError(f'independent_variable.body {body_id!r} is not in bodies.')
-    star = next(body for body in setup.bodies if body.id in STARS)
+    star = next(body for body in setup.bodies if _is_catalog_primary(body))
     original = next(body for body in setup.bodies if body.id == body_id)
     if original.reference_id is not None and parameter != 'mass':
         raise ValueError('Distance and speed sweeps require a star-relative body. '
@@ -877,7 +883,7 @@ def _apply_variable(setup, parameter, body_id, value):
             raise ValueError('distance varies a planet. The star stays where the catalog placement put it.')
         if not math.isfinite(value) or value <= 0:
             raise ValueError('distance must be a finite orbital radius in AU, greater than 0.')
-        surface = STARS[star.id].radius * SOLAR_RADIUS_AU
+        surface = star.spec.radius
         if value <= surface:
             raise ValueError('distance must sit outside the stellar surface.')
         offset = np.asarray(original.r, dtype=float) - np.asarray(star.r, dtype=float)
@@ -950,7 +956,7 @@ def _one_run(experiment, base, value, index, years, budget):
 def _record_run(experiment, base, value, index, request):
     combined = _uses_combined_path(experiment)
     setup = _setup_for_value(experiment, base, value)
-    primary = next(body.id for body in setup.bodies if body.id in STARS)
+    primary = next(body.id for body in setup.bodies if _is_catalog_primary(body))
     watch = _TrajectoryWatch(set(experiment.watch_for), primary)
     if combined:
         record, flybys = _formation_record(experiment, setup, request, index, watch)

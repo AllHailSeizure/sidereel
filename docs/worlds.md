@@ -105,6 +105,23 @@ the original units. This expansion leaves out rows without a positive mass
 estimate better constrained than its reported one-sigma uncertainty.
 Automatic circular placements and existing presets are unchanged.
 
+The catalogue also includes Eris, Haumea, and Makemake, four named main-belt
+asteroids, ten exoplanets, and four additional stars. For the new records, each
+property lists its source and published uncertainty when available. Dwarf
+planet masses come from [JPL's compilation](https://ssd.jpl.nasa.gov/planets/phys_par.html);
+newer occultation radii are used for Eris and Haumea. Asteroid sizes use
+volume-equivalent diameters from the [VLT/SPHERE survey](https://doi.org/10.1051/0004-6361/202141781).
+Exoplanet conversions use [IAU nominal radii and GM ratios](https://www.iau.org/static/resolutions/IAU2015_English.pdf).
+An exoplanet's transit radius is treated as spherical; it is not a surface map.
+
+A catalog star with known mass and radius can be the primary. When the star
+isn't in the legacy circular-orbit list, give every companion an explicit state.
+For an example, build `sidereel-cli --build experiments/trappist-1.json`.
+It places all seven TRAPPIST-1 planets on initially circular, coplanar orbits
+at the semimajor axes reported by [Agol et al.](https://doi.org/10.3847/PSJ/ABD022),
+with illustrative phases. This short sandbox run is not an ephemeris,
+a reconstruction of the resonant system, or a test of its long-term stability.
+
 Custom states use the catalog star-relative frame: the primary is at rest at
 the origin. In 3D the catalog orbits have the preset inclination; custom `r` and
 `v` are already in those axes and receive no extra rotation. Adding a custom

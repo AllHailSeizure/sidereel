@@ -47,3 +47,27 @@ def test_new_satellite_catalog_properties_use_jpl_units(key, gm, radius):
     assert spec.sources['radius'].original_units == 'km'
     assert spec.sources['mass'].uncertainty > 0
     assert spec.sources['radius'].uncertainty > 0
+
+
+@pytest.mark.parametrize(('key', 'kind', 'mass', 'radius', 'temp'), [
+    ('eris', 'planet', 16600e18 / 1.98847e30, 1163 / 149597870.7, None),
+    ('haumea', 'planet', 4006e18 / 1.98847e30, 1595 / 2 / 149597870.7, None),
+    ('pallas', 'asteroid', 204.2e18 / 1.98847e30, 511 / 2 / 149597870.7, None),
+    ('trappist_1', 'star', .0898, .1192 * 695700 / 149597870.7, 2566),
+    ('trappist_1_e', 'planet', .692 * 3.986004e14 / 1.3271244e20, .920 * 6378.1 / 149597870.7, None),
+    ('wasp_12_b', 'planet', 1.470 * 1.2668653e17 / 1.3271244e20, 1.965 * 71492 / 149597870.7, None),
+])
+def test_broader_catalog_uses_consistent_units(key, kind, mass, radius, temp):
+    spec = CATALOG[key]
+    assert spec.kind == kind
+    assert spec.mass == pytest.approx(mass, abs=0, rel=1e-12)
+    assert spec.radius == pytest.approx(radius, abs=0, rel=1e-12)
+    assert spec.temperature == temp
+
+
+def test_catalog_discloses_preliminary_and_asymmetric_measurements():
+    mass = CATALOG['makemake'].sources['mass']
+    assert mass.uncertainty is None
+    assert mass.status.startswith('preliminary')
+    assert CATALOG['wasp_12_b'].sources['mass'].uncertainty == (.069, .076)
+    assert CATALOG['trappist_1_e'].sources['radius'].uncertainty == (.012, .013)

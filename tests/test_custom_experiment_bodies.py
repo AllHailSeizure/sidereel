@@ -218,3 +218,25 @@ def test_explicit_catalog_body_validation(changes, error):
     value['worlds'][0]['bodies'].append(dict(placed, **changes))
     with pytest.raises(ValueError, match=error):
         _decode(value)
+
+
+def test_trappist_example_uses_catalog_host_and_all_seven_planets(tmp_path):
+    source = tmp_path / 'trappist-1.json'
+    source.write_bytes((ROOT / 'experiments' / source.name).read_bytes())
+    assert main(['--build', str(source)]) == 0
+    path = source.with_suffix('.sidereel')
+    load_playback(path)
+    run = json.loads(path.read_text(encoding='utf-8'))['runs'][0]
+    assert run['status'] == 'complete'
+    assert {body['catalog_key'] for body in run['bodies']} == {
+        'trappist_1', *(f'trappist_1_{letter}' for letter in 'bcdefgh')
+    }
+    first = run['samples'][0]
+    assert first['r'][first['ids'].index('trappist_1')] == [0., 0.]
+
+
+def test_new_catalog_host_requires_explicit_placements():
+    value = json.loads((ROOT / 'experiments' / 'trappist-1.json').read_text(encoding='utf-8'))
+    value['bodies'].append('earth')
+    with pytest.raises(ValueError, match='Place its companions explicitly'):
+        _decode(value)

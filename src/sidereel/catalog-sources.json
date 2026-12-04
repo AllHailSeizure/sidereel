@@ -2157,6 +2157,800 @@
           "note": "Volume-equivalent mean radius."
         }
       }
+    },
+    "eris": {
+      "name": "Eris",
+      "kind": "planet",
+      "mass": 8.348126951877574e-09,
+      "radius": 7.774174823198202e-06,
+      "temperature": null,
+      "color": "#d3bdb0",
+      "catalog_key": "eris",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+          "version": "JPL dwarf-planet table; Brown & Schaller 2007 [S]",
+          "retrieved": "2026-12-04",
+          "original_value": 16600,
+          "original_units": "10^18 kg",
+          "conversion": "x 10^18 / 1.98847e30 solar masses",
+          "uncertainty": 200,
+          "status": "dynamical estimate",
+          "note": "Published mass inferred from satellite dynamics."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1038/nature10550",
+          "version": "Sicardy et al. 2011",
+          "retrieved": "2026-12-04",
+          "original_value": 1163,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 6,
+          "status": "occultation estimate",
+          "note": "Occultation radius; updated relative to the JPL compilation."
+        }
+      }
+    },
+    "haumea": {
+      "name": "Haumea",
+      "kind": "planet",
+      "mass": 2.0146142511579255e-09,
+      "radius": 5.330958230009086e-06,
+      "temperature": null,
+      "color": "#d3bdb0",
+      "catalog_key": "haumea",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+          "version": "JPL dwarf-planet table; Ragozzine & Brown 2009 [V]",
+          "retrieved": "2026-12-04",
+          "original_value": 4006,
+          "original_units": "10^18 kg",
+          "conversion": "x 10^18 / 1.98847e30 solar masses",
+          "uncertainty": 40,
+          "status": "dynamical estimate",
+          "note": "Published mass inferred from satellite dynamics."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1038/nature24051",
+          "version": "Ortiz et al. 2017",
+          "retrieved": "2026-12-04",
+          "original_value": 1595,
+          "original_units": "km",
+          "conversion": "divide by 2, then by 149597870.7 km/AU",
+          "uncertainty": 11,
+          "status": "occultation estimate",
+          "note": "Volume-equivalent diameter of a non-spherical body."
+        }
+      }
+    },
+    "makemake": {
+      "name": "Makemake",
+      "kind": "planet",
+      "mass": 1.5589875633024387e-09,
+      "radius": 4.772795205299671e-06,
+      "temperature": null,
+      "color": "#d3bdb0",
+      "catalog_key": "makemake",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+          "version": "JPL dwarf-planet table; Parker et al. 2018 [U]",
+          "retrieved": "2026-12-04",
+          "original_value": 3100,
+          "original_units": "10^18 kg",
+          "conversion": "x 10^18 / 1.98847e30 solar masses",
+          "uncertainty": null,
+          "status": "preliminary dynamical estimate",
+          "note": "Preliminary satellite-orbit result; no uncertainty quoted in the table."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+          "version": "JPL dwarf-planet table; Brown 2013 [T]",
+          "retrieved": "2026-12-04",
+          "original_value": 714,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 7,
+          "status": "occultation estimate",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "pallas": {
+      "name": "Pallas",
+      "kind": "asteroid",
+      "mass": 1.0269201949237354e-10,
+      "radius": 1.707912009739588e-06,
+      "temperature": null,
+      "color": "#b4a49b",
+      "catalog_key": "pallas",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202141781",
+          "version": "Vernazza et al. 2021, Table 1",
+          "retrieved": "2026-12-04",
+          "original_value": 204.2,
+          "original_units": "10^18 kg",
+          "conversion": "x 10^18 / 1.98847e30 solar masses",
+          "uncertainty": 2.7,
+          "status": "published mass estimate",
+          "note": "Mass estimate compiled in the survey."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202141781",
+          "version": "Vernazza et al. 2021, Table 1",
+          "retrieved": "2026-12-04",
+          "original_value": 511,
+          "original_units": "km",
+          "conversion": "divide by 2, then by 149597870.7 km/AU",
+          "uncertainty": 4,
+          "status": "shape-model estimate",
+          "note": "Published volume-equivalent diameter, not maximum extent."
+        }
+      }
+    },
+    "juno": {
+      "name": "Juno",
+      "kind": "asteroid",
+      "mass": 1.3578278777150271e-11,
+      "radius": 8.489425645280926e-07,
+      "temperature": null,
+      "color": "#b4a49b",
+      "catalog_key": "juno",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202141781",
+          "version": "Vernazza et al. 2021, Table 1",
+          "retrieved": "2026-12-04",
+          "original_value": 27.0,
+          "original_units": "10^18 kg",
+          "conversion": "x 10^18 / 1.98847e30 solar masses",
+          "uncertainty": 2.4,
+          "status": "published mass estimate",
+          "note": "Mass estimate compiled in the survey."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202141781",
+          "version": "Vernazza et al. 2021, Table 1",
+          "retrieved": "2026-12-04",
+          "original_value": 254,
+          "original_units": "km",
+          "conversion": "divide by 2, then by 149597870.7 km/AU",
+          "uncertainty": 2,
+          "status": "shape-model estimate",
+          "note": "Published volume-equivalent diameter, not maximum extent."
+        }
+      }
+    },
+    "hygiea": {
+      "name": "Hygiea",
+      "kind": "asteroid",
+      "mass": 4.3953391300849395e-11,
+      "radius": 1.4472131119711185e-06,
+      "temperature": null,
+      "color": "#b4a49b",
+      "catalog_key": "hygiea",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202141781",
+          "version": "Vernazza et al. 2021, Table 1",
+          "retrieved": "2026-12-04",
+          "original_value": 87.4,
+          "original_units": "10^18 kg",
+          "conversion": "x 10^18 / 1.98847e30 solar masses",
+          "uncertainty": 6.9,
+          "status": "published mass estimate",
+          "note": "Mass estimate compiled in the survey."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202141781",
+          "version": "Vernazza et al. 2021, Table 1",
+          "retrieved": "2026-12-04",
+          "original_value": 433,
+          "original_units": "km",
+          "conversion": "divide by 2, then by 149597870.7 km/AU",
+          "uncertainty": 8,
+          "status": "shape-model estimate",
+          "note": "Published volume-equivalent diameter, not maximum extent."
+        }
+      }
+    },
+    "psyche": {
+      "name": "Psyche",
+      "kind": "asteroid",
+      "mass": 1.1365522235688745e-11,
+      "radius": 7.453314641329317e-07,
+      "temperature": null,
+      "color": "#b4a49b",
+      "catalog_key": "psyche",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202141781",
+          "version": "Vernazza et al. 2021, Table 1",
+          "retrieved": "2026-12-04",
+          "original_value": 22.6,
+          "original_units": "10^18 kg",
+          "conversion": "x 10^18 / 1.98847e30 solar masses",
+          "uncertainty": 2.9,
+          "status": "published mass estimate",
+          "note": "Mass estimate compiled in the survey."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202141781",
+          "version": "Vernazza et al. 2021, Table 1",
+          "retrieved": "2026-12-04",
+          "original_value": 223,
+          "original_units": "km",
+          "conversion": "divide by 2, then by 149597870.7 km/AU",
+          "uncertainty": 3,
+          "status": "shape-model estimate",
+          "note": "Published volume-equivalent diameter, not maximum extent."
+        }
+      }
+    },
+    "trappist_1": {
+      "name": "TRAPPIST-1",
+      "kind": "star",
+      "mass": 0.0898,
+      "radius": 0.0005543356975066892,
+      "temperature": 2566,
+      "color": null,
+      "catalog_key": "trappist_1",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 7",
+          "retrieved": "2026-12-04",
+          "original_value": 0.0898,
+          "original_units": "solar masses",
+          "conversion": "identity",
+          "uncertainty": 0.0023,
+          "status": "published stellar estimate",
+          "note": "Adopted stellar solution."
+        },
+        "radius": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 7",
+          "retrieved": "2026-12-04",
+          "original_value": 0.1192,
+          "original_units": "solar radii",
+          "conversion": "x 695700 / 149597870.7 AU",
+          "uncertainty": 0.0013,
+          "status": "published stellar estimate",
+          "note": "Adopted stellar solution."
+        },
+        "temperature": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 7",
+          "retrieved": "2026-12-04",
+          "original_value": 2566,
+          "original_units": "K",
+          "conversion": "identity",
+          "uncertainty": 26,
+          "status": "published effective temperature",
+          "note": "Stellar effective temperature."
+        }
+      }
+    },
+    "barnards_star": {
+      "name": "Barnard’s Star",
+      "kind": "star",
+      "mass": 0.162,
+      "radius": 0.0008603364432779992,
+      "temperature": 3195,
+      "color": null,
+      "catalog_key": "barnards_star",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202451311",
+          "version": "González Hernández et al. 2024",
+          "retrieved": "2026-12-04",
+          "original_value": 0.162,
+          "original_units": "solar masses",
+          "conversion": "identity",
+          "uncertainty": 0.007,
+          "status": "published stellar estimate",
+          "note": "Adopted stellar solution."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202451311",
+          "version": "González Hernández et al. 2024",
+          "retrieved": "2026-12-04",
+          "original_value": 0.185,
+          "original_units": "solar radii",
+          "conversion": "x 695700 / 149597870.7 AU",
+          "uncertainty": 0.006,
+          "status": "published stellar estimate",
+          "note": "Adopted stellar solution."
+        },
+        "temperature": {
+          "url": "https://doi.org/10.1051/0004-6361/202451311",
+          "version": "González Hernández et al. 2024",
+          "retrieved": "2026-12-04",
+          "original_value": 3195,
+          "original_units": "K",
+          "conversion": "identity",
+          "uncertainty": 28,
+          "status": "published effective temperature",
+          "note": "Stellar effective temperature."
+        }
+      }
+    },
+    "kepler_10": {
+      "name": "Kepler-10",
+      "kind": "star",
+      "mass": 0.91,
+      "radius": 0.004952747632924698,
+      "temperature": 5708,
+      "color": null,
+      "catalog_key": "kepler_10",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202453026",
+          "version": "Bonomo et al. 2025, Table 5; adopted from Dumusque et al. 2014",
+          "retrieved": "2026-12-04",
+          "original_value": 0.91,
+          "original_units": "solar masses",
+          "conversion": "identity",
+          "uncertainty": 0.021,
+          "status": "published stellar estimate",
+          "note": "Adopted stellar solution."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202453026",
+          "version": "Bonomo et al. 2025, Table 5; adopted from Dumusque et al. 2014",
+          "retrieved": "2026-12-04",
+          "original_value": 1.065,
+          "original_units": "solar radii",
+          "conversion": "x 695700 / 149597870.7 AU",
+          "uncertainty": 0.009,
+          "status": "published stellar estimate",
+          "note": "Adopted stellar solution."
+        },
+        "temperature": {
+          "url": "https://doi.org/10.1051/0004-6361/202453026",
+          "version": "Bonomo et al. 2025, Table 5; adopted from Dumusque et al. 2014",
+          "retrieved": "2026-12-04",
+          "original_value": 5708,
+          "original_units": "K",
+          "conversion": "identity",
+          "uncertainty": 28,
+          "status": "published effective temperature",
+          "note": "Stellar effective temperature."
+        }
+      }
+    },
+    "wasp_12": {
+      "name": "WASP-12",
+      "kind": "star",
+      "mass": 1.325,
+      "radius": 0.007859289671026047,
+      "temperature": 6265,
+      "color": null,
+      "catalog_key": "wasp_12",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202348363",
+          "version": "Leonardi et al. 2024, Table 2",
+          "retrieved": "2026-12-04",
+          "original_value": 1.325,
+          "original_units": "solar masses",
+          "conversion": "identity",
+          "uncertainty": [
+            0.018,
+            0.026
+          ],
+          "status": "published stellar estimate",
+          "note": "Adopted stellar solution."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202348363",
+          "version": "Leonardi et al. 2024, Table 2",
+          "retrieved": "2026-12-04",
+          "original_value": 1.69,
+          "original_units": "solar radii",
+          "conversion": "x 695700 / 149597870.7 AU",
+          "uncertainty": [
+            0.018,
+            0.019
+          ],
+          "status": "published stellar estimate",
+          "note": "Adopted stellar solution."
+        },
+        "temperature": {
+          "url": "https://doi.org/10.1051/0004-6361/202348363",
+          "version": "Leonardi et al. 2024, Table 2",
+          "retrieved": "2026-12-04",
+          "original_value": 6265,
+          "original_units": "K",
+          "conversion": "identity",
+          "uncertainty": 50,
+          "status": "published effective temperature",
+          "note": "Stellar effective temperature."
+        }
+      }
+    },
+    "trappist_1_b": {
+      "name": "TRAPPIST-1 b",
+      "kind": "planet",
+      "mass": 4.1267943653209906e-06,
+      "radius": 4.758062107898706e-05,
+      "temperature": null,
+      "color": "#b7a69c",
+      "catalog_key": "trappist_1_b",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 1.374,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 0.069,
+          "status": "photodynamic mass estimate",
+          "note": "TTV and photodynamic fit; not a minimum mass."
+        },
+        "radius": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 1.116,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": [
+            0.012,
+            0.014
+          ],
+          "status": "photodynamic radius estimate",
+          "note": "Transit radius; not a resolved solid surface."
+        }
+      }
+    },
+    "trappist_1_c": {
+      "name": "TRAPPIST-1 c",
+      "kind": "planet",
+      "mass": 3.928564068296838e-06,
+      "radius": 4.677055674162079e-05,
+      "temperature": null,
+      "color": "#b7a69c",
+      "catalog_key": "trappist_1_c",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 1.308,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 0.056,
+          "status": "photodynamic mass estimate",
+          "note": "TTV and photodynamic fit; not a minimum mass."
+        },
+        "radius": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 1.097,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": [
+            0.012,
+            0.014
+          ],
+          "status": "photodynamic radius estimate",
+          "note": "Transit radius; not a resolved solid surface."
+        }
+      }
+    },
+    "trappist_1_d": {
+      "name": "TRAPPIST-1 d",
+      "kind": "planet",
+      "mass": 1.1653538673541078e-06,
+      "radius": 3.3596352518137824e-05,
+      "temperature": null,
+      "color": "#b7a69c",
+      "catalog_key": "trappist_1_d",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 0.388,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 0.012,
+          "status": "photodynamic mass estimate",
+          "note": "TTV and photodynamic fit; not a minimum mass."
+        },
+        "radius": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 0.788,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": [
+            0.01,
+            0.011
+          ],
+          "status": "photodynamic radius estimate",
+          "note": "Transit radius; not a resolved solid surface."
+        }
+      }
+    },
+    "trappist_1_e": {
+      "name": "TRAPPIST-1 e",
+      "kind": "planet",
+      "mass": 2.0784146294047487e-06,
+      "radius": 3.922416791457715e-05,
+      "temperature": null,
+      "color": "#b7a69c",
+      "catalog_key": "trappist_1_e",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 0.692,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 0.022,
+          "status": "photodynamic mass estimate",
+          "note": "TTV and photodynamic fit; not a minimum mass."
+        },
+        "radius": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 0.92,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": [
+            0.012,
+            0.013
+          ],
+          "status": "photodynamic radius estimate",
+          "note": "Transit radius; not a resolved solid surface."
+        }
+      }
+    },
+    "trappist_1_f": {
+      "name": "TRAPPIST-1 f",
+      "kind": "planet",
+      "mass": 3.1206254334559744e-06,
+      "radius": 4.455353855514469e-05,
+      "temperature": null,
+      "color": "#b7a69c",
+      "catalog_key": "trappist_1_f",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 1.039,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 0.031,
+          "status": "photodynamic mass estimate",
+          "note": "TTV and photodynamic fit; not a minimum mass."
+        },
+        "radius": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 1.045,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": [
+            0.013,
+            0.013
+          ],
+          "status": "photodynamic radius estimate",
+          "note": "Transit radius; not a resolved solid surface."
+        }
+      }
+    },
+    "trappist_1_g": {
+      "name": "TRAPPIST-1 g",
+      "kind": "planet",
+      "mass": 3.967609429831898e-06,
+      "radius": 4.813487562560609e-05,
+      "temperature": null,
+      "color": "#b7a69c",
+      "catalog_key": "trappist_1_g",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 1.321,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 0.038,
+          "status": "photodynamic mass estimate",
+          "note": "TTV and photodynamic fit; not a minimum mass."
+        },
+        "radius": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 1.129,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": [
+            0.013,
+            0.015
+          ],
+          "status": "photodynamic radius estimate",
+          "note": "Transit radius; not a resolved solid surface."
+        }
+      }
+    },
+    "trappist_1_h": {
+      "name": "TRAPPIST-1 h",
+      "kind": "planet",
+      "mass": 9.791375277253587e-07,
+      "radius": 3.2189398669027986e-05,
+      "temperature": null,
+      "color": "#b7a69c",
+      "catalog_key": "trappist_1_h",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 0.326,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 0.02,
+          "status": "photodynamic mass estimate",
+          "note": "TTV and photodynamic fit; not a minimum mass."
+        },
+        "radius": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 0.755,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": [
+            0.014,
+            0.014
+          ],
+          "status": "photodynamic radius estimate",
+          "note": "Transit radius; not a resolved solid surface."
+        }
+      }
+    },
+    "kepler_10_b": {
+      "name": "Kepler-10 b",
+      "kind": "planet",
+      "mass": 9.731305490276571e-06,
+      "radius": 6.267339873307435e-05,
+      "temperature": null,
+      "color": "#a8a299",
+      "catalog_key": "kepler_10_b",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202453026",
+          "version": "Bonomo et al. 2025, Table 5 (DE-MCMC)",
+          "retrieved": "2026-12-04",
+          "original_value": 3.24,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 0.32,
+          "status": "radial velocity mass estimate",
+          "note": "Transit and radial-velocity solution."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202453026",
+          "version": "Bonomo et al. 2025, Table 5 (DE-MCMC)",
+          "retrieved": "2026-12-04",
+          "original_value": 1.47,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": [
+            0.02,
+            0.03
+          ],
+          "status": "published transit radius",
+          "note": "Radius adopted from earlier transit work as documented in Table 5."
+        }
+      }
+    },
+    "kepler_10_c": {
+      "name": "Kepler-10 c",
+      "kind": "planet",
+      "mass": 3.3909394748525456e-05,
+      "radius": 0.0001004053428682926,
+      "temperature": null,
+      "color": "#a8a299",
+      "catalog_key": "kepler_10_c",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202453026",
+          "version": "Bonomo et al. 2025, Table 5 (DE-MCMC)",
+          "retrieved": "2026-12-04",
+          "original_value": 11.29,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 1.24,
+          "status": "radial velocity mass estimate",
+          "note": "Transit and radial-velocity solution."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202453026",
+          "version": "Bonomo et al. 2025, Table 5 (DE-MCMC)",
+          "retrieved": "2026-12-04",
+          "original_value": 2.355,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": 0.022,
+          "status": "published transit radius",
+          "note": "Radius adopted from earlier transit work as documented in Table 5."
+        }
+      }
+    },
+    "wasp_12_b": {
+      "name": "WASP-12 b",
+      "kind": "planet",
+      "mass": 0.0014032535239349078,
+      "radius": 0.0009390626975013489,
+      "temperature": null,
+      "color": "#d39a76",
+      "catalog_key": "wasp_12_b",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202348363",
+          "version": "Leonardi et al. 2024, Table 2",
+          "retrieved": "2026-12-04",
+          "original_value": 1.47,
+          "original_units": "Jupiter masses",
+          "conversion": "x 1.2668653e17 / 1.3271244e20 solar masses",
+          "uncertainty": [
+            0.069,
+            0.076
+          ],
+          "status": "published mass estimate",
+          "note": "Transit and radial-velocity solution."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202348363",
+          "version": "Leonardi et al. 2024, Table 2",
+          "retrieved": "2026-12-04",
+          "original_value": 1.965,
+          "original_units": "Jupiter radii",
+          "conversion": "x 71492 / 149597870.7 AU",
+          "uncertainty": [
+            0.087,
+            0.088
+          ],
+          "status": "published transit radius",
+          "note": "Uses one spherical radius; real tidal distortion is not represented."
+        }
+      }
     }
   }
 }
