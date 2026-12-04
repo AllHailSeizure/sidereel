@@ -4,6 +4,7 @@ from importlib.resources import files
 from pathlib import Path
 
 import pytest
+from PyQt6.QtCore import QSize
 from PyQt6.QtGui import QFontDatabase
 from PyQt6.QtWidgets import QApplication
 
@@ -39,6 +40,18 @@ def test_packaged_icon_and_splash(application, tmp_path, monkeypatch):
     assert b'<text' not in branding.asset_bytes('sidereel-logo-splash.svg')
     splash.close()
     window.close()
+
+
+@pytest.mark.parametrize('side', (16, 20, 24, 32))
+def test_app_icon_centers_the_wide_camera_on_a_square(application, side):
+    size = QSize(side, side)
+    pixmap = branding.app_icon().pixmap(size)
+    assert pixmap.size() == size
+
+    image = pixmap.toImage()
+    camera_rows = [y for y in range(side) if any(image.pixelColor(x, y).alpha() for x in range(side))]
+    assert len(camera_rows) == pytest.approx(side / 2, abs=2)
+    assert camera_rows[0] == pytest.approx(side - 1 - camera_rows[-1], abs=1)
 
 
 def test_fonts_registered_and_failure_falls_back(application, monkeypatch):

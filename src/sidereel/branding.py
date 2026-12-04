@@ -1,7 +1,7 @@
 """Shared Qt branding, loaded from installable package resources."""
 from importlib.resources import as_file, files
 
-from PyQt6.QtCore import QByteArray, Qt
+from PyQt6.QtCore import QByteArray, QRectF, QSize, QSizeF, Qt
 from PyQt6.QtGui import QFontDatabase, QIcon, QPainter, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import QSplashScreen
@@ -11,22 +11,30 @@ def asset_bytes(name):
     return files(__package__).joinpath('assets', name).read_bytes()
 
 
-def svg_pixmap(name, width):
+def svg_pixmap(name, width, *, square=False):
     renderer = QSvgRenderer(QByteArray(asset_bytes(name)))
-    size = renderer.defaultSize()
-    size.scale(width, width, Qt.AspectRatioMode.KeepAspectRatio)
+    if square:
+        size = QSize(width, width)
+        content = renderer.viewBoxF().size()
+        content.scale(QSizeF(size), Qt.AspectRatioMode.KeepAspectRatio)
+    else:
+        size = renderer.defaultSize()
+        size.scale(width, width, Qt.AspectRatioMode.KeepAspectRatio)
+        content = QSizeF(size)
+    bounds = QRectF((size.width() - content.width()) / 2, (size.height() - content.height()) / 2,
+                    content.width(), content.height())
     pixmap = QPixmap(size)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
-    renderer.render(painter)
+    renderer.render(painter, bounds)
     painter.end()
     return pixmap
 
 
 def app_icon():
     icon = QIcon()
-    for size in (16, 32, 64, 128, 256):
-        icon.addPixmap(svg_pixmap('sidereel-icon.svg', size))
+    for size in (16, 20, 24, 32, 40, 48, 64, 128, 256):
+        icon.addPixmap(svg_pixmap('sidereel-icon.svg', size, square=True))
     return icon
 
 
