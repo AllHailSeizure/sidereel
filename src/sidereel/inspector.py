@@ -47,14 +47,14 @@ def flatten(value, prefix=''):
             yield Row(full)
 
 
-def sections(run, world_name, variable=None, *, experiment=None, scan=None):
+def sections(run, world_name, variable=None, *, experiment=None, scan=None, reel=False):
     """Return Status, Events, Run, Assumptions and Provenance in display order."""
     start = run.get('time_start', 0)
     end = run.get('time_end', start + run.get('duration_years', 0))
     duration = run.get('duration_years', end - start)
     stored_events = recorded_events(run)
     status = run_status(run, stored_events)
-    sandbox = 'conditions' in run
+    sandbox = reel or 'conditions' in run
     if sandbox and status == 'complete':
         summary = f'Finished · {duration * DAYS_PER_YEAR:.4g} days'
     elif sandbox and run.get('requested_years') is not None:
@@ -72,12 +72,12 @@ def sections(run, world_name, variable=None, *, experiment=None, scan=None):
     elif status != 'complete':
         status_rows.append(Row('Calculation in progress' if status == 'running' else
                                'Cancelled' if status in ('cancelled', 'canceled') else 'No stop reason recorded'))
-    if scan and scan.get('stopped_because'):
+    if scan and scan.get('stopped_because') and not run.get('trial_from'):
         reason = scan['stopped_because']
         status_rows.append(Row('Open scan stopped: ' + {'condition': 'watched condition reached',
                                                        'max_runs': 'maximum run count reached'}.get(reason, label(reason))))
     caption_run = dict(run, variable=variable if variable is not None else run.get('variable'))
-    events = [Row(event_line(event, world_name, caption_run, experiment), event_index=index)
+    events = [Row(event_line(event, world_name, caption_run, experiment, reel=reel), event_index=index)
               for index, event in enumerate(stored_events, 1)]
     if sandbox:
         span = f'{start * DAYS_PER_YEAR:.4g}–{end * DAYS_PER_YEAR:.4g} days'
@@ -85,6 +85,8 @@ def sections(run, world_name, variable=None, *, experiment=None, scan=None):
     else:
         span = f'{start:.6g}–{end:.6g} yr'
         run_rows = [Row('World: ' + world_name), Row(run_label(world_name, caption_run, experiment))]
+    if run.get('trial_from'):
+        run_rows.append(Row(f"Trial from: {run['trial_from']}"))
     run_rows.append(Row(f"Samples: {len(run.get('samples', []))} · Time span: {span}"))
     run_rows.extend(flatten(run.get('solver', {}), 'Solver'))
     provenance = playback_provenance(run)
@@ -98,7 +100,7 @@ def sections(run, world_name, variable=None, *, experiment=None, scan=None):
             Section('Provenance', tuple(flatten(provenance)) or (Row('None recorded for this run'),)))
 
 
-def event_line(event, scenario_name, run, experiment=None):
+def event_line(event, scenario_name, run, experiment=None, *, reel=False):
     """Show the subject, its capture host if recorded, the time and the run."""
     names = {body['id']: body for body in run.get('bodies', [])}
     bodies = event_bodies(event)
@@ -106,5 +108,6 @@ def event_line(event, scenario_name, run, experiment=None):
     name = display_name(subject, names) if subject else 'No body recorded'
     if event.get('kind') == 'capture' and len(bodies) > 1 and bodies[1]:
         name = f'{name} captured by {display_name(bodies[1], names)}'
-    time = f"day {event['time'] * DAYS_PER_YEAR:.4g}" if 'conditions' in run else format_years(event['time'])
-    return f'{name} • {time} • {run_label(scenario_name, run, experiment)}'
+    time = f"day {event['time'] * DAYS_PER_YEAR:.4g}" if reel or 'conditions' in run else format_years(event['time'])
+    title = scenario_name if reel else run_label(scenario_name, run, experiment)
+    return f'{name} • {time} • {title}'

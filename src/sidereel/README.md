@@ -1506,7 +1506,7 @@ is claimed.
 
 Offline movies: `python -m sidereel --export recording.sidereel
 --output movie.gif --layout 2x2 --fps 24 --years-per-frame 0.01` renders from
-recorded data with linear position interpolation. Use `.mp4` for ffmpeg output.
+recorded data with linear position interpolation. Use `.mp4` for MP4 output with the bundled FFmpeg encoder (no separate install needed).
 The player's **File > Export...** dialog uses this same exporter. See the root
 README for world, shared variable, layout, size, and timing options.
 

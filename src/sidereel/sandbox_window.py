@@ -1,16 +1,18 @@
 """Qt authoring for a shared sandbox setup and its reels."""
 
+from functools import partial
 import json
 from pathlib import Path
 
-from PyQt6.QtCore import QThread, Qt, pyqtSignal
+from PyQt6.QtCore import QBuffer, QIODevice, QSize, QThread, Qt, pyqtSignal
+from PyQt6.QtGui import QMovie
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
-    QHBoxLayout, QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QTabWidget,
-    QVBoxLayout, QWidget,
+    QHBoxLayout, QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
+    QStackedWidget, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from .branding import STYLE
+from .branding import STYLE, asset_bytes
 from .data import CATALOG, PLANETS, STARS
 from .experiment_file import COLLISION_MODES, _atomic_text, _json_chunks
 from .reels import DAYS_PER_YEAR
@@ -33,24 +35,28 @@ CONDITION_LABELS = {
 }
 
 
-class _BuildThread(QThread):
-    built = pyqtSignal(str)
+class _RecordingJob(QThread):
+    built = pyqtSignal(object)
     failed = pyqtSignal(str)
 
-    def __init__(self, document, path, parent):
+    def __init__(self, task, parent):
         super().__init__(parent)
-        self.document = document
-        self.path = path
+        self.task = task
 
     def run(self):
         try:
-            playback = build_sandbox(self.document)
-            playback['source_name'] = self.path.stem
-            _atomic_text(self.path, _json_chunks(playback))
+            result = self.task()
         except (ValueError, OSError, OverflowError) as exc:
             self.failed.emit(str(exc))
         else:
-            self.built.emit(str(self.path))
+            self.built.emit(result)
+
+
+def _save_sandbox(document, path):
+    playback = build_sandbox(document)
+    playback['source_name'] = path.stem
+    _atomic_text(path, _json_chunks(playback))
+    return str(path)
 
 
 class SandboxDialog(QDialog):
@@ -64,10 +70,24 @@ class SandboxDialog(QDialog):
         self._builder = None
 
         layout = QVBoxLayout(self)
+        self._pages = QStackedWidget()
+        layout.addWidget(self._pages, 1)
         self.tabs = QTabWidget()
-        layout.addWidget(self.tabs)
+        self._pages.addWidget(self.tabs)
         self._setup_tab()
         self._reels_tab()
+        self._build_page = QWidget()
+        building = QVBoxLayout(self._build_page)
+        building.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        camera = QLabel()
+        self._build_movie = _build_camera_movie(camera)
+        camera.setFixedSize(self._build_movie.scaledSize())
+        camera.setMovie(self._build_movie)
+        building.addWidget(camera, alignment=Qt.AlignmentFlag.AlignHCenter)
+        title = QLabel('Building the Reels…')
+        title.setProperty('role', 'subheading')
+        building.addWidget(title, alignment=Qt.AlignmentFlag.AlignHCenter)
+        self._pages.addWidget(self._build_page)
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
@@ -246,14 +266,16 @@ class SandboxDialog(QDialog):
         self.document['setup']['bodies']['catalog'] = self._body_ids()
         self.document['duration_years'] = self.duration.value() / DAYS_PER_YEAR
         self.document['dimensions'] = self.dimensions.currentData()
-        self._builder = _BuildThread(self.document, path, self)
+        self._builder = _RecordingJob(partial(_save_sandbox, self.document, path), self)
         self._builder.built.connect(self._built)
         self._builder.failed.connect(self._build_failed)
         self._builder.finished.connect(self._build_finished)
         self._builder.finished.connect(self._builder.deleteLater)
         self.tabs.setEnabled(False)
         self.buttons.setEnabled(False)
-        self.status.setText('Calculating reels…')
+        self.status.clear()
+        self._pages.setCurrentWidget(self._build_page)
+        self._build_movie.start()
         self._builder.start()
 
     def _built(self, path):
@@ -261,13 +283,16 @@ class SandboxDialog(QDialog):
 
     def _build_finished(self):
         self._builder = None
+        self._build_movie.stop()
         if self.recording_path is not None:
             self.accept()
+        else:
+            self._pages.setCurrentWidget(self.tabs)
+            self.tabs.setEnabled(True)
+            self.buttons.setEnabled(True)
 
     def _build_failed(self, message):
         self.status.setText(message)
-        self.tabs.setEnabled(True)
-        self.buttons.setEnabled(True)
 
     def reject(self):
         if self.buttons.isEnabled():
@@ -379,6 +404,17 @@ class _ConditionDialog(QDialog):
         if kind == 'mass_ramp':
             return dict(values, start_years=self.start.value() / DAYS_PER_YEAR, end_years=self.end.value() / DAYS_PER_YEAR)
         return values
+
+
+def _build_camera_movie(parent):
+    movie = QMovie(parent=parent)
+    data = QBuffer(movie)
+    data.setData(asset_bytes('sidereel-camera-three-reels.gif'))
+    data.open(QIODevice.OpenModeFlag.ReadOnly)
+    movie.setDevice(data)
+    movie.setFormat(b'gif')
+    movie.setScaledSize(QSize(340, 292))
+    return movie
 
 
 def _remove_selected(widget):

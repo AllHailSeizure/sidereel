@@ -1,7 +1,9 @@
 """Offline movie data, encoding, CLI and Qt integration."""
 import json
 import shutil
+import sys
 
+import matplotlib
 import numpy as np
 import pytest
 from PIL import Image
@@ -61,8 +63,6 @@ def test_layout_and_shared_variable_selection():
 
 @pytest.mark.parametrize('format', ['gif', 'mp4'])
 def test_movie_written(tmp_path, format):
-    if format == 'mp4' and not shutil.which('ffmpeg'):
-        pytest.skip('ffmpeg is not installed')
     output = tmp_path / ('movie.' + format)
     export_movie(recording(), output, fps=24, years_per_frame=.25, size=(400, 400))
     assert output.stat().st_size > 1000
@@ -70,6 +70,55 @@ def test_movie_written(tmp_path, format):
         with Image.open(output) as image:
             assert image.size == (400, 400)
             assert image.n_frames == 5
+
+
+def assert_mp4(output):
+    assert output.stat().st_size > 1000
+    assert output.read_bytes()[4:8] == b'ftyp'
+
+
+def test_mp4_without_system_ffmpeg(tmp_path, monkeypatch):
+    import imageio_ffmpeg
+    # No system encoder or environment override may supply the packaged binary.
+    monkeypatch.delenv('IMAGEIO_FFMPEG_EXE', raising=False)
+    monkeypatch.setenv('PATH', '')
+    monkeypatch.setattr(shutil, 'which', lambda _: None)
+    assert imageio_ffmpeg.get_ffmpeg_exe()
+    previous = matplotlib.rcParams['animation.ffmpeg_path']
+    output = tmp_path / 'bundled.mp4'
+    export_movie(recording(), output, years_per_frame=.5, size=(200, 200))
+    assert_mp4(output)
+    assert matplotlib.rcParams['animation.ffmpeg_path'] == previous
+
+
+@pytest.mark.parametrize('failure', ['unavailable', 'lookup', 'binary'])
+def test_mp4_system_fallback(tmp_path, monkeypatch, failure):
+    from types import SimpleNamespace
+    executable = shutil.which('ffmpeg')
+    if not executable:
+        import imageio_ffmpeg
+        # A packaged encoder also works as a portable stand-in on Windows CI.
+        executable = imageio_ffmpeg.get_ffmpeg_exe()
+
+    def broken_lookup():
+        raise RuntimeError('Bundled encoder unavailable')
+
+    package = None if failure == 'unavailable' else SimpleNamespace(
+        get_ffmpeg_exe=broken_lookup if failure == 'lookup' else lambda: str(tmp_path / 'missing-ffmpeg'))
+    monkeypatch.setitem(sys.modules, 'imageio_ffmpeg', package)
+    monkeypatch.setattr(shutil, 'which', lambda name: executable if name == 'ffmpeg' else None)
+    output = tmp_path / 'fallback.mp4'
+    export_movie(recording(), output, years_per_frame=.5, size=(200, 200))
+    assert_mp4(output)
+
+
+def test_broken_encoders_raise_friendly_error(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    missing = str(tmp_path / 'missing-ffmpeg')
+    monkeypatch.setitem(sys.modules, 'imageio_ffmpeg', SimpleNamespace(get_ffmpeg_exe=lambda: missing))
+    monkeypatch.setattr(shutil, 'which', lambda _: missing)
+    with pytest.raises(ValueError, match='working FFmpeg.*choose GIF'):
+        export_movie(recording(), tmp_path / 'broken.mp4')
 
 
 def test_legacy_single_world_and_cli(tmp_path):
@@ -87,8 +136,9 @@ def test_legacy_single_world_and_cli(tmp_path):
 
 
 def test_invalid_options_and_missing_ffmpeg(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, 'imageio_ffmpeg', None)
     monkeypatch.setattr(shutil, 'which', lambda _: None)
-    with pytest.raises(ValueError, match='ffmpeg on PATH'):
+    with pytest.raises(ValueError, match='working FFmpeg.*choose GIF'):
         export_movie(recording(), tmp_path / 'a.mp4')
     for options in ({'fps': 0}, {'years_per_frame': float('nan')}, {'size': (0, 100)}, {'format': 'png'},
                     {'format': 'mp4', 'size': (301, 300)}):
@@ -132,6 +182,16 @@ def test_qt_export_menu_and_dialog(tmp_path, monkeypatch):
     assert calls[0]['worlds'] == ['A', 'B', 'C', 'D']
     assert calls[0]['years_per_frame'] == .01
     assert calls[0]['body_color_overrides'] is shell.player.body_color_overrides
+
+    def fail_export(*args, **kwargs):
+        raise ValueError('MP4 export could not find a working FFmpeg encoder. Choose GIF.')
+
+    warnings = []
+    monkeypatch.setattr('sidereel.export_dialog.export_movie', fail_export)
+    monkeypatch.setattr('sidereel.export_dialog.QMessageBox.warning',
+                        lambda parent, title, message: warnings.append(message))
+    dialog._export()
+    assert warnings == ['MP4 export could not find a working FFmpeg encoder. Choose GIF.']
     shell.close()
     app.processEvents()
 
