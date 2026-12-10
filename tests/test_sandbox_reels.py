@@ -158,8 +158,52 @@ def test_bad_composite_reference_rejected():
         load_playback(recording)
 
 
+def test_qt_build_animation_plays_and_stops_on_failure(qt_app, tmp_path, monkeypatch):
+    from threading import Event
+
+    from PyQt6.QtGui import QMovie
+    from PyQt6.QtTest import QSignalSpy
+    from PyQt6.QtWidgets import QFileDialog
+    from sidereel import sandbox_window
+
+    release = Event()
+
+    def fail_build(_document):
+        release.wait(timeout=5)
+        raise ValueError('Test build failure')
+
+    monkeypatch.setattr(sandbox_window, 'build_sandbox', fail_build)
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', lambda *_: (str(tmp_path / 'sandbox.sidereel'), ''))
+    author = sandbox_window.SandboxDialog()
+    author.show()
+    movie = author._build_movie
+    assert not author._build_page.isVisible()
+    assert movie.state() == QMovie.MovieState.NotRunning
+    author._build()
+    frames = QSignalSpy(movie.frameChanged)
+    finished = QSignalSpy(author._builder.finished)
+    try:
+        assert author._build_page.isVisible()
+        assert not author.tabs.isVisible()
+        assert movie.state() == QMovie.MovieState.Running
+        assert frames.wait(1500)
+        assert frames[0][0] > 0
+    finally:
+        release.set()
+        if not finished:
+            finished.wait(5000)
+        author.close()
+
+    assert finished
+    assert movie.state() == QMovie.MovieState.NotRunning
+    assert author._pages.currentWidget() is author.tabs
+    assert author.buttons.isEnabled()
+    assert author.status.text() == 'Test build failure'
+
+
 def test_qt_build_pin_and_save_composite(qt_app, tmp_path, monkeypatch):
     from PyQt6.QtCore import QTimer
+    from PyQt6.QtGui import QMovie
     from PyQt6.QtWidgets import QDialog, QFileDialog, QInputDialog, QListWidget, QPushButton
     from sidereel.playback.player_window import PlayerShell
     from sidereel.sandbox_window import SandboxDialog
@@ -172,6 +216,7 @@ def test_qt_build_pin_and_save_composite(qt_app, tmp_path, monkeypatch):
     QTimer.singleShot(0, author._build)
     assert author.exec() == QDialog.DialogCode.Accepted
     assert author.recording_path == str(path)
+    assert author._build_movie.state() == QMovie.MovieState.NotRunning
 
     window = PlayerShell(path)
     window.timer.stop()
