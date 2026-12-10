@@ -154,8 +154,9 @@ python -m sidereel --export flyby.sidereel --output flyby.mp4 \
   --fps 30 --years-per-frame 0.005
 ```
 
-GIF uses Pillow; MP4 requires `ffmpeg` on PATH. The output suffix selects the
-format, or set `--format gif` / `--format mp4`. `--fps` controls movie speed;
+GIF uses Pillow; MP4 uses the FFmpeg binary included with imageio-ffmpeg.
+Both work after a normal pip install, with a system `ffmpeg` on PATH as a fallback.
+The output suffix selects the format, or set `--format gif` / `--format mp4`. `--fps` controls movie speed;
 `--years-per-frame` controls simulation time between frames. Smaller steps give
 smoother motion between stored samples, but cannot recover unrecorded dynamics.
 The final recorded instant is included. GIF timing is rounded to hundredths of
