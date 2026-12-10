@@ -30,6 +30,7 @@ from .player import (
 )
 from ..preset_sweeps import PRESETS
 from ..reels import DAYS_PER_YEAR, default_sequences, validate_composites
+from ..reel_trials import has_trial_setup
 from ..inspector import sections, flatten, event_line
 from ..run_events import CONTACT_OUTCOMES, event_bodies, recorded_events, run_status
 
@@ -398,6 +399,9 @@ class PlayerShell(QMainWindow):
         layout.addLayout(slider_row)
         transport = QHBoxLayout()
         transport.addWidget(self.pause_button)
+        self.add_trials = QPushButton('Add Trials…')
+        self.add_trials.clicked.connect(self._add_trials)
+        transport.addWidget(self.add_trials)
         self.state_slider = QSlider(Qt.Orientation.Horizontal)
         self.state_slider.setObjectName('state_slider')
         self.state_slider.setAccessibleName('Playback progress')
@@ -534,7 +538,7 @@ class PlayerShell(QMainWindow):
             player = Player(path)
         except ValueError as exc:
             QMessageBox.warning(self, 'Sidereel', str(exc))
-            return
+            return False
         worlds = [dict(world, physics=world.get('physics') or {}) for world in player.recorded_worlds]
         entries = []
         branch_recording = (all(not run.get('variable') for world in worlds for run in world['runs'])
@@ -553,6 +557,10 @@ class PlayerShell(QMainWindow):
                                         physics=world['physics']))
         self.player = player
         self.playback_path = Path(path)
+        authorable = has_trial_setup(player.playback)
+        self.add_trials.setEnabled(authorable)
+        self.add_trials.setToolTip('Add trials from a recorded starting state' if authorable
+                                  else 'This recording has no supported starting setup')
         self.export_action.setEnabled(True)
         self._rebuild_body_colors()
         self.worlds = player.sequences if player.sandbox else entries
@@ -600,6 +608,7 @@ class PlayerShell(QMainWindow):
         self.stack.setCurrentWidget(self.board)
         self._redraw()
         self.timer.start()
+        return True
 
     def _fill_runs(self):
         self._syncing = True
@@ -749,6 +758,36 @@ class PlayerShell(QMainWindow):
         else:
             self._world_view('full')
 
+    def _add_trials(self):
+        from ..trial_window import TrialDialog
+        current = self.player.current
+        selected = next(((world['name'], index)
+                         for world in self.player.recorded_worlds
+                         for index, run in enumerate(world['runs']) if run is current), None)
+        # Read the original document layout before the player adds legacy branch aliases.
+        try:
+            dialog = TrialDialog(self.playback_path, selected, self)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, 'Sidereel', str(exc))
+            return
+        running = self.timer.isActive()
+        self.timer.stop()
+        if not dialog.exec():
+            if running:
+                self.timer.start()
+            return
+        if not self.open_playback(self.playback_path):
+            if running:
+                self.timer.start()
+            return
+        by_name = {world['name']: index for index, world in enumerate(self.worlds)}
+        indices = [by_name[name] for name in dialog.comparison]
+        indices.extend(i for i in self.panel_worlds if i >= 0 and i not in indices)
+        indices = indices[:4]
+        self.panel_worlds = indices + [-1] * (4 - len(indices))
+        self.player.set_sequences(self.worlds[index] for index in indices)
+        self._focus_slot(1)
+
     def _create_composite(self):
         from ..experiment_file import _atomic_text, _json_chunks, _read_document
         name, accepted = QInputDialog.getText(self, 'New Composite', 'Name')
@@ -857,7 +896,8 @@ class PlayerShell(QMainWindow):
                 preview.selected_body = None
             render(preview, canvas.figure)
             self.world_labels[slot].setStyleSheet('color: #B08D57;' if scale_slot == self.focused_slot else '')
-            title = run_label(world['name'], preview.current, self.player.playback.get('experiment'))
+            title = (world['name'] if self.player.sandbox
+                     else run_label(world['name'], preview.current, self.player.playback.get('experiment')))
             if 'members' in world:
                 member = world['members'][preview.current_index]['name']
                 suffix = f"{world['name']} ("
@@ -900,8 +940,11 @@ class PlayerShell(QMainWindow):
                 events = self._events()
                 self.event_menu.setEnabled(bool(events))
                 for index, event in enumerate(events):
-                    text = event_line(event, self.worlds[self.full_world]['name'], self.player.current,
-                                      self.player.playback.get('experiment'))
+                    world = self.worlds[self.full_world]
+                    if 'members' in world:
+                        world = world['members'][self.player.current_index]
+                    text = event_line(event, world['name'], self.player.current,
+                                      self.player.playback.get('experiment'), reel=self.player.sandbox)
                     label = self.event_menu.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, 720)
                     action = self.event_menu.addAction(label)
                     action.setToolTip(text)
@@ -945,14 +988,15 @@ class PlayerShell(QMainWindow):
                     # Branch aliases can repeat a run to match the sweep length.
                     if any(member is previous for previous in world['runs'][:run_index]):
                         continue
-                    name = run_label(world['name'], member, self.player.playback.get('experiment'))
+                    name = (world['name'] if self.player.sandbox
+                            else run_label(world['name'], member, self.player.playback.get('experiment')))
                     if self.player.sandbox and member.get('conditions'):
                         content.append(f'<h3 style="margin: 6px 0">{escape(name)} · Conditions</h3><ul>')
                         content.extend(f'<li>{escape(row.text)}</li>' for row in flatten(member['conditions'], 'Condition'))
                         content.append('</ul>')
                     events = recorded_events(member)
                     for section in sections(member, world['name'], experiment=self.player.playback.get('experiment'),
-                                            scan=self.player.playback.get('scan')):
+                                            scan=self.player.playback.get('scan'), reel=self.player.sandbox):
                         if section.title == 'Events':
                             for row in section.rows:
                                 if row.event_index is None:

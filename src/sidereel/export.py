@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
+import matplotlib
 import numpy as np
 from matplotlib.animation import FFMpegWriter, PillowWriter
 from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -191,6 +192,26 @@ class MovieScene:
                 trail.set_data(np.asarray(points).T if points else [[], []])
 
 
+def _ffmpeg_executable():
+    """Prefer the packaged encoder, falling back to a working PATH executable."""
+    try:
+        from imageio_ffmpeg import get_ffmpeg_exe
+        bundled = get_ffmpeg_exe()
+    except (ImportError, RuntimeError, OSError):
+        bundled = None
+    for executable in (bundled, shutil.which('ffmpeg')):
+        if not executable:
+            continue
+        try:
+            subprocess.run([executable, '-version'], check=True, timeout=5,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        return executable
+    raise ValueError('MP4 export could not find a working FFmpeg encoder. '
+                     'Reinstall imageio-ffmpeg, install ffmpeg on PATH, or choose GIF.')
+
+
 def export_movie(source, output, *, format=None, layout='auto', worlds=None, variable_value=None,
                  run_index=0, fps=24, years_per_frame=.01, size=(960, 960), body_color_overrides=None):
     """Write a GIF (Pillow) or MP4 (ffmpeg), without running any physics."""
@@ -204,8 +225,7 @@ def export_movie(source, output, *, format=None, layout='auto', worlds=None, var
         raise ValueError('Output width and height must be integers of at least 100 pixels.')
     if format == 'mp4' and any(value % 2 for value in size):
         raise ValueError('MP4 width and height must be even for yuv420p encoding.')
-    if format == 'mp4' and not shutil.which('ffmpeg'):
-        raise ValueError('MP4 export requires ffmpeg on PATH. Install ffmpeg or choose GIF.')
+    ffmpeg = _ffmpeg_executable() if format == 'mp4' else None
     playback = load_playback(source)
     selected = select_runs(playback, worlds, variable_value, run_index)
     recorded_runs = (run for world in playback.get('worlds') or [playback] for run in world['runs'])
@@ -222,7 +242,8 @@ def export_movie(source, output, *, format=None, layout='auto', worlds=None, var
     writer = PillowWriter(fps=fps) if format == 'gif' else FFMpegWriter(fps=fps, extra_args=['-pix_fmt', 'yuv420p'])
     output.parent.mkdir(parents=True, exist_ok=True)
     try:
-        with writer.saving(scene.figure, str(output), dpi=100):
+        with matplotlib.rc_context({'animation.ffmpeg_path': ffmpeg} if ffmpeg else {}), \
+                writer.saving(scene.figure, str(output), dpi=100):
             for index in range(count):
                 scene.draw(min(start + index * years_per_frame, end))
                 writer.grab_frame()
