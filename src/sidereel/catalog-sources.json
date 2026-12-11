@@ -1035,6 +1035,1922 @@
           "note": "No model radius substituted."
         }
       }
+    },
+    "phobos": {
+      "name": "Phobos",
+      "kind": "moon",
+      "mass": 5.3401173226832624e-15,
+      "radius": 7.406522531473438e-08,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "phobos",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Mars / Phobos (401); MAR097",
+          "original_value": 0.0007087,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 6e-07,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Mars / Phobos (401); mean-radius reference 1",
+          "original_value": 11.08,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 0.04,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "deimos": {
+      "name": "Deimos",
+      "kind": "moon",
+      "mass": 7.248755276451668e-16,
+      "radius": 4.1444440158064367e-08,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "deimos",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Mars / Deimos (402); MAR097",
+          "original_value": 9.62e-05,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 2.8e-06,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Mars / Deimos (402); mean-radius reference 1",
+          "original_value": 6.2,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 0.24,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "amalthea": {
+      "name": "Amalthea",
+      "kind": "moon",
+      "mass": 1.2399741874146433e-12,
+      "radius": 5.581630247094152e-07,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "amalthea",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Jupiter / Amalthea (505); JUP365",
+          "original_value": 0.16456,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.00867,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Jupiter / Amalthea (505); mean-radius reference 1",
+          "original_value": 83.5,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 3,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "thebe": {
+      "name": "Thebe",
+      "kind": "moon",
+      "mass": 2.2718292264554867e-13,
+      "radius": 3.2955014512783435e-07,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "thebe",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Jupiter / Thebe (514); JUP365",
+          "original_value": 0.03015,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.0125,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Jupiter / Thebe (514); mean-radius reference 1",
+          "original_value": 49.3,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 4,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "metis": {
+      "name": "Metis",
+      "kind": "moon",
+      "mass": 1.883772161240039e-14,
+      "radius": 1.437186231287716e-07,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "metis",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Jupiter / Metis (516); JUP365",
+          "original_value": 0.0025,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.0016,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Jupiter / Metis (516); mean-radius reference 1",
+          "original_value": 21.5,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 4,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "himalia": {
+      "name": "Himalia",
+      "kind": "moon",
+      "mass": 1.1419426841437114e-12,
+      "radius": 5.681899053928179e-07,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "himalia",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Jupiter / Himalia (506); JUP344",
+          "original_value": 0.15155,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.05763,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Jupiter / Himalia (506); mean-radius reference 1",
+          "original_value": 85,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 10,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "mimas": {
+      "name": "Mimas",
+      "kind": "moon",
+      "mass": 1.8864019071771302e-11,
+      "radius": 1.324885167633606e-06,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "mimas",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Mimas (601); SAT441",
+          "original_value": 2.50349,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.00014,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Mimas (601); mean-radius reference 1",
+          "original_value": 198.2,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 0.4,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "enceladus": {
+      "name": "Enceladus",
+      "kind": "moon",
+      "mass": 5.433077711296136e-11,
+      "radius": 1.6851844135238751e-06,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "enceladus",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Enceladus (602); SAT441",
+          "original_value": 7.21037,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 9e-05,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Enceladus (602); mean-radius reference 1",
+          "original_value": 252.1,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 0.2,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "tethys": {
+      "name": "Tethys",
+      "kind": "moon",
+      "mass": 3.105476019217247e-10,
+      "radius": 3.5501842206367717e-06,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "tethys",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Tethys (603); SAT441",
+          "original_value": 41.21353,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.00031,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Tethys (603); mean-radius reference 1",
+          "original_value": 531.1,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 0.6,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "dione": {
+      "name": "Dione",
+      "kind": "moon",
+      "mass": 5.509360688211118e-10,
+      "radius": 3.7527272104415057e-06,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "dione",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Dione (604); SAT441",
+          "original_value": 73.11607,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 5e-05,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Dione (604); mean-radius reference 1",
+          "original_value": 561.4,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 0.4,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "rhea": {
+      "name": "Rhea",
+      "kind": "moon",
+      "mass": 1.159964732410295e-09,
+      "radius": 5.1036822678519585e-06,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "rhea",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Rhea (605); SAT441",
+          "original_value": 153.94175,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.00041,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Rhea (605); mean-radius reference 1",
+          "original_value": 763.5,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 0.6,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "hyperion": {
+      "name": "Hyperion",
+      "kind": "moon",
+      "mass": 2.7916749920712876e-12,
+      "radius": 9.024192615062402e-07,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "hyperion",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Hyperion (607); SAT441",
+          "original_value": 0.37049,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 5e-05,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Hyperion (607); mean-radius reference 1",
+          "original_value": 135,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 4,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "iapetus": {
+      "name": "Iapetus",
+      "kind": "moon",
+      "mass": 9.080920369071241e-10,
+      "radius": 4.90849232388172e-06,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "iapetus",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Iapetus (608); SAT441",
+          "original_value": 120.51511,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.00242,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Iapetus (608); mean-radius reference 1",
+          "original_value": 734.3,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 2.8,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "phoebe": {
+      "name": "Phoebe",
+      "kind": "moon",
+      "mass": 4.180391829337445e-12,
+      "radius": 7.119085285215895e-07,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "phoebe",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Phoebe (609); SAT441",
+          "original_value": 0.55479,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.00108,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Phoebe (609); mean-radius reference 1",
+          "original_value": 106.5,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 0.7,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "janus": {
+      "name": "Janus",
+      "kind": "moon",
+      "mass": 9.54092924224855e-13,
+      "radius": 5.962651713063454e-07,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "janus",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Janus (610); SAT415",
+          "original_value": 0.12662,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 7e-05,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Janus (610); mean-radius reference 1",
+          "original_value": 89.2,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 0.8,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "epimetheus": {
+      "name": "Epimetheus",
+      "kind": "moon",
+      "mass": 2.647830149838998e-13,
+      "radius": 3.8904297051602356e-07,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "epimetheus",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Epimetheus (611); SAT415",
+          "original_value": 0.03514,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 2e-05,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Epimetheus (611); mean-radius reference 1",
+          "original_value": 58.2,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 1.2,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "helene": {
+      "name": "Helene",
+      "kind": "moon",
+      "mass": 3.6168425495808744e-15,
+      "radius": 1.2032256820083202e-07,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "helene",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Helene (612); SAT441",
+          "original_value": 0.00048,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 2e-05,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Helene (612); mean-radius reference 1",
+          "original_value": 18,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 0.4,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "atlas": {
+      "name": "Atlas",
+      "kind": "moon",
+      "mass": 2.7879827986352575e-15,
+      "radius": 1.0093726554625353e-07,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "atlas",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Atlas (615); SAT415",
+          "original_value": 0.00037,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 1e-05,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Atlas (615); mean-radius reference 1",
+          "original_value": 15.1,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 0.8,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "prometheus": {
+      "name": "Prometheus",
+      "kind": "moon",
+      "mass": 8.070079938752328e-14,
+      "radius": 2.8810570496977e-07,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "prometheus",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Prometheus (616); SAT415",
+          "original_value": 0.01071,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 1e-05,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Prometheus (616); mean-radius reference 1",
+          "original_value": 43.1,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 1.2,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "pandora": {
+      "name": "Pandora",
+      "kind": "moon",
+      "mass": 6.977492085233104e-14,
+      "radius": 2.7139423716409894e-07,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "pandora",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Pandora (617); SAT415",
+          "original_value": 0.00926,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 2e-05,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Pandora (617); mean-radius reference 1",
+          "original_value": 40.6,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 1.5,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "pan": {
+      "name": "Pan",
+      "kind": "moon",
+      "mass": 2.1098248205888432e-15,
+      "radius": 9.358421971175824e-08,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "pan",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Pan (618); SAT415",
+          "original_value": 0.00028,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.00014,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Saturn / Pan (618); mean-radius reference 1",
+          "original_value": 14,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 1.2,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "ariel": {
+      "name": "Ariel",
+      "kind": "moon",
+      "mass": 6.29179901854173e-10,
+      "radius": 3.869707485081203e-06,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "ariel",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Uranus / Ariel (701); URA111",
+          "original_value": 83.5,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 1.4,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Uranus / Ariel (701); mean-radius reference 1",
+          "original_value": 578.9,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 0.6,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "umbriel": {
+      "name": "Umbriel",
+      "kind": "moon",
+      "mass": 6.412360436861092e-10,
+      "radius": 3.908478090390361e-06,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "umbriel",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Uranus / Umbriel (702); URA111",
+          "original_value": 85.1,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 1.9,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Uranus / Umbriel (702); mean-radius reference 1",
+          "original_value": 584.7,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 2.8,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "titania": {
+      "name": "Titania",
+      "kind": "moon",
+      "mass": 1.7097116135414592e-09,
+      "radius": 5.273470780757577e-06,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "titania",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Uranus / Titania (703); URA111",
+          "original_value": 226.9,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 4.1,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Uranus / Titania (703); mean-radius reference 1",
+          "original_value": 788.9,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 1.8,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "oberon": {
+      "name": "Oberon",
+      "kind": "moon",
+      "mass": 1.54695369881032e-09,
+      "radius": 5.089644634895195e-06,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "oberon",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Uranus / Oberon (704); URA111",
+          "original_value": 205.3,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 5.8,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Uranus / Oberon (704); mean-radius reference 1",
+          "original_value": 761.4,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 2.6,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "miranda": {
+      "name": "Miranda",
+      "kind": "moon",
+      "mass": 3.2400881173328664e-11,
+      "radius": 1.5762256434308996e-06,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "miranda",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Uranus / Miranda (705); URA111",
+          "original_value": 4.3,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.2,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Uranus / Miranda (705); mean-radius reference 1",
+          "original_value": 235.8,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 0.7,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "triton": {
+      "name": "Triton",
+      "kind": "moon",
+      "mass": 1.0763839920023134e-08,
+      "radius": 9.0415725415803e-06,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "triton",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Neptune / Triton (801); NEP097",
+          "original_value": 1428.49546,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.61603,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Neptune / Triton (801); mean-radius reference 1",
+          "original_value": 1352.6,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 2.4,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "naiad": {
+      "name": "Naiad",
+      "kind": "moon",
+      "mass": 6.427430614151012e-14,
+      "radius": 1.9385302654578494e-07,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "naiad",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Neptune / Naiad (803); NEP097",
+          "original_value": 0.00853,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.0048,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Neptune / Naiad (803); mean-radius reference 1",
+          "original_value": 29,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 6,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "thalassa": {
+      "name": "Thalassa",
+      "kind": "moon",
+      "mass": 1.7775274113461007e-13,
+      "radius": 2.673834848907378e-07,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "thalassa",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Neptune / Thalassa (804); NEP097",
+          "original_value": 0.02359,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.00522,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Neptune / Thalassa (804); mean-radius reference 1",
+          "original_value": 40,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 8,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "proteus": {
+      "name": "Proteus",
+      "kind": "moon",
+      "mass": 1.9466298707162962e-11,
+      "radius": 1.3903941214318367e-06,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "proteus",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Neptune / Proteus (808); NEP097",
+          "original_value": 2.58342,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 2.4207,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Neptune / Proteus (808); mean-radius reference 1",
+          "original_value": 208,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 8,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "charon": {
+      "name": "Charon",
+      "kind": "moon",
+      "mass": 7.994729052302724e-10,
+      "radius": 4.050859796094679e-06,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "charon",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Pluto / Charon (901); PLU060",
+          "original_value": 106.1,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.3,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Pluto / Charon (901); mean-radius reference 2",
+          "original_value": 606,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 0.5,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "nix": {
+      "name": "Nix",
+      "kind": "moon",
+      "mass": 1.1302632967440234e-14,
+      "radius": 1.2032256820083202e-07,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "nix",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Pluto / Nix (902); PLU060",
+          "original_value": 0.0015,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.0005,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Pluto / Nix (902); mean-radius reference 3",
+          "original_value": 18,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 1,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "hydra": {
+      "name": "Hydra",
+      "kind": "moon",
+      "mass": 1.507017728992031e-14,
+      "radius": 1.2366486176196626e-07,
+      "temperature": null,
+      "color": "#bcb8b1",
+      "catalog_key": "hydra",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Pluto / Hydra (903); PLU060",
+          "original_value": 0.002,
+          "original_units": "km^3/s^2 (GM)",
+          "conversion": "divide by DE440 solar GM, 132712440041.279419 km^3/s^2",
+          "uncertainty": 0.0003,
+          "status": "ephemeris estimate",
+          "note": "Mass ratio from gravitational parameters; reported sigma is in the original GM units."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+          "retrieved": "2026-12-03",
+          "version": "NASA/JPL satellite physical parameters, Pluto / Hydra (903); mean-radius reference 3",
+          "original_value": 18.5,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 1,
+          "status": "measurement",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "eris": {
+      "name": "Eris",
+      "kind": "planet",
+      "mass": 8.348126951877574e-09,
+      "radius": 7.774174823198202e-06,
+      "temperature": null,
+      "color": "#d3bdb0",
+      "catalog_key": "eris",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+          "version": "JPL dwarf-planet table; Brown & Schaller 2007 [S]",
+          "retrieved": "2026-12-04",
+          "original_value": 16600,
+          "original_units": "10^18 kg",
+          "conversion": "x 10^18 / 1.98847e30 solar masses",
+          "uncertainty": 200,
+          "status": "dynamical estimate",
+          "note": "Published mass inferred from satellite dynamics."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1038/nature10550",
+          "version": "Sicardy et al. 2011",
+          "retrieved": "2026-12-04",
+          "original_value": 1163,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 6,
+          "status": "occultation estimate",
+          "note": "Occultation radius; updated relative to the JPL compilation."
+        }
+      }
+    },
+    "haumea": {
+      "name": "Haumea",
+      "kind": "planet",
+      "mass": 2.0146142511579255e-09,
+      "radius": 5.330958230009086e-06,
+      "temperature": null,
+      "color": "#d3bdb0",
+      "catalog_key": "haumea",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+          "version": "JPL dwarf-planet table; Ragozzine & Brown 2009 [V]",
+          "retrieved": "2026-12-04",
+          "original_value": 4006,
+          "original_units": "10^18 kg",
+          "conversion": "x 10^18 / 1.98847e30 solar masses",
+          "uncertainty": 40,
+          "status": "dynamical estimate",
+          "note": "Published mass inferred from satellite dynamics."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1038/nature24051",
+          "version": "Ortiz et al. 2017",
+          "retrieved": "2026-12-04",
+          "original_value": 1595,
+          "original_units": "km",
+          "conversion": "divide by 2, then by 149597870.7 km/AU",
+          "uncertainty": 11,
+          "status": "occultation estimate",
+          "note": "Volume-equivalent diameter of a non-spherical body."
+        }
+      }
+    },
+    "makemake": {
+      "name": "Makemake",
+      "kind": "planet",
+      "mass": 1.5589875633024387e-09,
+      "radius": 4.772795205299671e-06,
+      "temperature": null,
+      "color": "#d3bdb0",
+      "catalog_key": "makemake",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+          "version": "JPL dwarf-planet table; Parker et al. 2018 [U]",
+          "retrieved": "2026-12-04",
+          "original_value": 3100,
+          "original_units": "10^18 kg",
+          "conversion": "x 10^18 / 1.98847e30 solar masses",
+          "uncertainty": null,
+          "status": "preliminary dynamical estimate",
+          "note": "Preliminary satellite-orbit result; no uncertainty quoted in the table."
+        },
+        "radius": {
+          "url": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+          "version": "JPL dwarf-planet table; Brown 2013 [T]",
+          "retrieved": "2026-12-04",
+          "original_value": 714,
+          "original_units": "km",
+          "conversion": "divide by 149597870.7 km/AU",
+          "uncertainty": 7,
+          "status": "occultation estimate",
+          "note": "Volume-equivalent mean radius."
+        }
+      }
+    },
+    "pallas": {
+      "name": "Pallas",
+      "kind": "asteroid",
+      "mass": 1.0269201949237354e-10,
+      "radius": 1.707912009739588e-06,
+      "temperature": null,
+      "color": "#b4a49b",
+      "catalog_key": "pallas",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202141781",
+          "version": "Vernazza et al. 2021, Table 1",
+          "retrieved": "2026-12-04",
+          "original_value": 204.2,
+          "original_units": "10^18 kg",
+          "conversion": "x 10^18 / 1.98847e30 solar masses",
+          "uncertainty": 2.7,
+          "status": "published mass estimate",
+          "note": "Mass estimate compiled in the survey."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202141781",
+          "version": "Vernazza et al. 2021, Table 1",
+          "retrieved": "2026-12-04",
+          "original_value": 511,
+          "original_units": "km",
+          "conversion": "divide by 2, then by 149597870.7 km/AU",
+          "uncertainty": 4,
+          "status": "shape-model estimate",
+          "note": "Published volume-equivalent diameter, not maximum extent."
+        }
+      }
+    },
+    "juno": {
+      "name": "Juno",
+      "kind": "asteroid",
+      "mass": 1.3578278777150271e-11,
+      "radius": 8.489425645280926e-07,
+      "temperature": null,
+      "color": "#b4a49b",
+      "catalog_key": "juno",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202141781",
+          "version": "Vernazza et al. 2021, Table 1",
+          "retrieved": "2026-12-04",
+          "original_value": 27.0,
+          "original_units": "10^18 kg",
+          "conversion": "x 10^18 / 1.98847e30 solar masses",
+          "uncertainty": 2.4,
+          "status": "published mass estimate",
+          "note": "Mass estimate compiled in the survey."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202141781",
+          "version": "Vernazza et al. 2021, Table 1",
+          "retrieved": "2026-12-04",
+          "original_value": 254,
+          "original_units": "km",
+          "conversion": "divide by 2, then by 149597870.7 km/AU",
+          "uncertainty": 2,
+          "status": "shape-model estimate",
+          "note": "Published volume-equivalent diameter, not maximum extent."
+        }
+      }
+    },
+    "hygiea": {
+      "name": "Hygiea",
+      "kind": "asteroid",
+      "mass": 4.3953391300849395e-11,
+      "radius": 1.4472131119711185e-06,
+      "temperature": null,
+      "color": "#b4a49b",
+      "catalog_key": "hygiea",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202141781",
+          "version": "Vernazza et al. 2021, Table 1",
+          "retrieved": "2026-12-04",
+          "original_value": 87.4,
+          "original_units": "10^18 kg",
+          "conversion": "x 10^18 / 1.98847e30 solar masses",
+          "uncertainty": 6.9,
+          "status": "published mass estimate",
+          "note": "Mass estimate compiled in the survey."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202141781",
+          "version": "Vernazza et al. 2021, Table 1",
+          "retrieved": "2026-12-04",
+          "original_value": 433,
+          "original_units": "km",
+          "conversion": "divide by 2, then by 149597870.7 km/AU",
+          "uncertainty": 8,
+          "status": "shape-model estimate",
+          "note": "Published volume-equivalent diameter, not maximum extent."
+        }
+      }
+    },
+    "psyche": {
+      "name": "Psyche",
+      "kind": "asteroid",
+      "mass": 1.1365522235688745e-11,
+      "radius": 7.453314641329317e-07,
+      "temperature": null,
+      "color": "#b4a49b",
+      "catalog_key": "psyche",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202141781",
+          "version": "Vernazza et al. 2021, Table 1",
+          "retrieved": "2026-12-04",
+          "original_value": 22.6,
+          "original_units": "10^18 kg",
+          "conversion": "x 10^18 / 1.98847e30 solar masses",
+          "uncertainty": 2.9,
+          "status": "published mass estimate",
+          "note": "Mass estimate compiled in the survey."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202141781",
+          "version": "Vernazza et al. 2021, Table 1",
+          "retrieved": "2026-12-04",
+          "original_value": 223,
+          "original_units": "km",
+          "conversion": "divide by 2, then by 149597870.7 km/AU",
+          "uncertainty": 3,
+          "status": "shape-model estimate",
+          "note": "Published volume-equivalent diameter, not maximum extent."
+        }
+      }
+    },
+    "trappist_1": {
+      "name": "TRAPPIST-1",
+      "kind": "star",
+      "mass": 0.0898,
+      "radius": 0.0005543356975066892,
+      "temperature": 2566,
+      "color": null,
+      "catalog_key": "trappist_1",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 7",
+          "retrieved": "2026-12-04",
+          "original_value": 0.0898,
+          "original_units": "solar masses",
+          "conversion": "identity",
+          "uncertainty": 0.0023,
+          "status": "published stellar estimate",
+          "note": "Adopted stellar solution."
+        },
+        "radius": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 7",
+          "retrieved": "2026-12-04",
+          "original_value": 0.1192,
+          "original_units": "solar radii",
+          "conversion": "x 695700 / 149597870.7 AU",
+          "uncertainty": 0.0013,
+          "status": "published stellar estimate",
+          "note": "Adopted stellar solution."
+        },
+        "temperature": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 7",
+          "retrieved": "2026-12-04",
+          "original_value": 2566,
+          "original_units": "K",
+          "conversion": "identity",
+          "uncertainty": 26,
+          "status": "published effective temperature",
+          "note": "Stellar effective temperature."
+        }
+      }
+    },
+    "barnards_star": {
+      "name": "Barnard’s Star",
+      "kind": "star",
+      "mass": 0.162,
+      "radius": 0.0008603364432779992,
+      "temperature": 3195,
+      "color": null,
+      "catalog_key": "barnards_star",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202451311",
+          "version": "González Hernández et al. 2024",
+          "retrieved": "2026-12-04",
+          "original_value": 0.162,
+          "original_units": "solar masses",
+          "conversion": "identity",
+          "uncertainty": 0.007,
+          "status": "published stellar estimate",
+          "note": "Adopted stellar solution."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202451311",
+          "version": "González Hernández et al. 2024",
+          "retrieved": "2026-12-04",
+          "original_value": 0.185,
+          "original_units": "solar radii",
+          "conversion": "x 695700 / 149597870.7 AU",
+          "uncertainty": 0.006,
+          "status": "published stellar estimate",
+          "note": "Adopted stellar solution."
+        },
+        "temperature": {
+          "url": "https://doi.org/10.1051/0004-6361/202451311",
+          "version": "González Hernández et al. 2024",
+          "retrieved": "2026-12-04",
+          "original_value": 3195,
+          "original_units": "K",
+          "conversion": "identity",
+          "uncertainty": 28,
+          "status": "published effective temperature",
+          "note": "Stellar effective temperature."
+        }
+      }
+    },
+    "kepler_10": {
+      "name": "Kepler-10",
+      "kind": "star",
+      "mass": 0.91,
+      "radius": 0.004952747632924698,
+      "temperature": 5708,
+      "color": null,
+      "catalog_key": "kepler_10",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202453026",
+          "version": "Bonomo et al. 2025, Table 5; adopted from Dumusque et al. 2014",
+          "retrieved": "2026-12-04",
+          "original_value": 0.91,
+          "original_units": "solar masses",
+          "conversion": "identity",
+          "uncertainty": 0.021,
+          "status": "published stellar estimate",
+          "note": "Adopted stellar solution."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202453026",
+          "version": "Bonomo et al. 2025, Table 5; adopted from Dumusque et al. 2014",
+          "retrieved": "2026-12-04",
+          "original_value": 1.065,
+          "original_units": "solar radii",
+          "conversion": "x 695700 / 149597870.7 AU",
+          "uncertainty": 0.009,
+          "status": "published stellar estimate",
+          "note": "Adopted stellar solution."
+        },
+        "temperature": {
+          "url": "https://doi.org/10.1051/0004-6361/202453026",
+          "version": "Bonomo et al. 2025, Table 5; adopted from Dumusque et al. 2014",
+          "retrieved": "2026-12-04",
+          "original_value": 5708,
+          "original_units": "K",
+          "conversion": "identity",
+          "uncertainty": 28,
+          "status": "published effective temperature",
+          "note": "Stellar effective temperature."
+        }
+      }
+    },
+    "wasp_12": {
+      "name": "WASP-12",
+      "kind": "star",
+      "mass": 1.325,
+      "radius": 0.007859289671026047,
+      "temperature": 6265,
+      "color": null,
+      "catalog_key": "wasp_12",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202348363",
+          "version": "Leonardi et al. 2024, Table 2",
+          "retrieved": "2026-12-04",
+          "original_value": 1.325,
+          "original_units": "solar masses",
+          "conversion": "identity",
+          "uncertainty": [
+            0.018,
+            0.026
+          ],
+          "status": "published stellar estimate",
+          "note": "Adopted stellar solution."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202348363",
+          "version": "Leonardi et al. 2024, Table 2",
+          "retrieved": "2026-12-04",
+          "original_value": 1.69,
+          "original_units": "solar radii",
+          "conversion": "x 695700 / 149597870.7 AU",
+          "uncertainty": [
+            0.018,
+            0.019
+          ],
+          "status": "published stellar estimate",
+          "note": "Adopted stellar solution."
+        },
+        "temperature": {
+          "url": "https://doi.org/10.1051/0004-6361/202348363",
+          "version": "Leonardi et al. 2024, Table 2",
+          "retrieved": "2026-12-04",
+          "original_value": 6265,
+          "original_units": "K",
+          "conversion": "identity",
+          "uncertainty": 50,
+          "status": "published effective temperature",
+          "note": "Stellar effective temperature."
+        }
+      }
+    },
+    "trappist_1_b": {
+      "name": "TRAPPIST-1 b",
+      "kind": "planet",
+      "mass": 4.1267943653209906e-06,
+      "radius": 4.758062107898706e-05,
+      "temperature": null,
+      "color": "#b7a69c",
+      "catalog_key": "trappist_1_b",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 1.374,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 0.069,
+          "status": "photodynamic mass estimate",
+          "note": "TTV and photodynamic fit; not a minimum mass."
+        },
+        "radius": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 1.116,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": [
+            0.012,
+            0.014
+          ],
+          "status": "photodynamic radius estimate",
+          "note": "Transit radius; not a resolved solid surface."
+        }
+      }
+    },
+    "trappist_1_c": {
+      "name": "TRAPPIST-1 c",
+      "kind": "planet",
+      "mass": 3.928564068296838e-06,
+      "radius": 4.677055674162079e-05,
+      "temperature": null,
+      "color": "#b7a69c",
+      "catalog_key": "trappist_1_c",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 1.308,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 0.056,
+          "status": "photodynamic mass estimate",
+          "note": "TTV and photodynamic fit; not a minimum mass."
+        },
+        "radius": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 1.097,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": [
+            0.012,
+            0.014
+          ],
+          "status": "photodynamic radius estimate",
+          "note": "Transit radius; not a resolved solid surface."
+        }
+      }
+    },
+    "trappist_1_d": {
+      "name": "TRAPPIST-1 d",
+      "kind": "planet",
+      "mass": 1.1653538673541078e-06,
+      "radius": 3.3596352518137824e-05,
+      "temperature": null,
+      "color": "#b7a69c",
+      "catalog_key": "trappist_1_d",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 0.388,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 0.012,
+          "status": "photodynamic mass estimate",
+          "note": "TTV and photodynamic fit; not a minimum mass."
+        },
+        "radius": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 0.788,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": [
+            0.01,
+            0.011
+          ],
+          "status": "photodynamic radius estimate",
+          "note": "Transit radius; not a resolved solid surface."
+        }
+      }
+    },
+    "trappist_1_e": {
+      "name": "TRAPPIST-1 e",
+      "kind": "planet",
+      "mass": 2.0784146294047487e-06,
+      "radius": 3.922416791457715e-05,
+      "temperature": null,
+      "color": "#b7a69c",
+      "catalog_key": "trappist_1_e",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 0.692,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 0.022,
+          "status": "photodynamic mass estimate",
+          "note": "TTV and photodynamic fit; not a minimum mass."
+        },
+        "radius": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 0.92,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": [
+            0.012,
+            0.013
+          ],
+          "status": "photodynamic radius estimate",
+          "note": "Transit radius; not a resolved solid surface."
+        }
+      }
+    },
+    "trappist_1_f": {
+      "name": "TRAPPIST-1 f",
+      "kind": "planet",
+      "mass": 3.1206254334559744e-06,
+      "radius": 4.455353855514469e-05,
+      "temperature": null,
+      "color": "#b7a69c",
+      "catalog_key": "trappist_1_f",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 1.039,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 0.031,
+          "status": "photodynamic mass estimate",
+          "note": "TTV and photodynamic fit; not a minimum mass."
+        },
+        "radius": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 1.045,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": [
+            0.013,
+            0.013
+          ],
+          "status": "photodynamic radius estimate",
+          "note": "Transit radius; not a resolved solid surface."
+        }
+      }
+    },
+    "trappist_1_g": {
+      "name": "TRAPPIST-1 g",
+      "kind": "planet",
+      "mass": 3.967609429831898e-06,
+      "radius": 4.813487562560609e-05,
+      "temperature": null,
+      "color": "#b7a69c",
+      "catalog_key": "trappist_1_g",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 1.321,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 0.038,
+          "status": "photodynamic mass estimate",
+          "note": "TTV and photodynamic fit; not a minimum mass."
+        },
+        "radius": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 1.129,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": [
+            0.013,
+            0.015
+          ],
+          "status": "photodynamic radius estimate",
+          "note": "Transit radius; not a resolved solid surface."
+        }
+      }
+    },
+    "trappist_1_h": {
+      "name": "TRAPPIST-1 h",
+      "kind": "planet",
+      "mass": 9.791375277253587e-07,
+      "radius": 3.2189398669027986e-05,
+      "temperature": null,
+      "color": "#b7a69c",
+      "catalog_key": "trappist_1_h",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 0.326,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 0.02,
+          "status": "photodynamic mass estimate",
+          "note": "TTV and photodynamic fit; not a minimum mass."
+        },
+        "radius": {
+          "url": "https://doi.org/10.3847/PSJ/ABD022",
+          "version": "Agol et al. 2021, Table 6",
+          "retrieved": "2026-12-04",
+          "original_value": 0.755,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": [
+            0.014,
+            0.014
+          ],
+          "status": "photodynamic radius estimate",
+          "note": "Transit radius; not a resolved solid surface."
+        }
+      }
+    },
+    "kepler_10_b": {
+      "name": "Kepler-10 b",
+      "kind": "planet",
+      "mass": 9.731305490276571e-06,
+      "radius": 6.267339873307435e-05,
+      "temperature": null,
+      "color": "#a8a299",
+      "catalog_key": "kepler_10_b",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202453026",
+          "version": "Bonomo et al. 2025, Table 5 (DE-MCMC)",
+          "retrieved": "2026-12-04",
+          "original_value": 3.24,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 0.32,
+          "status": "radial velocity mass estimate",
+          "note": "Transit and radial-velocity solution."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202453026",
+          "version": "Bonomo et al. 2025, Table 5 (DE-MCMC)",
+          "retrieved": "2026-12-04",
+          "original_value": 1.47,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": [
+            0.02,
+            0.03
+          ],
+          "status": "published transit radius",
+          "note": "Radius adopted from earlier transit work as documented in Table 5."
+        }
+      }
+    },
+    "kepler_10_c": {
+      "name": "Kepler-10 c",
+      "kind": "planet",
+      "mass": 3.3909394748525456e-05,
+      "radius": 0.0001004053428682926,
+      "temperature": null,
+      "color": "#a8a299",
+      "catalog_key": "kepler_10_c",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202453026",
+          "version": "Bonomo et al. 2025, Table 5 (DE-MCMC)",
+          "retrieved": "2026-12-04",
+          "original_value": 11.29,
+          "original_units": "Earth masses",
+          "conversion": "x 3.986004e14 / 1.3271244e20 solar masses",
+          "uncertainty": 1.24,
+          "status": "radial velocity mass estimate",
+          "note": "Transit and radial-velocity solution."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202453026",
+          "version": "Bonomo et al. 2025, Table 5 (DE-MCMC)",
+          "retrieved": "2026-12-04",
+          "original_value": 2.355,
+          "original_units": "Earth radii",
+          "conversion": "x 6378.1 / 149597870.7 AU",
+          "uncertainty": 0.022,
+          "status": "published transit radius",
+          "note": "Radius adopted from earlier transit work as documented in Table 5."
+        }
+      }
+    },
+    "wasp_12_b": {
+      "name": "WASP-12 b",
+      "kind": "planet",
+      "mass": 0.0014032535239349078,
+      "radius": 0.0009390626975013489,
+      "temperature": null,
+      "color": "#d39a76",
+      "catalog_key": "wasp_12_b",
+      "provenance": "catalog",
+      "sources": {
+        "mass": {
+          "url": "https://doi.org/10.1051/0004-6361/202348363",
+          "version": "Leonardi et al. 2024, Table 2",
+          "retrieved": "2026-12-04",
+          "original_value": 1.47,
+          "original_units": "Jupiter masses",
+          "conversion": "x 1.2668653e17 / 1.3271244e20 solar masses",
+          "uncertainty": [
+            0.069,
+            0.076
+          ],
+          "status": "published mass estimate",
+          "note": "Transit and radial-velocity solution."
+        },
+        "radius": {
+          "url": "https://doi.org/10.1051/0004-6361/202348363",
+          "version": "Leonardi et al. 2024, Table 2",
+          "retrieved": "2026-12-04",
+          "original_value": 1.965,
+          "original_units": "Jupiter radii",
+          "conversion": "x 71492 / 149597870.7 AU",
+          "uncertainty": [
+            0.087,
+            0.088
+          ],
+          "status": "published transit radius",
+          "note": "Uses one spherical radius; real tidal distortion is not represented."
+        }
+      }
     }
   }
 }
