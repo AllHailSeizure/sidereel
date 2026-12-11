@@ -389,7 +389,7 @@ def playback_run_label(playback, run):
     scenario = next((world['name'] for world in playback.get('worlds', [])
                      if any(member is run for member in world['runs'])),
                     playback.get('source_name') or playback.get('name') or 'Recorded world')
-    return run_label(scenario, run, playback.get('experiment'))
+    return scenario if playback.get('schema') == REEL_PLAYBACK_SCHEMA else run_label(scenario, run, playback.get('experiment'))
 
 
 class Player:
@@ -674,6 +674,24 @@ def _render(player, figure):
 
 def render(player, figure):
     from ..observatory import carriers
+    # Cache belongs to the figure, since world previews are short-lived copies.
+    reusable = (player.view == VIEW_SWEEP and not player.comparing
+                and player.selected_body is None)
+    run = player.current
+    if reusable and player.sample_index is not None:
+        run = dict(run, samples=run['samples'][:player.sample_index + 1])
+    key = (id(player.current), player.view, getattr(player, 'panel_render', False),
+           getattr(player, 'axis_limit', None), _distance_mode(player),
+           tuple(sorted(player.body_color_overrides.items())),
+           tuple(_samples_until(run, player.time)[-1]['ids'])) if reusable else None
+    previous = getattr(figure, '_playback_key', None)
+    figure._playback_key = None
+    if key is not None and key == previous and len(figure.axes) == 1:
+        retained, _, _ = figure.axes[0]._playback_artists
+        if all(body_id in retained for body_id in _plot_ids(run)):
+            _update_run(figure.axes[0], run, _shown_time(run, player.time))
+            figure._playback_key = key
+            return
     if player.sample_index is None or player.comparing or player.view == VIEW_OVERLAY:
         _render(player, figure)
     else:
@@ -682,6 +700,7 @@ def render(player, figure):
         preview.runs[player.current_index] = dict(
             player.current, samples=player.current['samples'][:player.sample_index + 1])
         _render(preview, figure)
+    figure._playback_key = key
     if player.selected_body is None or player.view == VIEW_OVERLAY:
         return
     runs = [player.current]
@@ -1019,20 +1038,23 @@ def _draw_run(axis, run, time, *, axes_values, title, limits=None, stamp=False, 
     from ..panel_visuals import PanelVisuals, body_color, body_dot
     visuals = PanelVisuals(axis, run)
     positions = {}
+    retained = {}
     bodies = _bodies(run)
     for number, body_id in enumerate(_plot_ids(run)):
         xs, ys, _times = _series(run, time, body_id)
-        if not xs:
-            continue
         body = bodies.get(body_id) or {}
         color = body.get('color') if isinstance(body.get('color'), str) and body.get('color') else _PALETTE[number % len(_PALETTE)]
         color = body_color(body_id, color, overrides, name=display_name(body_id, bodies))
         kind = body.get('kind')
-        axis.plot(xs, ys, color=color, linewidth=0.55 if kind == 'particle' else 1.35, solid_capstyle='round')
-        if body_id in _samples_until(run, time)[-1]['ids']:
+        line, = axis.plot(xs, ys, color=color, linewidth=0.55 if kind == 'particle' else 1.35, solid_capstyle='round')
+        dot = None
+        if xs and body_id in _samples_until(run, time)[-1]['ids']:
             positions[body_id] = (xs[-1], ys[-1])
-            body_dot(axis, body_id, dict(body, color=color), overrides).set_offsets([positions[body_id]])
+            dot = body_dot(axis, body_id, dict(body, color=color), overrides)
+            dot.set_offsets([positions[body_id]])
+        retained[body_id] = (line, dot)
     visuals.update(time, positions)
+    axis._playback_artists = (retained, visuals, limits)
     notes = run_notes(run)
     if notes:
         import textwrap
@@ -1053,6 +1075,28 @@ def _draw_run(axis, run, time, *, axes_values, title, limits=None, stamp=False, 
     if stamp:
         axis.text(0.5, -0.08, _duration_text(run, time), transform=axis.transAxes, ha='center', va='top',
                   color=DURATION, fontsize=11, clip_on=False, gid='duration')
+
+
+def _update_run(axis, run, time):
+    retained, visuals, limits = axis._playback_artists
+    positions = {}
+    current_ids = _samples_until(run, time)[-1]['ids']
+    for body_id, (line, dot) in retained.items():
+        xs, ys, _ = _series(run, time, body_id)
+        line.set_data(xs, ys)
+        if xs and body_id in current_ids:
+            positions[body_id] = (xs[-1], ys[-1])
+            dot.set_offsets([positions[body_id]])
+        elif dot is not None:
+            dot.set_offsets(np.empty((0, 2)))
+    visuals.run = run
+    visuals.update(time, positions)
+    if limits is None:
+        axis.relim()
+        axis.autoscale_view()
+    for text in axis.texts:
+        if text.get_gid() == 'duration':
+            text.set_text(_duration_text(run, time))
 
 
 def _style_dark(axis, *, axes_values):

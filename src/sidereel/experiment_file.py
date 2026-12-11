@@ -316,7 +316,7 @@ def build_experiment(experiment):
     return playback
 
 
-def _build_worlds(experiment, budget):
+def _world_placements(experiment):
     # Place each catalog body once with its own star. This removes both the
     # selection-dependent orbital phase and the barycentre/momentum correction.
     placements = {}
@@ -332,6 +332,11 @@ def _build_worlds(experiment, budget):
             placements.setdefault(key, replace(secondary,
                 r=tuple(np.asarray(secondary.r)-primary.r),
                 v=tuple(np.asarray(secondary.v)-primary.v)))
+    return placements
+
+
+def _build_worlds(experiment, budget):
+    placements = _world_placements(experiment)
     combined = any(_uses_combined_path(world) for _, world in experiment.worlds)
     force_verlet = not combined and any(world.collision is not None for _, world in experiment.worlds)
     shared_adaptive = experiment.adaptive or (len(experiment.worlds) > 1 and combined)
@@ -941,10 +946,10 @@ def _integrate_formation(setup, request, outside, run_index, *, observe_frame=No
     return experiment, flybys
 
 
-def _one_run(experiment, base, value, index, years, budget):
+def _one_run(experiment, base, value, index, years, budget, *, outside_index=None):
     try:
         request = budget.request(years, experiment.sample_stride)
-        record = _record_run(experiment, base, value, index, request)
+        record = _record_run(experiment, base, value, index, request, outside_index=outside_index)
         budget.retain(record)
     except ValueError as exc:
         if value is None:
@@ -953,17 +958,18 @@ def _one_run(experiment, base, value, index, years, budget):
     return record
 
 
-def _record_run(experiment, base, value, index, request):
+def _record_run(experiment, base, value, index, request, *, outside_index=None):
     combined = _uses_combined_path(experiment)
     setup = _setup_for_value(experiment, base, value)
     primary = next(body.id for body in setup.bodies if _is_catalog_primary(body))
     watch = _TrajectoryWatch(set(experiment.watch_for), primary)
+    outside_index = index if outside_index is None else outside_index
     if combined:
-        record, flybys = _formation_record(experiment, setup, request, index, watch)
+        record, flybys = _formation_record(experiment, setup, request, outside_index, watch)
     else:
-        record, flybys = _calculation_record(experiment, setup, request, index, watch)
+        record, flybys = _calculation_record(experiment, setup, request, outside_index, watch)
     if experiment.outside is not None:
-        record['outside_pulls'] = run_document(experiment.outside, index, flybys)
+        record['outside_pulls'] = run_document(experiment.outside, outside_index, flybys)
         if 'flyby' in experiment.watch_for and experiment.outside.seed is not None:
             time_start, time_end = record['time_start'], record['time_end']
             record['events'].extend(
@@ -1479,7 +1485,7 @@ def _json_chunks(document):
     yield '\n'
 
 
-def _atomic_text(path, text):
+def _atomic_text(path, text, *, before_replace=None):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
@@ -1493,6 +1499,8 @@ def _atomic_text(path, text):
                 handle.writelines(text)
             handle.flush()
             os.fsync(handle.fileno())
+        if before_replace is not None:
+            before_replace()
         os.replace(temporary, path)
     finally:
         if temporary is not None:

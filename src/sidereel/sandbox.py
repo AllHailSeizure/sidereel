@@ -30,7 +30,7 @@ def empty_sandbox():
     }
 
 
-def build_sandbox(document):
+def _sandbox_setup(document):
     _object(document, ('schema', 'dimensions', 'duration_years', 'setup', 'reels', 'composites'), 'Sandbox')
     if document['schema'] != SANDBOX_SCHEMA:
         raise ValueError(f'Expected sandbox schema {SANDBOX_SCHEMA}.')
@@ -44,7 +44,12 @@ def build_sandbox(document):
         'bodies': document['setup']['bodies'], 'physics': document['setup']['physics'], 'experiment': options,
     }
     sandbox = _decode(initial)
-    base = _initial_setup(sandbox)
+    return initial, sandbox, _initial_setup(sandbox)
+
+
+def build_sandbox(document):
+    initial, sandbox, base = _sandbox_setup(document)
+    years = sandbox.years
     reels = document['reels']
     if not isinstance(reels, list) or not reels:
         raise ValueError('A sandbox needs at least one reel.')
@@ -73,15 +78,8 @@ def build_sandbox(document):
     budget = _BuildRecordingBudget(sandbox.max_recording_mib)
     worlds = []
     for index, (name, setup, experiment, conditions) in enumerate(definitions):
-        schedule = ReelSchedule(years, conditions)
-        experiment = replace(experiment, combined_path=combined, adaptive=adaptive, force_verlet=force_verlet,
-                             reel_schedule=schedule)
-        try:
-            run = _one_run(experiment, setup, None, index, years, budget)
-        except ValueError as exc:
-            raise ValueError(f'Reel {name!r}: {exc}') from exc
-        run['conditions'] = conditions
-        worlds.append({'name': name, 'runs': [run], 'physics': _physics_report(experiment, [run])})
+        experiment = replace(experiment, combined_path=combined, adaptive=adaptive, force_verlet=force_verlet)
+        worlds.append(_record_reel(name, setup, experiment, conditions, index, budget))
     return {
         'schema': REEL_PLAYBACK_SCHEMA,
         'encoding': 'json',
@@ -92,6 +90,17 @@ def build_sandbox(document):
         'composites': composites,
         'worlds': worlds,
     }
+
+
+def _record_reel(name, setup, experiment, conditions, index, budget, *, outside_index=None):
+    schedule = ReelSchedule(experiment.years, conditions)
+    experiment = replace(experiment, reel_schedule=schedule)
+    try:
+        run = _one_run(experiment, setup, None, index, experiment.years, budget, outside_index=outside_index)
+    except ValueError as exc:
+        raise ValueError(f'Reel {name!r}: {exc}') from exc
+    run['conditions'] = conditions
+    return {'name': name, 'runs': [run], 'physics': _physics_report(experiment, [run])}
 
 
 def _expand_reel(name, conditions, initial, base):
