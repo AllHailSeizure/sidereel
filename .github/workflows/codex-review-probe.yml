@@ -1,0 +1,25 @@
+# Temporary test workflow for the codex-review label test. Never merge.
+name: Codex review probe (temporary test)
+
+on:
+  pull_request:
+    types: [opened, reopened]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number
+        required: true
+
+permissions:
+  pull-requests: write
+
+jobs:
+  probe:
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'automation-bot/codex-review-test'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post @codex review as github-actions[bot]
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+        run: gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body '@codex review'
