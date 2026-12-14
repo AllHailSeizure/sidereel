@@ -5,10 +5,10 @@ from math import dist
 from pathlib import Path
 
 from .core import YOSHIDA_NUMERICAL
-from .data import STARS
 from .experiment_file import (
     EXPERIMENT_SCHEMA, PARAMETER_UNITS, _BuildRecordingBudget, _apply_variable, _atomic_text, _catalog_setup, _decode,
-    _finite, _initial_setup, _json_chunks, _positive, _read_document, _sweep_values, _with_mass, _world_placements,
+    _finite, _initial_setup, _is_catalog_primary, _json_chunks, _positive, _read_document, _sweep_values,
+    _with_mass, _world_placements,
 )
 from .playback.player import load_playback, run_label
 from .reels import REEL_PLAYBACK_SCHEMA, validate_composites
@@ -85,7 +85,13 @@ def _trial_recipe(playback, world, run):
         if mass is None:
             raise ValueError(f'The starting mass of {body.spec.name} is missing.')
         spec = _with_mass(body.spec, mass) if mass != body.spec.mass else body.spec
-        bodies.append(replace(body, spec=spec, r=tuple(sample['r'][index]), v=tuple(sample['v'][index])))
+        r, v = tuple(sample['r'][index]), tuple(sample['v'][index])
+        if body.reference_id is not None:
+            # Samples are in the world frame; initialization adds the host state back.
+            host = rows[body.reference_id]
+            r = tuple(component - origin for component, origin in zip(r, sample['r'][host], strict=True))
+            v = tuple(component - origin for component, origin in zip(v, sample['v'][host], strict=True))
+        bodies.append(replace(body, spec=spec, r=r, v=v))
     initial = replace(initial, bodies=tuple(bodies))
     solver = run.get('solver') or {}
     years = playback.get('requested_years') or (experiment.scan.years if experiment.scan else experiment.years)
@@ -123,10 +129,11 @@ def trial_parameter(playback, source):
 def _initial_values(setup, parameter):
     if parameter == 'mass':
         return {body.id: body.spec.mass for body in setup.bodies if body.spec.mass > 0}
-    star = next(body for body in setup.bodies if body.id in STARS)
+    star = next(body for body in setup.bodies if _is_catalog_primary(body))
     attribute = 'r' if parameter == 'distance' else 'v'
     origin = getattr(star, attribute)
-    return {body.id: dist(getattr(body, attribute), origin) for body in setup.bodies if body.id != star.id}
+    return {body.id: dist(getattr(body, attribute), origin) for body in setup.bodies
+            if body.id != star.id and body.reference_id is None}
 
 
 def trial_bodies(playback, source, parameter='mass'):

@@ -2,12 +2,13 @@
 
 import json
 from math import dist
+from pathlib import Path
 
 import pytest
 
 from sidereel.experiment_file import _decode, _empty_single_world, build_experiment
 from sidereel.playback.player import load_playback
-from sidereel.reel_trials import add_trials, save_trials, trial_bodies, trial_parameter
+from sidereel.reel_trials import add_trials, save_trials, trial_bodies, trial_parameter, trial_sources
 from sidereel.sandbox import build_sandbox, empty_sandbox
 
 
@@ -162,3 +163,88 @@ def test_qt_add_trials_compares_the_new_reel_alongside_its_source(tmp_path, monk
         player.timer.stop()
         player.close()
         app.processEvents()
+
+
+@pytest.mark.parametrize('parameter', ['distance', 'speed'])
+def test_qt_add_trials_uses_the_catalogue_primary(tmp_path, monkeypatch, parameter):
+    from PyQt6.QtCore import QTimer
+    from PyQt6.QtWidgets import QApplication
+    from sidereel.playback.player_window import PlayerShell
+    from sidereel.trial_window import TrialDialog
+
+    app = QApplication.instance() or QApplication([])
+    settings = json.loads((Path(__file__).resolve().parents[1] / 'experiments/trappist-1.json').read_text(
+        encoding='utf-8'))
+    original = build_experiment(_decode(settings))
+    path = tmp_path / 'trappist-1.sidereel'
+    path.write_text(json.dumps(original), encoding='utf-8')
+    player = PlayerShell(path)
+    player.timer.stop()
+    real_exec = TrialDialog.exec
+
+    def submit(dialog):
+        dialog.parameter.setCurrentIndex(dialog.parameter.findData(parameter))
+        planet = next(i for i in range(dialog.body.count()) if dialog.body.itemData(i)[0] == 'planet_b')
+        dialog.body.setCurrentIndex(planet)
+        assert dialog.body.currentData()[1] == pytest.approx(100)
+        dialog.start.setValue(100)
+        dialog.stop.setValue(100)
+        QTimer.singleShot(0, dialog._build)
+        return real_exec(dialog)
+
+    # Exercise the target lookup directly too, so an exception from a Qt slot
+    # fails this test normally instead of being routed to Qt's exception hook.
+    try:
+        source, = trial_sources(player.player.playback)
+        assert any(body[0] == 'planet_b' for body in trial_bodies(player.player.playback, source[0], parameter))
+        monkeypatch.setattr(TrialDialog, 'exec', submit)
+        player.add_trials.click()
+        worlds = load_playback(path)['worlds']
+        before = worlds[0]['runs'][0]['samples'][0]
+        after = worlds[1]['runs'][0]['samples'][0]
+        assert after['ids'] == before['ids']
+        assert after['mass'] == before['mass']
+        for axis in ('r', 'v'):
+            for value, expected in zip(after[axis], before[axis], strict=True):
+                assert value == pytest.approx(expected)
+    finally:
+        player.timer.stop()
+        player.close()
+        app.processEvents()
+
+
+@pytest.mark.parametrize('dimensions', [2, 3])
+def test_save_moon_mass_trials_keeps_the_recorded_host_relative_state(tmp_path, dimensions):
+    settings = _empty_single_world()
+    settings['dimensions'] = dimensions
+    expected_r, expected_v = [0.002, 0.0], [0.0, 4.3]
+    if dimensions == 3:
+        expected_r.append(.0002)
+        expected_v.append(.1)
+    settings['bodies'] = ['sun', 'jupiter', dict(
+        id='icy_moon', catalog='enceladus', reference_id='jupiter', r=expected_r, v=expected_v)]
+    settings['experiment']['fixed_duration'] = {'years': .003}
+    original = build_experiment(_decode(settings))
+    path = tmp_path / 'enceladus.sidereel'
+    path.write_text(json.dumps(original), encoding='utf-8')
+    playback = load_playback(path)
+    (source, _), = trial_sources(playback)
+    for parameter in ('distance', 'speed'):
+        assert 'icy_moon' not in {body_id for body_id, _, _ in trial_bodies(playback, source, parameter)}
+
+    _, child = save_trials(path, source, 'Moon mass', 'icy_moon', 110, 110, 1)
+    save_trials(path, (child, 0), 'Repeat moon mass', 'icy_moon', 120, 120, 1)
+    worlds = load_playback(path)['worlds']
+    baseline = worlds[0]['runs'][0]['samples'][0]
+    assert baseline == original['runs'][0]['samples'][0]
+    moon, host = (baseline['ids'].index(key) for key in ('icy_moon', 'jupiter'))
+    for axis, expected in (('r', expected_r), ('v', expected_v)):
+        relative = [a - b for a, b in zip(baseline[axis][moon], baseline[axis][host], strict=True)]
+        assert relative == pytest.approx(expected)
+    for world, factor in zip(worlds[1:], (1.1, 1.2), strict=True):
+        sample = world['runs'][0]['samples'][0]
+        assert sample['ids'] == baseline['ids']
+        assert sample['mass'][moon] == pytest.approx(baseline['mass'][moon] * factor)
+        for axis in ('r', 'v'):
+            for value, expected in zip(sample[axis], baseline[axis], strict=True):
+                assert value == pytest.approx(expected)
