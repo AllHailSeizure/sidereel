@@ -651,7 +651,8 @@ def _render(player, figure):
     axis = figure.add_subplot(1, 1, 1)
     _draw_run(axis, player.current, _shown_time(player.current, player.time), axes_values=_distance_mode(player) != 'off',
               title=playback_run_label(player.playback, player.current), stamp=not getattr(player, 'panel_render', False),
-              limits=getattr(player, 'axis_limit', None), overrides=player.body_color_overrides)
+              limits=getattr(player, 'axis_limit', None), overrides=player.body_color_overrides,
+              center=getattr(player, 'center_body', None))
     if getattr(player, 'panel_render', False):
         figure.subplots_adjust(left=0.12, right=0.96, top=0.94, bottom=0.24)
         axis.set_title('')
@@ -663,8 +664,9 @@ def _render(player, figure):
         else:
             axis.grid(False)
         if grid:
-            axis.set_xlabel('x (AU)', color=MUTED)
-            axis.set_ylabel('y (AU)', color=MUTED)
+            prefix = 'Planet-relative ' if getattr(player, 'center_body', None) else ''
+            axis.set_xlabel(f'{prefix}x (AU)', color=MUTED)
+            axis.set_ylabel(f'{prefix}y (AU)', color=MUTED)
         else:
             axis.set_xticks([])
             axis.set_yticks([])
@@ -681,7 +683,7 @@ def render(player, figure):
     if reusable and player.sample_index is not None:
         run = dict(run, samples=run['samples'][:player.sample_index + 1])
     key = (id(player.current), player.view, getattr(player, 'panel_render', False),
-           getattr(player, 'axis_limit', None), _distance_mode(player),
+           getattr(player, 'axis_limit', None), getattr(player, 'center_body', None), _distance_mode(player),
            tuple(sorted(player.body_color_overrides.items())),
            tuple(_samples_until(run, player.time)[-1]['ids'])) if reusable else None
     previous = getattr(figure, '_playback_key', None)
@@ -689,7 +691,8 @@ def render(player, figure):
     if key is not None and key == previous and len(figure.axes) == 1:
         retained, _, _ = figure.axes[0]._playback_artists
         if all(body_id in retained for body_id in _plot_ids(run)):
-            _update_run(figure.axes[0], run, _shown_time(run, player.time))
+            _update_run(figure.axes[0], run, _shown_time(run, player.time),
+                        center=getattr(player, 'center_body', None))
             figure._playback_key = key
             return
     if player.sample_index is None or player.comparing or player.view == VIEW_OVERLAY:
@@ -712,7 +715,7 @@ def render(player, figure):
         sample = samples[-1]
         if run is player.current and player.sample_index is not None and not player.comparing:
             sample = run['samples'][player.sample_index]
-        points = _projected(sample, _bodies(run))
+        points = _projected(sample, _bodies(run), getattr(player, 'center_body', None))
         selected = set(carriers(run, sample, player.selected_body)) | {player.selected_body}
         indices = [j for j, key in enumerate(sample['ids']) if key in selected]
         if indices:
@@ -1032,7 +1035,7 @@ def _draw_pair(axes, run, time, caption, overrides=None):
                    color=GOLD, fontsize=12, clip_on=False)
 
 
-def _draw_run(axis, run, time, *, axes_values, title, limits=None, stamp=False, overrides=None):
+def _draw_run(axis, run, time, *, axes_values, title, limits=None, stamp=False, overrides=None, center=None):
     _style_dark(axis, axes_values=axes_values)
     axis.set_aspect('equal', adjustable='box' if limits is not None else 'datalim')
     from ..panel_visuals import PanelVisuals, body_color, body_dot
@@ -1041,7 +1044,7 @@ def _draw_run(axis, run, time, *, axes_values, title, limits=None, stamp=False, 
     retained = {}
     bodies = _bodies(run)
     for number, body_id in enumerate(_plot_ids(run)):
-        xs, ys, _times = _series(run, time, body_id)
+        xs, ys, _times = _series(run, time, body_id, center=center)
         body = bodies.get(body_id) or {}
         color = body.get('color') if isinstance(body.get('color'), str) and body.get('color') else _PALETTE[number % len(_PALETTE)]
         color = body_color(body_id, color, overrides, name=display_name(body_id, bodies))
@@ -1077,12 +1080,12 @@ def _draw_run(axis, run, time, *, axes_values, title, limits=None, stamp=False, 
                   color=DURATION, fontsize=11, clip_on=False, gid='duration')
 
 
-def _update_run(axis, run, time):
+def _update_run(axis, run, time, *, center=None):
     retained, visuals, limits = axis._playback_artists
     positions = {}
     current_ids = _samples_until(run, time)[-1]['ids']
     for body_id, (line, dot) in retained.items():
-        xs, ys, _ = _series(run, time, body_id)
+        xs, ys, _ = _series(run, time, body_id, center=center)
         line.set_data(xs, ys)
         if xs and body_id in current_ids:
             positions[body_id] = (xs[-1], ys[-1])
@@ -1157,15 +1160,15 @@ def _samples_until(run, time):
     return chosen or run['samples'][:1]
 
 
-def _series(run, time, body_id):
+def _series(run, time, body_id, *, center=None):
     xs, ys, times = [], [], []
     bodies = _bodies(run)
     for sample in _samples_until(run, time):
-        if body_id not in sample['ids']:
+        if body_id not in sample['ids'] or (center is not None and center not in sample['ids']):
             if xs:
                 break
             continue
-        rows = _projected(sample, bodies)
+        rows = _projected(sample, bodies, center)
         point = rows[list(sample['ids']).index(body_id)]
         xs.append(float(point[0]))
         ys.append(float(point[1]))
@@ -1194,8 +1197,10 @@ def _scalar(run, time, body_id, kind):
     return times, values
 
 
-def _projected(sample, bodies):
-    """Horizontal plane. A third component is not drawn."""
+def _projected(sample, bodies, center=None):
+    """Horizontal plane, optionally translated by a recorded body position."""
+    if center in sample['ids']:
+        return _relative_positions(sample, sample['ids'].index(center))[:, :2]
     lost_star = (
         any(body.get('kind') == 'star' for body in bodies.values())
         and not any(bodies.get(body_id, {}).get('kind') == 'star' for body_id in sample['ids'])

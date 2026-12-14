@@ -1,0 +1,224 @@
+{
+  "schema": "sidereel-experiment-v1",
+  "dimensions": 2,
+  "worlds": [
+    {
+      "name": "Near miss",
+      "bodies": [
+        "sun",
+        {
+          "id": "neptune_analogue",
+          "name": "Neptune analogue",
+          "kind": "planet",
+          "mass": 5.1514e-05,
+          "radius": 0.00016459,
+          "r": [
+            30.07,
+            0
+          ],
+          "v": [
+            0,
+            1.145836636857255
+          ],
+          "color": "#5f91e1"
+        },
+        {
+          "id": "incoming_a",
+          "name": "Visitor A",
+          "kind": "asteroid",
+          "mass": 7e-09,
+          "radius": 8e-06,
+          "r": [
+            30.10503118522835,
+            1.5889667490884136e-05
+          ],
+          "v": [
+            -0.4334300427518821,
+            1.240435090236523
+          ],
+          "color": "#ffcf77"
+        }
+      ],
+      "physics": {
+        "collision": null,
+        "tides": null,
+        "gas_dust_drag": null
+      }
+    },
+    {
+      "name": "Collision",
+      "bodies": [
+        "sun",
+        {
+          "id": "neptune_contact",
+          "name": "Neptune analogue",
+          "kind": "planet",
+          "mass": 5.1514e-05,
+          "radius": 0.003,
+          "r": [
+            30.07,
+            0
+          ],
+          "v": [
+            0,
+            1.145836636857255
+          ],
+          "color": "#5f91e1"
+        },
+        {
+          "id": "incoming_a",
+          "name": "Visitor A",
+          "kind": "asteroid",
+          "mass": 7e-09,
+          "radius": 8e-06,
+          "r": [
+            30.10503118522835,
+            1.5889667490884136e-05
+          ],
+          "v": [
+            -0.4334300427518821,
+            1.240435090236523
+          ],
+          "color": "#ffcf77"
+        }
+      ],
+      "physics": {
+        "collision": "stop_on_contact",
+        "tides": null,
+        "gas_dust_drag": null
+      }
+    },
+    {
+      "name": "Temporary capture",
+      "bodies": [
+        "sun",
+        {
+          "id": "neptune_analogue",
+          "name": "Neptune analogue",
+          "kind": "planet",
+          "mass": 5.1514e-05,
+          "radius": 0.00016459,
+          "r": [
+            30.07,
+            0
+          ],
+          "v": [
+            0,
+            1.145836636857255
+          ],
+          "color": "#5f91e1"
+        },
+        {
+          "id": "incoming_a",
+          "name": "Visitor A",
+          "kind": "asteroid",
+          "mass": 7e-09,
+          "radius": 8e-06,
+          "r": [
+            30.10503118522835,
+            1.5889667490884136e-05
+          ],
+          "v": [
+            -0.4334300427518821,
+            1.240435090236523
+          ],
+          "color": "#ffcf77"
+        },
+        {
+          "id": "temporary_b",
+          "name": "Visitor B",
+          "kind": "asteroid",
+          "mass": 1.05e-08,
+          "radius": 8e-06,
+          "r": [
+            30.104968814771652,
+            -1.5889667490884136e-05
+          ],
+          "v": [
+            -0.36277600356172285,
+            1.1865497417315543
+          ],
+          "color": "#b2b2c9"
+        }
+      ],
+      "physics": {
+        "collision": null,
+        "tides": null,
+        "gas_dust_drag": null
+      }
+    },
+    {
+      "name": "Lasting capture",
+      "bodies": [
+        "sun",
+        {
+          "id": "neptune_analogue",
+          "name": "Neptune analogue",
+          "kind": "planet",
+          "mass": 5.1514e-05,
+          "radius": 0.00016459,
+          "r": [
+            30.07,
+            0
+          ],
+          "v": [
+            0,
+            1.145836636857255
+          ],
+          "color": "#5f91e1"
+        },
+        {
+          "id": "incoming_a",
+          "name": "Visitor A",
+          "kind": "asteroid",
+          "mass": 7e-09,
+          "radius": 8e-06,
+          "r": [
+            30.10503118522835,
+            1.5889667490884136e-05
+          ],
+          "v": [
+            -0.4334300427518821,
+            1.240435090236523
+          ],
+          "color": "#ffcf77"
+        },
+        {
+          "id": "incoming_b",
+          "name": "Visitor B",
+          "kind": "asteroid",
+          "mass": 7e-09,
+          "radius": 8e-06,
+          "r": [
+            30.104968814771652,
+            -1.5889667490884136e-05
+          ],
+          "v": [
+            -0.393089661800751,
+            1.1612626347857533
+          ],
+          "color": "#b2b2c9"
+        }
+      ],
+      "physics": {
+        "collision": null,
+        "tides": null,
+        "gas_dust_drag": null
+      }
+    }
+  ],
+  "experiment": {
+    "independent_variable": null,
+    "fixed_duration": {
+      "years": 3.2
+    },
+    "open_scan": null,
+    "watch_for": [
+      "capture",
+      "collision",
+      "escape"
+    ],
+    "adaptive": true,
+    "sample_stride": 4
+  }
+}

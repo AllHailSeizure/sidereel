@@ -97,3 +97,27 @@ def test_unlisted_body_appearing_after_sample_jump_rebuilds():
     render(state, figure)
     assert figure.axes[0] is not axis
     assert any(dot.get_gid() == 'body:new' for dot in figure.axes[0].collections)
+
+
+def test_planet_closeup_reuses_artists_in_the_planets_frame():
+    state = player()
+    original = copy.deepcopy(state.current['samples'])
+    state.seek(1)
+    figure = Figure()
+    render(state, figure)
+    original_axis = figure.axes[0]
+    state.center_body = 'Jupiter'
+    state.axis_limit = 0.05
+    render(state, figure)
+    centered = figure.axes[0]
+    assert centered is not original_axis
+    assert centered.get_xlim() == (-0.05, 0.05)
+    retained, _, _ = centered._playback_artists
+    planet_trail = retained['Jupiter'][0]
+    np.testing.assert_array_equal(planet_trail.get_xydata(), [[0, 0], [0, 0]])
+    assert any(np.any(line.get_xydata()) for key, (line, _) in retained.items() if key != 'Jupiter')
+    state.seek(0)
+    render(state, figure)
+    assert figure.axes[0] is centered
+    np.testing.assert_array_equal(planet_trail.get_xydata(), [[0, 0]])
+    assert state.current['samples'] == original
