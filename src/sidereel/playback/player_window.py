@@ -24,7 +24,7 @@ from ..branding import STYLE, app_icon, apply_branding, create_splash
 from ..display_names import display_name
 from ..icons import ICON_SIZE, SCALE_ICONS, icon_button_size, panel_icon
 from .player import (
-    INNER_LIMIT_AU, OUTER_LIMIT_AU, OBSERVABLE_LABELS, OBSERVABLES, VIEW_CHOICES, VIEW_OVERLAY, Player,
+    INNER_LIMIT_AU, OUTER_LIMIT_AU, OBSERVABLE_LABELS, OBSERVABLES, VIEW_CHOICES, VIEW_OVERLAY, VIEW_SWEEP, Player, _samples_until,
     export_overlay_csv, export_overlay_png, export_overlay_svg, export_split_gif, export_split_png,
     load_playback, render, run_caption, run_label, run_notes,
 )
@@ -114,6 +114,13 @@ def launch(arguments):
     return application.exec()
 
 
+def _sole_planet(run):
+    initial = run['samples'][0]['ids']
+    planets = [body['id'] for body in run.get('bodies', ())
+               if body.get('kind') == 'planet' and body['id'] in initial]
+    return planets[0] if len(planets) == 1 else None
+
+
 class PlayerShell(QMainWindow):
     """Playback chooser or the player for one recording."""
 
@@ -186,6 +193,10 @@ class PlayerShell(QMainWindow):
             self.distance_group.addAction(action)
             action.triggered.connect(lambda checked, value=mode: self._distance_changed(value))
             self.distance_actions[mode] = action
+        self.planet_closeup = view.addAction('Planet close-up (±0.05 AU)')
+        self.planet_closeup.setCheckable(True)
+        self.planet_closeup.setEnabled(False)
+        self.planet_closeup.toggled.connect(lambda _checked: self._redraw())
         view.addAction('View settings...', self._show_settings)
         self.menus['Help'].addAction('About Sidereel', lambda: QMessageBox.about(
             self, 'About Sidereel', 'Sidereel replays recorded orbital experiments without calculating them.'))
@@ -565,6 +576,10 @@ class PlayerShell(QMainWindow):
         self._rebuild_body_colors()
         self.worlds = player.sequences if player.sandbox else entries
         self.player.runs = self.worlds[0]['runs']
+        self.planet_closeup.blockSignals(True)
+        self.planet_closeup.setChecked(False)
+        self.planet_closeup.blockSignals(False)
+        self.planet_closeup.setEnabled(any(_sole_planet(run) for world in self.worlds for run in world['runs']))
         if not player.sandbox:
             self.player.playback['worlds'] = self.worlds
         self.list_action.setText('Reel List' if player.sandbox else 'World list')
@@ -890,6 +905,11 @@ class PlayerShell(QMainWindow):
             preview.sample_index = self.player.sample_index if preview.current is self.player.current else None
             scale_slot = self.focused_slot if self.world_mode == 'full' else slot
             preview.axis_limit = {'fit': None, 'inner': INNER_LIMIT_AU, 'outer': OUTER_LIMIT_AU}[self.panel_scales[scale_slot]]
+            if self.planet_closeup.isChecked() and preview.view == VIEW_SWEEP:
+                host = _sole_planet(preview.current)
+                if host in _samples_until(preview.current, preview.time)[-1]['ids']:
+                    preview.center_body = host
+                    preview.axis_limit = 0.05
             preview.distance_mode = self.distance_mode
             preview.panel_render = True
             if self.world_mode != 'full' or index != self.full_world:

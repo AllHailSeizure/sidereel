@@ -114,6 +114,7 @@ The preset files in the source checkout are one controlled variable each, and th
 | `experiments/binary-star-merger.json` | One run, no swept variable, published head-on window |
 | `experiments/flyby-worlds.json` | Custom visitor mass from 50% to 150%; compare base, tides, gas drag, and Saturn. Non-menu example; [format and frame](docs/worlds.md) |
 | `experiments/capture-flyby.json` | Approach speed from 0.5 to 2 AU per Julian year, step 0.5. An example, not a menu preset. It can show a temporary flyby |
+| `experiments/asteroid-capture.json` | Matched near miss, collision, temporary binding, and 46-orbit capture. [Build and watch](docs/asteroid-capture.md). |
 
 Sun–Jupiter ring places 32 mass-zero rocks evenly around the Sun at 3.2 AU (seed 7). Rotating view keeps the Sun–Jupiter direction fixed. Hollow L4 and L5 marks are geometric guides, not rocks. Select a rock to read its separation from Jupiter and how long the drawn trail is. Matched no-Jupiter run uses the same rock starting vectors. Collision mode is none, and a halt or a shorter run is labeled as incomplete.
 
