@@ -1,0 +1,16 @@
+name: Update PRs test
+
+on:
+  push:
+    branches: [automation-bot/upd-base]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  update-prs:
+    uses: AllHailSeizure/.github/.github/workflows/update-prs.yml@automation-bot/update-prs
+    with:
+      source_ref: automation-bot/update-prs
