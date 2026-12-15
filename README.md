@@ -19,11 +19,13 @@ One year of the Sun, Earth, and Jupiter, rendered by `sidereel-cli`.
 - Add a catalog or custom body while a run is paused. Drop it in the scene, drag the velocity arrow, then confirm. The clock and the other bodies stay put. Reset returns to the starting setup.
 - A CLI that integrates the system and writes a PNG. No display required.
 - Save the initial setup, or save the current state as a new setup. Calculate a recording, then play the samples. Playback speed does not recalculate the motion.
-- Optional perfect merge for nonstellar contact. Point tracers are absorbed with no mass feedback. Contact with a star halts. The default still halts on a close encounter and does not merge.
+- Optional perfect merge for nonstellar contact. Point tracers are absorbed with no mass feedback. In perfect-merge mode, stellar contact is logged as unmodeled and does not produce a remnant. The default still halts on an unresolved close encounter and does not merge.
 - Optional tidal dissipation on close passes of massive bodies. It is off unless the experiment turns it on, so a tide-free run is unchanged.
 - Optional outside pulls for very wide orbits: a linear galactic tide from the solar neighborhood, and optional seeded stellar flybys. Off unless the experiment file turns the module on.
 - An isolated planet holds its period to a relative 1e-7. At 1 AU, solar gravity sits about 30 ppm above JPL's GM, inside a 1e-4 bound.
 - A late-stage formation prototype that follows rocky embryos, records which parcels built each body, and compares two runs from one checkpoint.
+
+See [model validation and limits](docs/model-validation.md) for the 3D angular-momentum benchmark and what the checks do not establish.
 
 ## Prerequisites and installation
 
