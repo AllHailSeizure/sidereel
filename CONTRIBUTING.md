@@ -25,7 +25,7 @@ Merging to `master` requires these four checks:
 
 Pull requests must be up to date with `master`. A pull request labelled `automerge` that falls behind is updated by the automerge workflow, which then reruns CI on the new head before it merges. History stays linear. Force-pushes are blocked, and the default branch cannot be deleted. Repository admins can bypass the ruleset.
 
-Adding the `codex-review` label to a pull request asks Codex to review it. The label is removed afterwards, so add it again to ask for a re-review. Pull requests without the label are not reviewed this way.
+Adding the `review` label to a pull request asks Codex to review it. The label is removed afterwards, so add it again to ask for a re-review. Pull requests without the label are not reviewed this way.
 
 A `Wheel` job builds the sdist and wheel and smoke-tests `sidereel-cli`. It is separate from the four checks above.
 
