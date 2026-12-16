@@ -218,6 +218,38 @@ def build_system(setup):
         system.validate_step()
     return prepared
 
+def resize_body(prepared, body_id, radius):
+    """Change a live body's positive radius (AU) at a step boundary.
+
+    Keep mass, velocities, spin angular momentum and dimensionless structure
+    coefficients fixed. At fixed mass the spin moments scale as radius squared.
+    This does not schedule the change, record a lifecycle stage, or resolve
+    contact if the new surface engulfs another body.
+    """
+    if not math.isfinite(radius) or radius <= 0:
+        raise ValueError('The new radius must be positive finite AU.')
+    if body_id not in prepared.body_ids:
+        raise ValueError(f'Cannot resize missing body: {body_id}.')
+    index = prepared.body_ids.index(body_id)
+    spec = prepared.body_specs[index]
+    if spec.radius is None or spec.radius <= 0:
+        raise ValueError('Resizing requires an existing positive radius.')
+    specs = prepared.body_specs[:index] + (replace(spec, radius=float(radius)),) + prepared.body_specs[index+1:]
+    old = prepared.system
+    system = old.with_state(old.r.copy(), old.v.copy(), old.time, masses=old.masses.copy())
+    if old.detail is not None:
+        detail = old.detail.copy()
+        ratio = float(radius) / spec.radius
+        scale = ratio * ratio
+        if not math.isfinite(scale) or scale <= 0:
+            raise ValueError('The radius change cannot be represented by finite positive spin moments.')
+        detail.radius[index] = radius
+        detail.inertia_a[index] *= scale
+        detail.inertia_c[index] *= scale
+        system.detail = detail
+    return replace(prepared, system=system, body_specs=specs)
+
+
 def insert_body(prepared, body):
     from .body_detail import INSERT_UNSUPPORTED
     if prepared.system.detail is not None:

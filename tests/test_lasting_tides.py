@@ -179,3 +179,48 @@ def _axis(system, mu):
     distance = float(np.linalg.norm(rel))
     energy = 0.5 * float(np.dot(vel, vel)) - mu / distance
     return -mu / (2.0 * energy)
+
+
+def test_live_resize_updates_both_tides_without_restarting_spin():
+    from sidereel.initialization import resize_body
+
+    prepared = _aligned_moon()
+    old = prepared.system
+    old_radius = prepared.body_specs[0].radius
+    expanded = resize_body(prepared, 'earth', 2 * old_radius)
+    new = expanded.system
+    assert expanded.setup is prepared.setup
+    assert prepared.body_specs[0].radius == old.detail.radius[0] == old_radius
+    assert expanded.body_specs[0].radius == new.detail.radius[0] == 2 * old_radius
+    np.testing.assert_array_equal(new.masses, old.masses)
+    np.testing.assert_array_equal(new.r, old.r)
+    np.testing.assert_array_equal(new.v, old.v)
+    np.testing.assert_array_equal(new.detail.angular_momentum, old.detail.angular_momentum)
+    np.testing.assert_allclose(new.detail.omega(0), old.detail.omega(0) / 4)
+    # Compare at equal spin to isolate the radius-to-the-fifth force factor.
+    new.detail.angular_momentum[0] *= 4
+    np.testing.assert_allclose(ctl_acceleration(new, new.detail),
+                               32 * ctl_acceleration(old, old.detail), atol=0)
+    np.testing.assert_allclose(ctl_torque(new, new.detail), 32 * ctl_torque(old, old.detail), atol=0)
+
+    for state in (prepared, expanded):
+        state = replace(state, setup=replace(state.setup, tides=TidalPolicy(enabled=True, reach=3.0)))
+        # Neither sphere intersects at pericentre. The pass is inside the
+        # expanded body's tidal reach but outside the original body's reach.
+        offset = 4 * old_radius
+        half = 0.2 * old_radius
+        start_r = np.array([[0., 0., 0.], [offset, -half, 0.]])
+        start_v = np.array([[0., 0., 0.], [0., 1., 0.]])
+        state.system.r[:] = [[0., 0., 0.], [offset, half, 0.]]
+        state.system.v[:] = start_v
+        result = dissipate_close_passes(state, start_r, start_v)
+        assert bool(result.events) == (state.system is new)
+
+
+@pytest.mark.parametrize('radius', [0, -1, np.nan, np.inf])
+def test_live_resize_rejects_invalid_radius(radius):
+    from sidereel.initialization import resize_body
+
+    prepared = _aligned_moon()
+    with pytest.raises(ValueError, match='positive finite'):
+        resize_body(prepared, 'earth', radius)
