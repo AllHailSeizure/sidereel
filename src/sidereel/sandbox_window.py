@@ -16,7 +16,7 @@ from .branding import STYLE, asset_bytes
 from .data import CATALOG, PLANETS, STARS
 from .experiment_file import COLLISION_MODES, _atomic_text, _json_chunks
 from .reels import DAYS_PER_YEAR
-from .sandbox import build_sandbox, empty_sandbox
+from .sandbox import build_sandbox, empty_sandbox, validate_sandbox_sweeps
 PHYSICS_LABELS = {
     'collision': 'Collisions',
     'tides': 'Tides',
@@ -255,6 +255,12 @@ class SandboxDialog(QDialog):
             self._fill_conditions()
 
     def _build(self):
+        try:
+            validate_sandbox_sweeps(self.document)
+        except ValueError as exc:
+            self.status.setText(str(exc))
+            return
+        self.status.clear()
         source, _ = QFileDialog.getSaveFileName(self, 'Save Sandbox Recording', 'sandbox.sidereel', 'Sidereel (*.sidereel)')
         if not source:
             return

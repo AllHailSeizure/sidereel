@@ -259,3 +259,33 @@ def test_qt_build_pin_and_save_composite(qt_app, tmp_path, monkeypatch):
 def qt_app():
     from PyQt6.QtWidgets import QApplication
     return QApplication.instance() or QApplication([])
+
+
+def test_qt_over_limit_sweeps_do_not_open_save_dialog(qt_app, monkeypatch):
+    from PyQt6.QtWidgets import QFileDialog, QPushButton
+
+    from sidereel.sandbox_window import SandboxDialog
+
+    save_requests = []
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName',
+                        lambda *_: (save_requests.append(True) or '', ''))
+    author = SandboxDialog()
+    try:
+        conditions = [_sweep(10, 100, True), dict(_sweep(10, 110, False), body='sun')]
+        author.document['reels'].append(_reel('Two sweeps', *conditions))
+        build = next(button for button in author.findChildren(QPushButton)
+                     if button.text() == 'Build and Open…')
+        build.click()
+        assert not save_requests
+        assert "Two sweeps" in author.status.text()
+        assert '110' in author.status.text() and '100' in author.status.text()
+        assert author._builder is None
+        with pytest.raises(ValueError, match='110.*100'):
+            build_sandbox(author.document)
+
+        conditions[1]['stop'] = 100
+        build.click()
+        assert save_requests == [True]
+        assert not author.status.text()
+    finally:
+        author.close()

@@ -103,6 +103,32 @@ def _record_reel(name, setup, experiment, conditions, index, budget, *, outside_
     return {'name': name, 'runs': [run], 'physics': _physics_report(experiment, [run])}
 
 
+def _sweep_condition_values(condition):
+    _object(condition, ('kind', 'body', 'start', 'stop', 'step', 'composite'), 'Sweep condition')
+    if type(condition['composite']) is not bool:
+        raise ValueError('The sweep composite setting must be true or false.')
+    return _sweep_values(
+        _finite(condition['start'], 'Sweep start'), _finite(condition['stop'], 'Sweep stop'),
+        _finite(condition['step'], 'Sweep step'))
+
+
+def _check_sweep_size(sweeps):
+    count = prod(map(len, sweeps))
+    if count > _MAX_RUNS:
+        raise ValueError(f'The combined sweeps produce {count} variants; the limit is {_MAX_RUNS}. '
+                         'Narrow a range or use a wider increment.')
+
+
+def validate_sandbox_sweeps(document):
+    """Check authored sweep ranges before choosing where to save a recording."""
+    for reel in document['reels']:
+        try:
+            _check_sweep_size(_sweep_condition_values(condition)
+                              for condition in reel['conditions'] if condition['kind'] == 'sweep')
+        except ValueError as exc:
+            raise ValueError(f"Reel {reel['name']!r}: {exc}") from exc
+
+
 def _expand_reel(name, conditions, initial, base):
     if not isinstance(conditions, list):
         raise ValueError('Conditions must be a list.')
@@ -122,17 +148,11 @@ def _expand_reel(name, conditions, initial, base):
         elif kind == 'mass_ramp':
             _object(condition, ('kind', 'body', 'start_years', 'end_years', 'percent'), 'Gradual mass change')
         elif kind == 'sweep':
-            _object(condition, ('kind', 'body', 'start', 'stop', 'step', 'composite'), 'Sweep condition')
-            if type(condition['composite']) is not bool:
-                raise ValueError('The sweep composite setting must be true or false.')
-            sweeps.append(_sweep_values(
-                _finite(condition['start'], 'Sweep start'), _finite(condition['stop'], 'Sweep stop'),
-                _finite(condition['step'], 'Sweep step')))
+            sweeps.append(_sweep_condition_values(condition))
         else:
             raise ValueError(f'Unknown reel condition {kind!r}.')
     experiment = _decode(dict(initial, physics=physics))
-    if prod(map(len, sweeps)) > _MAX_RUNS:
-        raise ValueError(f'The combined sweeps exceed {_MAX_RUNS} reels.')
+    _check_sweep_size(sweeps)
     groups, members = {}, []
     for values in product(*sweeps):
         remaining = iter(values)
