@@ -26,6 +26,11 @@ PHYSICS_LABELS = {
     'body_detail': 'Body Detail',
     'lasting_tides': 'Lasting Tides',
 }
+STARTER_CATALOGS = (
+    ('Sun and Earth', ('sun', 'earth')),
+    ('Inner Planets', ('sun', 'mercury', 'venus', 'earth', 'mars')),
+    ('Gas Giants', ('sun', 'jupiter', 'saturn')),
+)
 CONDITION_LABELS = {
     'mass': 'Adjust Mass',
     'sweep': 'Sweep Mass',
@@ -102,6 +107,18 @@ class SandboxDialog(QDialog):
     def _setup_tab(self):
         page = QWidget()
         form = QFormLayout(page)
+        self.starter = QComboBox()
+        self.starter.setAccessibleName('Starter Setup')
+        for name, keys in STARTER_CATALOGS:
+            names = ', '.join(CATALOG[key].name for key in keys)
+            self.starter.addItem(f'{name} ({names})', keys)
+        apply = QPushButton('Replace Catalog Bodies')
+        apply.setToolTip('Use this starter’s catalog bodies; keep custom bodies and other settings.')
+        apply.clicked.connect(self._apply_starter)
+        starters = QHBoxLayout()
+        starters.addWidget(self.starter, 1)
+        starters.addWidget(apply)
+        form.addRow('Starter Setup', starters)
         self.duration = _number(0.000001, 1e9, 365.25, suffix=' days')
         form.addRow('Sandbox Duration', self.duration)
         self.dimensions = QComboBox()
@@ -175,6 +192,26 @@ class SandboxDialog(QDialog):
             controls.addWidget(button)
         form.addRow(controls)
         self.tabs.addTab(page, 'Reels')
+
+    def _apply_starter(self):
+        catalog = self.starter.currentData()
+        custom = self.document['setup']['bodies']['new'] or []
+        retained = {*catalog, *(body['id'] for body in custom)}
+        targets = {
+            condition['body'] for reel in self.document['reels'] for condition in reel['conditions']
+            if 'body' in condition
+        }
+        targets.update(body['reference_id'] for body in custom if body.get('reference_id'))
+        missing = sorted(targets - retained)
+        if missing:
+            names = ', '.join(CATALOG[key].name if key in CATALOG else key for key in missing)
+            self.status.setText(f'This starter would remove bodies still in use: {names}. '
+                                'Change those reel conditions or custom body references first.')
+            return
+        self.bodies.clear()
+        for key in catalog:
+            self._append_body(key)
+        self.status.clear()
 
     def _add_body(self):
         key = self.catalog.currentData()

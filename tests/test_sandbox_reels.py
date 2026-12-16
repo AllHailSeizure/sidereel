@@ -313,3 +313,52 @@ def test_qt_guided_custom_body_validates_and_builds(qt_app, tmp_path, monkeypatc
         assert [a - b for a, b in zip(start['r'][visitor], start['r'][star])] == pytest.approx(position)
         assert [a - b for a, b in zip(start['v'][visitor], start['v'][star])] == pytest.approx(velocity)
         assert start['mass'][visitor] == pytest.approx(mass, abs=1e-15)
+
+
+def test_qt_starter_preserves_custom_setup_and_cannot_orphan_a_reel(qt_app, tmp_path, monkeypatch):
+    from PyQt6.QtCore import QTimer, Qt
+    from PyQt6.QtWidgets import QDialog, QFileDialog, QPushButton
+    from sidereel.sandbox_window import SandboxDialog
+
+    author = SandboxDialog()
+    path = tmp_path / 'starter.sidereel'
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', lambda *_: (str(path), ''))
+    author.duration.setValue(1.5)
+    custom = dict(id='visitor', name='Visitor', mass=0, radius=None, kind='particle',
+                  r=[1.7, 0], v=[0, 4.7])
+    author.document['setup']['bodies']['new'] = [custom]
+    author._refresh_custom()
+    replace = next(button for button in author.findChildren(QPushButton)
+                   if button.text() == 'Replace Catalog Bodies')
+    author.starter.setCurrentIndex(author.starter.findText('Inner Planets', flags=Qt.MatchFlag.MatchStartsWith))
+    assert author._body_ids() == ['sun', 'earth']
+    replace.click()
+    inner = ['sun', 'mercury', 'venus', 'earth', 'mars']
+    assert author._body_ids() == inner
+
+    comparison = _reel('More Mars', dict(kind='mass', body='mars', percent=25))
+    author.document['reels'].append(comparison)
+    author.starter.setCurrentIndex(author.starter.count() - 1)
+    replace.click()
+    assert author._body_ids() == inner
+    assert 'Mars' in author.status.text()
+    assert author.document['reels'][-1] is comparison
+
+    author.document['reels'].pop()
+    replace.click()
+    assert author._body_ids() == ['sun', 'jupiter', 'saturn']
+    assert not author.status.text()
+    assert author.custom_summary.text() == 'visitor'
+    assert author.document['setup']['bodies']['new'] == [custom]
+    assert author.duration.value() == 1.5
+    author.document['reels'].append(_reel('More Jupiter', dict(kind='mass', body='jupiter', percent=25)))
+
+    QTimer.singleShot(0, author._build)
+    assert author.exec() == QDialog.DialogCode.Accepted
+    playback = load_playback(path)
+    assert playback['requested_years'] == pytest.approx(1.5 / DAYS_PER_YEAR)
+    base, variant = [world['runs'][0]['samples'][0] for world in playback['worlds']]
+    assert base['ids'] == variant['ids'] == ['sun', 'jupiter', 'saturn', 'visitor']
+    assert base['r'] == variant['r']
+    assert base['v'] == variant['v']
+    assert variant['mass'][1] == pytest.approx(base['mass'][1] * 1.25)
