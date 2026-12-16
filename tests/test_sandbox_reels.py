@@ -259,3 +259,79 @@ def test_qt_build_pin_and_save_composite(qt_app, tmp_path, monkeypatch):
 def qt_app():
     from PyQt6.QtWidgets import QApplication
     return QApplication.instance() or QApplication([])
+
+
+def test_qt_author_reel_without_editing_json(qt_app, tmp_path, monkeypatch):
+    from PyQt6.QtCore import QTimer
+    from PyQt6.QtWidgets import QDialog, QFileDialog, QInputDialog, QPushButton
+    from sidereel.playback.player_window import PlayerShell
+    from sidereel.sandbox_window import SandboxDialog, _ConditionDialog
+
+    path = tmp_path / 'sandbox.sidereel'
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', lambda *_: (str(path), ''))
+    monkeypatch.setattr(QInputDialog, 'getText', lambda *_: ('Comparison', True))
+    author = SandboxDialog()
+    author.duration.setValue(1)
+
+    def click(page, label):
+        next(button for button in page.findChildren(QPushButton) if button.text() == label).click()
+
+    click(author.tabs.widget(0), 'Add Body')
+    author.tabs.setCurrentIndex(1)
+    page = author.tabs.currentWidget()
+    click(page, 'Add Reel…')
+
+    def edit_condition(dialog):
+        if not author.conditions.count():
+            dialog.kind.setCurrentIndex(dialog.kind.findData('physics'))
+            dialog.settings['relativistic_corrections'].setCurrentIndex(
+                dialog.settings['relativistic_corrections'].findData(True))
+        else:
+            dialog.kind.setCurrentIndex(dialog.kind.findData('sweep'))
+            dialog.body.setCurrentText('jupiter')
+            dialog.start_percent.setValue(10)
+            dialog.stop_percent.setValue(50)
+            dialog.step_percent.setValue(20)
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(_ConditionDialog, 'exec', edit_condition)
+    click(page, 'Add Condition…')
+    click(page, 'Add Condition…')
+    assert author.conditions.item(0).text() == 'Physics · Relativistic Corrections: On'
+    assert 'step +20 percentage points' in author.conditions.item(1).text()
+    QTimer.singleShot(0, lambda: click(author, 'Build and Open…'))
+    assert author.exec() == QDialog.DialogCode.Accepted
+    assert author.recording_path == str(path)
+
+    playback = load_playback(path)
+    worlds = playback['worlds']
+    assert [world['name'] for world in worlds] == [
+        'Starting Setup', 'Comparison (jupiter +10%)', 'Comparison (jupiter +30%)',
+        'Comparison (jupiter +50%)',
+    ]
+    base = worlds[0]['runs'][0]['samples'][0]
+    assert worlds[0]['runs'][0]['physics']['relativistic_corrections'] is False
+    jupiter = base['ids'].index('jupiter')
+    for world, factor in zip(worlds[1:], (1.1, 1.3, 1.5), strict=True):
+        assert world['runs'][0]['physics']['relativistic_corrections'] is True
+        initial = world['runs'][0]['samples'][0]
+        assert initial['r'] == base['r']
+        assert initial['v'] == base['v']
+        expected_masses = list(base['mass'])
+        expected_masses[jupiter] *= factor
+        assert initial['mass'] == pytest.approx(expected_masses)
+    window = PlayerShell(path)
+    window.timer.stop()
+    window.close()
+
+
+def test_qt_reel_condition_summaries_differentiate_settings():
+    pytest.importorskip('PyQt6')
+    from sidereel.sandbox_window import _condition_text
+
+    assert _condition_text({'kind': 'physics', 'settings': {'tides': False, 'body_detail': 'fixed_oblateness'}}) == (
+        'Physics · Tides: Off, Body Detail: Fixed Oblateness')
+    ramp = dict(kind='mass_ramp', body='sun', percent=-20, start_years=2 / DAYS_PER_YEAR,
+                end_years=8 / DAYS_PER_YEAR)
+    assert _condition_text(ramp) == 'Gradual Mass Change · sun -20% from day 2 to day 8'

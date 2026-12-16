@@ -340,7 +340,7 @@ class _ConditionDialog(QDialog):
             values = (tuple(mode for mode in COLLISION_MODES if mode != 'ignore') if key == 'collision' else
                       ('point_mass', 'fixed_oblateness', 'spin') if key == 'body_detail' else (True, False))
             for value in values:
-                text = ('On' if value else 'Off') if isinstance(value, bool) else value.replace('_', ' ').title()
+                text = _physics_value_label(value)
                 choice.addItem(text, value)
             choice.setCurrentIndex(max(0, choice.findData(self._existing_physics.get(key))))
             self.settings[key] = choice
@@ -435,12 +435,27 @@ def _condition_text(condition):
     kind = condition['kind']
     title = CONDITION_LABELS[kind]
     if kind == 'physics':
-        settings = ', '.join(PHYSICS_LABELS[key] for key in condition['settings'])
+        settings = ', '.join(
+            f'{PHYSICS_LABELS[key]}: {_physics_value_label(value)}'
+            for key, value in condition['settings'].items()
+        )
         return f'{title} · {settings}' if settings else title
     body = condition['body']
     if kind == 'remove':
         return f'{title} · {body} at day {condition["at_years"] * DAYS_PER_YEAR:g}'
     if kind == 'sweep':
         group = ' · Composite' if condition['composite'] else ''
-        return f'{title} · {body} {condition["start"]:+g}% to {condition["stop"]:+g}%{group}'
-    return f'{title} · {body} {condition["percent"]:+g}%'
+        return (f'{title} · {body} {condition["start"]:+g}% to {condition["stop"]:+g}% '
+                f'(step {condition["step"]:+g} percentage points){group}')
+    change = f'{title} · {body} {condition["percent"]:+g}%'
+    if kind == 'mass_ramp':
+        start = condition['start_years'] * DAYS_PER_YEAR
+        end = condition['end_years'] * DAYS_PER_YEAR
+        return f'{change} from day {start:g} to day {end:g}'
+    return change
+
+
+def _physics_value_label(value):
+    if isinstance(value, bool):
+        return 'On' if value else 'Off'
+    return value.replace('_', ' ').title()
