@@ -193,7 +193,7 @@ def test_qt_names_each_scenario_value_and_styles_event_links(tmp_path):
         assert window.world_labels[0].text() == title
         assert window.world_labels[0].toolTip() == title
         line = 'Visitor captured by Sun • 0.25 yr • ' + title
-        assert window.event_menu.actions()[0].text() == line
+        assert window.event_menu.actions()[0].text() == 'Capture · ' + line
         browser = window.inspection_pages['Captures']
         assert line in browser.toPlainText()
         assert 'Visitor captured by Jupiter • 0.25 yr • ' + title in browser.toPlainText()

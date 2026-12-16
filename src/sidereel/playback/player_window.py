@@ -31,8 +31,8 @@ from .player import (
 from ..preset_sweeps import PRESETS
 from ..reels import DAYS_PER_YEAR, default_sequences, validate_composites
 from ..reel_trials import has_trial_setup
-from ..inspector import sections, flatten, event_line
-from ..run_events import CONTACT_OUTCOMES, event_bodies, recorded_events, run_status
+from ..inspector import sections, flatten, event_line, label as readable_label
+from ..run_events import CONTACT_OUTCOMES, event_bodies, event_kind, recorded_events, run_status
 
 USAGE = """\
 sidereel [file.sidereel]
@@ -965,9 +965,12 @@ class PlayerShell(QMainWindow):
                         world = world['members'][self.player.current_index]
                     text = event_line(event, world['name'], self.player.current,
                                       self.player.playback.get('experiment'), reel=self.player.sandbox)
+                    text = f'{readable_label(event_kind(event))} · {text}'
                     label = self.event_menu.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, 720)
                     action = self.event_menu.addAction(label)
-                    action.setToolTip(text)
+                    detail = '<br>'.join(escape(str(part)) for part in
+                                         (text, f"Recorded time: {event['time']} yr", event.get('message')) if part)
+                    action.setToolTip(f'<div>{detail}</div>')
                     action.triggered.connect(lambda checked=False, i=index + 1: self._scrub_event(i))
             times = self.player.transport_times()
             self.state_slider.setMaximum(len(times) - 1)

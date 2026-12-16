@@ -755,7 +755,7 @@ def test_main_progress_event_menu_and_scale_override_across_runs(tmp_path):
         assert window.run_slider.isVisible()
         assert window.event_menu.isEnabled()
         action, = window.event_menu.actions()
-        assert action.text() == 'No body recorded • 0.50 yr • Recorded world'
+        assert action.text() == 'Capture · No body recorded • 0.50 yr • Recorded world'
         action.trigger()
         assert window.player.paused
         assert window.player.time == .5
@@ -1043,6 +1043,37 @@ def test_qt_body_color_picker_is_render_only_and_resets(tmp_path, monkeypatch):
         window.open_playback(path)
         assert window.player.body_color_overrides == {}
         assert window.body_color_buttons['earth'].text() == '#51a9ef'
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_short_event_menu_names_outcomes_and_seeks_exact_times(tmp_path):
+    from PyQt6.QtWidgets import QApplication
+    from sidereel.playback.player_window import PlayerShell
+
+    app = QApplication.instance() or QApplication([])
+    events = [
+        dict(time=.001, kind='tide', bodies=['earth'], message='Tidal kick <4>'),
+        dict(time=.0015, kind='close_encounter', bodies=['earth'], message='Second pass'),
+        dict(time=.004, kind='escape', bodies=['earth'], message='Escaped'),
+    ]
+    path = tmp_path / 'short.sidereel'
+    path.write_text(json.dumps(_playback(_run(0, end=.005, events=events))))
+    window = PlayerShell(path)
+    window.timer.stop()
+    try:
+        actions = window.event_menu.actions()
+        assert [action.text() for action in actions] == [
+            'Tide · earth • 8.766 h • Recorded world',
+            'Close encounter · earth • 13.15 h • Recorded world',
+            'Escape · earth • 1.461 days • Recorded world',
+        ]
+        assert 'Tidal kick &lt;4&gt;' in actions[0].toolTip()
+        for action, event in zip(actions, events):
+            assert f"Recorded time: {event['time']} yr" in action.toolTip()
+            action.trigger()
+            assert window.player.time == event['time']
     finally:
         window.close()
         app.processEvents()

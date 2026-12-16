@@ -26,7 +26,7 @@ def label(key):
 
 
 def format_years(value):
-    """Display an event or status time with two decimal places."""
+    """Display a status time in years with two decimal places."""
     return f'{float(value):.2f} yr'
 
 
@@ -108,6 +108,15 @@ def event_line(event, scenario_name, run, experiment=None, *, reel=False):
     name = display_name(subject, names) if subject else 'No body recorded'
     if event.get('kind') == 'capture' and len(bodies) > 1 and bodies[1]:
         name = f'{name} captured by {display_name(bodies[1], names)}'
-    time = f"day {event['time'] * DAYS_PER_YEAR:.4g}" if reel or 'conditions' in run else format_years(event['time'])
+    years = event['time']
+    days = years * DAYS_PER_YEAR
+    if reel or 'conditions' in run:
+        time = f'day {days:.4g}'
+    elif 0 < abs(days) < 1:
+        time = f'{days * 24:.4g} h'
+    elif 0 < abs(years) <= .005:
+        time = f'{days:.4g} days'
+    else:
+        time = format_years(years)
     title = scenario_name if reel else run_label(scenario_name, run, experiment)
     return f'{name} • {time} • {title}'
