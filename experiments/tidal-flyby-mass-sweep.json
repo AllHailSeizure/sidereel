@@ -1,0 +1,89 @@
+{
+  "schema": "sidereel-experiment-v1",
+  "dimensions": 3,
+  "worlds": [
+    {
+      "name": "Close-pass tides off",
+      "bodies": [
+        "sun",
+        "jupiter",
+        {
+          "id": "visitor",
+          "name": "Visitor",
+          "kind": "planet",
+          "mass": 1e-06,
+          "radius": 0.0003,
+          "color": "#c9b28d",
+          "r": [
+            5.204,
+            -0.008739064778455955,
+            -0.00043731773111843543
+          ],
+          "v": [
+            2.076300301698621,
+            7.9364235680069894,
+            0.39715219373495886
+          ]
+        }
+      ],
+      "physics": {
+        "collision": null,
+        "tides": false,
+        "gas_dust_drag": false,
+        "lasting_tides": false
+      }
+    },
+    {
+      "name": "Close-pass tides on",
+      "bodies": [
+        "sun",
+        "jupiter",
+        {
+          "id": "visitor",
+          "name": "Visitor",
+          "kind": "planet",
+          "mass": 1e-06,
+          "radius": 0.0003,
+          "color": "#c9b28d",
+          "r": [
+            5.204,
+            -0.008739064778455955,
+            -0.00043731773111843543
+          ],
+          "v": [
+            2.076300301698621,
+            7.9364235680069894,
+            0.39715219373495886
+          ]
+        }
+      ],
+      "physics": {
+        "collision": null,
+        "tides": true,
+        "gas_dust_drag": false,
+        "lasting_tides": false
+      }
+    }
+  ],
+  "experiment": {
+    "independent_variable": {
+      "parameter": "mass",
+      "body": "visitor",
+      "start": 5e-07,
+      "stop": 1.5e-06,
+      "step": 5e-07
+    },
+    "fixed_duration": {
+      "years": 0.006
+    },
+    "open_scan": null,
+    "watch_for": [
+      "tide",
+      "collision",
+      "capture",
+      "escape"
+    ],
+    "sample_stride": 1,
+    "max_recording_mib": 16
+  }
+}

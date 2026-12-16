@@ -145,6 +145,8 @@ Jupiter-orbit disk from 4.2 to 6.4 AU. Boolean/null drag settings keep the
 default `annular` disk from 0.8 to 2.4 AU. The home catalog lists this file
 alongside other examples.
 
+For a smaller controlled example, see [Draft an experiment from plain language](drafting-experiments.md).
+
 Each member initializes its disk with the selected primary's mass and keeps
 that point-mass potential fixed as the disk follows the primary's position.
 The playback member's `gas_disk` record stores its model, radial bounds,
