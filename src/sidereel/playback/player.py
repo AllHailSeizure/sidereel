@@ -744,7 +744,7 @@ def export_overlay_csv(player, path):
             'run_index', 'status', 'equal_time', 'parameter', 'swept_body', 'swept_value',
             'time_years', 'body_id', 'x_au', 'y_au', 'z_au', 'radius_au', 'speed_au_per_year', 'notes', 'world',
             'row_type', 'sample_phase', 'comparison_time_years', 'comparison_method',
-            'comparison_sample_start_years', 'comparison_sample_end_years'])
+            'comparison_sample_start_years', 'comparison_sample_end_years', 'reference_frame'])
         for world in player.recorded_worlds:
             when = _overlay_time(world['runs'], player.time)
             for run in world['runs']:
@@ -767,7 +767,8 @@ def _write_overlay_run(writer, world_name, run, when):
     def write_sample(sample, row_type, equal_time):
         primary = _primary_row(sample, bodies)
         positions = _relative_positions(sample, primary)
-        velocities = _relative_velocities(sample, primary)
+        velocities = None if primary is None else _relative_velocities(sample, primary)
+        reference = 'recorded' if primary is None else f"body:{sample['ids'][primary]}"
         for index, body_id in enumerate(sample['ids']):
             position = positions[index]
             speed = ''
@@ -785,13 +786,14 @@ def _write_overlay_run(writer, world_name, run, when):
                 f'{position[0]:.8g}',
                 f'{position[1]:.8g}',
                 '' if len(position) == 2 else f'{position[2]:.8g}',
-                f'{np.linalg.norm(position):.8g}',
+                '' if primary is None else f'{np.linalg.norm(position):.8g}',
                 speed,
                 notes,
                 world_name,
                 row_type,
                 sample.get('phase'),
                 *comparison,
+                reference,
             ])
 
     for sample_index, sample in enumerate(run['samples']):
@@ -893,7 +895,7 @@ def _overlay_state(run, when):
     left_primary = _primary_row(left, bodies)
     right_primary = _primary_row(right, bodies)
     if (set(left['ids']) != set(right['ids']) or len(left['r'][0]) != len(right['r'][0])
-            or left['ids'][left_primary] != right['ids'][right_primary]
+            or _reference_id(left, left_primary) != _reference_id(right, right_primary)
             or left.get('phase') == 'pre' or right.get('phase') in ('post', 'branch')
             or _unbracketed_contact(run, start, right)):
         return _OverlayState(index, left, 'held', start)
@@ -905,8 +907,8 @@ def _overlay_state(run, when):
     def interpolate(first, second):
         return first + fraction * (second[order] - first)
 
-    # Interpolate primary-relative vectors so a large coordinate offset does
-    # not consume the precision of the interpolated orbit.
+    # Keep vectors relative to the same primary when available, or interpolate
+    # the recorded coordinates directly once the stellar reference is gone.
     positions = interpolate(_relative_positions(left, left_primary), _relative_positions(right, right_primary))
     before_v = _relative_velocities(left, left_primary)
     after_v = _relative_velocities(right, right_primary)
@@ -936,7 +938,9 @@ def _overlay_label(player, run, state):
         label += f' · held at {state.source_time:.9g} yr'
     elif state.sample.get('phase') in ('pre', 'post'):
         label += ' · after contact' if state.sample['phase'] == 'post' else ' · before contact'
-    if player.observable == 'speed' and not state.sample.get('v'):
+    if _primary_row(state.sample, _bodies(run)) is None:
+        label += ' · No star remains; trajectory uses recorded coordinates'
+    elif player.observable == 'speed' and not state.sample.get('v'):
         label += ' · speed unavailable'
     return label
 
@@ -995,7 +999,8 @@ def _overlay(figure, player):
                     name = display_name(body_id, bodies)
                     chosen = (body_color(body_id, color, player.body_color_overrides, name=name)
                               if name in player.body_color_overrides else color)
-                    endpoint = body_id in state.sample['ids'] and times[-1] == endpoint_time
+                    endpoint = (body_id in state.sample['ids'] and times[-1] == endpoint_time
+                                and math.isfinite(values[-1]))
                     scalar_axis.plot(times, values, color=chosen, linewidth=1.15,
                                      marker='.' if endpoint else None, markevery=[-1])
     if labeled:
@@ -1186,6 +1191,11 @@ def _scalar(run, time, body_id, kind):
             continue
         index = list(sample['ids']).index(body_id)
         primary = _primary_row(sample, bodies)
+        if primary is None:
+            # A missing reference is not zero; NaN also breaks the plotted line.
+            times.append(float(sample['time']))
+            values.append(math.nan)
+            continue
         if kind == 'radius':
             rows = _relative_positions(sample, primary)
         else:
@@ -1201,12 +1211,7 @@ def _projected(sample, bodies, center=None):
     """Horizontal plane, optionally translated by a recorded body position."""
     if center in sample['ids']:
         return _relative_positions(sample, sample['ids'].index(center))[:, :2]
-    lost_star = (
-        any(body.get('kind') == 'star' for body in bodies.values())
-        and not any(bodies.get(body_id, {}).get('kind') == 'star' for body_id in sample['ids'])
-    )
-    primary = None if lost_star else _primary_row(sample, bodies)
-    return _relative_positions(sample, primary)[:, :2]
+    return _relative_positions(sample, _primary_row(sample, bodies))[:, :2]
 
 
 def _relative_positions(sample, primary):
@@ -1218,15 +1223,20 @@ def _relative_positions(sample, primary):
 
 def _relative_velocities(sample, primary):
     velocities = np.asarray(sample.get('v') or [], dtype=float)
-    if velocities.ndim != 2 or velocities.shape[1] < 2 or primary >= len(velocities):
+    if velocities.ndim != 2 or velocities.shape[1] < 2 or (primary is not None and primary >= len(velocities)):
         return None
-    return velocities - velocities[primary]
+    return velocities if primary is None else velocities - velocities[primary]
+
+
+def _reference_id(sample, primary):
+    return None if primary is None else sample['ids'][primary]
 
 
 def _primary_row(sample, bodies):
     stars = [index for index, body_id in enumerate(sample['ids']) if (bodies.get(body_id) or {}).get('kind') == 'star']
     if not stars:
-        return 0
+        # Preserve the first-body reference for recordings built without a star.
+        return None if any(body.get('kind') == 'star' for body in bodies.values()) else 0
     masses = sample.get('mass') or ()
     def weight(index):
         if index < len(masses):

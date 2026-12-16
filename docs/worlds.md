@@ -185,6 +185,11 @@ list entry to inspect it full screen. World assignment uses the header swap menu
 axes; **Labels** (default) shows AU ticks and `x (AU)` / `y (AU)` labels without
 gridlines; **Off** hides grid, ticks and axis labels. **View > View settings...**
 contains speed/reset settings and the overlay observable.
+After the last star is removed, Overlay still shows trajectories using the
+recorded coordinates, but distance and speed relative to the star are unavailable.
+The Overlay CSV identifies the coordinate frame in `reference_frame` (
+`body:<id>` or `recorded` after removal) and leaves those two fields empty
+when there is no remaining star to measure from.
 Playback progress sits beside Play/Pause and one elapsed/total time display;
 the variable-labelled run slider stays below it. **View > Jump to event** lists
 the focused run’s events with times and is disabled when none are recorded.

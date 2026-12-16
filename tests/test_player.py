@@ -1,7 +1,7 @@
 """Headless player: recorded samples, views, and the control-board transport."""
 import csv
 import json
-from math import hypot
+from math import hypot, isnan
 from pathlib import Path
 
 import pytest
@@ -1046,3 +1046,87 @@ def test_qt_body_color_picker_is_render_only_and_resets(tmp_path, monkeypatch):
     finally:
         window.close()
         app.processEvents()
+
+
+def test_overlay_and_csv_keep_the_recording_frame_when_the_last_star_is_removed(tmp_path, monkeypatch):
+    monkeypatch.setenv('QT_QPA_PLATFORM', 'offscreen')
+    from PyQt6.QtWidgets import QApplication
+
+    from sidereel.playback.player_window import PlayerShell
+    from sidereel.sandbox import build_sandbox, empty_sandbox
+
+    document = empty_sandbox()
+    document['duration_years'] = .5
+    document['reels'] = [
+        {'name': 'Control', 'conditions': []},
+        {'name': 'Remove Sun', 'conditions': [{'kind': 'remove', 'body': 'sun', 'at_years': .25}]},
+    ]
+    path = tmp_path / 'remove-sun.sidereel'
+    path.write_text(json.dumps(build_sandbox(document)), encoding='utf-8')
+    app = QApplication.instance() or QApplication([])
+    window = PlayerShell(path)
+    window.timer.stop()
+    try:
+        player = window.player
+        run = player.recorded_worlds[1]['runs'][0]
+        previous, last = run['samples'][-2:]
+        mid = (previous['time'] + last['time']) / 2
+        expected_mid = [(a + b) / 2 for a, b in zip(previous['r'][0], last['r'][0], strict=True)]
+
+        window._set_view('overlay')
+        player.seek(mid)
+        canvas = window.world_canvases[window.panel_worlds.index(1)][2]
+        for observable in ('radius', 'speed'):
+            player.set_observable(observable)
+            window._redraw()
+            trajectory, scalar = canvas.figure.axes
+            earth = trajectory.lines[-1]
+            assert (earth.get_xdata()[-1], earth.get_ydata()[-1]) == pytest.approx(expected_mid[:2])
+            (earth_scalar,) = scalar.lines
+            assert earth_scalar.get_ydata()[0] > 0
+            assert isnan(earth_scalar.get_ydata()[-1])
+            assert earth_scalar.get_marker() in (None, 'None')
+            assert any('No star remains' in label.get_text() for label in trajectory.get_legend().get_texts())
+
+        output = tmp_path / 'overlay.csv'
+        export_overlay_csv(player, output)
+        with output.open(encoding='utf-8', newline='') as handle:
+            rows = [row for row in csv.DictReader(handle) if row['body_id'] == 'earth']
+        removed = [row for row in rows if row['world'] == 'Remove Sun']
+        pre, post = [row for row in removed if float(row['time_years']) == .25
+                     and row['sample_phase'] in ('pre', 'post')]
+        assert (pre['sample_phase'], post['sample_phase']) == ('pre', 'post')
+        assert pre['reference_frame'] == 'body:sun'
+        assert float(pre['speed_au_per_year']) > 6
+        (native,) = [row for row in removed if float(row['time_years']) == last['time']]
+        (comparison,) = [row for row in removed if row['row_type'] == 'comparison']
+        assert comparison['comparison_method'] == 'interpolated'
+        for row, expected in [(post, next(s['r'][0] for s in run['samples'] if s.get('phase') == 'post')),
+                              (native, last['r'][0]), (comparison, expected_mid)]:
+            assert row['reference_frame'] == 'recorded'
+            assert (row['radius_au'], row['speed_au_per_year']) == ('', '')
+            assert [float(row[k]) for k in ('x_au', 'y_au')] == pytest.approx(expected[:2])
+        control = [row for row in rows if row['world'] == 'Control']
+        assert all(row['reference_frame'] == 'body:sun' and float(row['speed_au_per_year']) > 6 for row in control)
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_overlay_preserves_first_body_reference_in_a_reel_without_stars(tmp_path):
+    run = _run(0)
+    run['bodies'][0] = _body('origin', 'planet', '#fff0d9')
+    for sample in run['samples']:
+        sample['ids'][0] = 'origin'
+        sample['r'][0] = [-2., 0.]
+        sample['v'][0] = [0., -1.]
+    player = Player(_playback(run))
+    player.seek(.125)
+    output = tmp_path / 'overlay.csv'
+    export_overlay_csv(player, output)
+    with output.open(encoding='utf-8', newline='') as handle:
+        row, = [row for row in csv.DictReader(handle)
+                if row['body_id'] == 'earth' and row['row_type'] == 'comparison']
+    assert row['reference_frame'] == 'body:origin'
+    assert float(row['radius_au']) == pytest.approx(hypot(3., .125))
+    assert float(row['speed_au_per_year']) == 2
