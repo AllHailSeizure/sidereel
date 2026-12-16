@@ -259,3 +259,57 @@ def test_qt_build_pin_and_save_composite(qt_app, tmp_path, monkeypatch):
 def qt_app():
     from PyQt6.QtWidgets import QApplication
     return QApplication.instance() or QApplication([])
+
+
+@pytest.mark.parametrize('dimensions', [2, 3])
+def test_qt_guided_custom_body_validates_and_builds(qt_app, tmp_path, monkeypatch, dimensions):
+    from PyQt6.QtCore import QTimer
+    from PyQt6.QtWidgets import QDialog, QFileDialog, QPushButton
+    from sidereel.sandbox_window import SandboxDialog, _CustomBodyDialog
+
+    author = SandboxDialog()
+    author.duration.setValue(1)
+    author.dimensions.setCurrentIndex(author.dimensions.findData(dimensions))
+    path = tmp_path / 'custom.sidereel'
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', lambda *_: (str(path), ''))
+    position = [1.4, 0.3, 0.2][:dimensions]
+    velocity = [-0.4, 4.5, 0.6][:dimensions]
+
+    def fill(dialog):
+        dialog.name.setText('Custom visitor')
+        dialog.body_id.setText('earth')
+        dialog.kind.setCurrentIndex(dialog.kind.findData('asteroid'))
+        dialog.mass.setText('2e-9')
+        dialog.radius.setText('1e-6')
+        for key, values in (('r', position), ('v', velocity)):
+            assert len(dialog.vectors[key]) == dimensions
+            for field, value in zip(dialog.vectors[key], values):
+                field.setText(str(value))
+        dialog.accept()
+        assert 'clashes with a catalog name' in dialog.status.text()
+        assert author.document['setup']['bodies']['new'] is None
+        dialog.body_id.setText('visitor')
+        dialog.mass.setText('nan')
+        dialog.accept()
+        assert 'finite' in dialog.status.text()
+        assert author.document['setup']['bodies']['new'] is None
+        dialog.mass.setText('2e-9')
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(_CustomBodyDialog, 'exec', fill)
+    add = next(b for b in author.findChildren(QPushButton) if b.text() == 'Add Custom Body…')
+    add.click()
+    assert author.custom_summary.text() == 'visitor'
+    author.document['reels'].append(_reel('Heavier visitor', dict(kind='mass', body='visitor', percent=50)))
+    QTimer.singleShot(0, author._build)
+    assert author.exec() == QDialog.DialogCode.Accepted
+
+    base, heavier = load_playback(path)['worlds']
+    for world, mass in [(base, 2e-9), (heavier, 3e-9)]:
+        start = world['runs'][0]['samples'][0]
+        visitor = start['ids'].index('visitor')
+        star = start['ids'].index('sun')
+        assert [a - b for a, b in zip(start['r'][visitor], start['r'][star])] == pytest.approx(position)
+        assert [a - b for a, b in zip(start['v'][visitor], start['v'][star])] == pytest.approx(velocity)
+        assert start['mass'][visitor] == pytest.approx(mass, abs=1e-15)

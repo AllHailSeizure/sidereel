@@ -8,7 +8,7 @@ from PyQt6.QtCore import QBuffer, QIODevice, QSize, QThread, Qt, pyqtSignal
 from PyQt6.QtGui import QMovie
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
-    QHBoxLayout, QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
+    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
     QStackedWidget, QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -16,7 +16,7 @@ from .branding import STYLE, asset_bytes
 from .data import CATALOG, PLANETS, STARS
 from .experiment_file import COLLISION_MODES, _atomic_text, _json_chunks
 from .reels import DAYS_PER_YEAR
-from .sandbox import build_sandbox, empty_sandbox
+from .sandbox import _sandbox_setup, build_sandbox, empty_sandbox
 PHYSICS_LABELS = {
     'collision': 'Collisions',
     'tides': 'Tides',
@@ -126,13 +126,24 @@ class SandboxDialog(QDialog):
         buttons = QHBoxLayout()
         remove = QPushButton('Remove Selected Body')
         remove.clicked.connect(lambda: _remove_selected(self.bodies))
-        custom = QPushButton('Custom Bodies…')
-        custom.clicked.connect(self._edit_custom)
         physics = QPushButton('Starting Physics…')
         physics.clicked.connect(self._edit_physics)
-        for button in (remove, custom, physics):
+        for button in (remove, physics):
             buttons.addWidget(button)
         form.addRow(buttons)
+        custom_controls = QHBoxLayout()
+        add_custom = QPushButton('Add Custom Body…')
+        add_custom.clicked.connect(self._add_custom)
+        edit_custom = QPushButton('Edit Custom Bodies (JSON)…')
+        edit_custom.clicked.connect(self._edit_custom)
+        custom_controls.addWidget(add_custom)
+        custom_controls.addWidget(edit_custom)
+        form.addRow(custom_controls)
+        self.custom_summary = QLabel()
+        self.custom_summary.setWordWrap(True)
+        self.custom_summary.setTextFormat(Qt.TextFormat.PlainText)
+        form.addRow('Custom Bodies', self.custom_summary)
+        self._refresh_custom()
         self.tabs.addTab(page, 'Starting Setup')
 
     def _reels_tab(self):
@@ -183,6 +194,25 @@ class SandboxDialog(QDialog):
     def _body_ids(self):
         return [self.bodies.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.bodies.count())]
 
+    def _validate_custom(self, definitions):
+        setup = dict(self.document['setup'], bodies={'catalog': self._body_ids(), 'new': definitions or None})
+        _sandbox_setup(dict(self.document, setup=setup, dimensions=self.dimensions.currentData(),
+                            duration_years=self.duration.value() / DAYS_PER_YEAR))
+
+    def _refresh_custom(self):
+        entries = self.document['setup']['bodies']['new'] or []
+        self.custom_summary.setText(', '.join(item['id'] for item in entries) or 'None')
+
+    def _add_custom(self):
+        bodies = self.document['setup']['bodies']
+        existing = bodies['new'] or []
+        dialog = _CustomBodyDialog(self, self.dimensions.currentData(),
+                                   lambda candidate: self._validate_custom([*existing, candidate]))
+        if dialog.exec():
+            bodies['new'] = [*existing, dialog.definition]
+            self._refresh_custom()
+            self.status.clear()
+
     def _edit_custom(self):
         bodies = self.document['setup']['bodies']
         source = json.dumps(bodies['new'] or [], indent=2)
@@ -198,6 +228,7 @@ class SandboxDialog(QDialog):
             self.status.setText(str(exc))
             return
         bodies['new'] = definitions or None
+        self._refresh_custom()
         self.status.clear()
 
     def _edit_physics(self):
@@ -297,6 +328,76 @@ class SandboxDialog(QDialog):
     def reject(self):
         if self.buttons.isEnabled():
             super().reject()
+
+
+class _CustomBodyDialog(QDialog):
+    def __init__(self, parent, dimensions, validate):
+        super().__init__(parent)
+        self.setWindowTitle('Add Custom Body')
+        self._validate = validate
+        form = QFormLayout(self)
+        self.name = QLineEdit()
+        self.body_id = QLineEdit()
+        self.kind = QComboBox()
+        for kind in ('planet', 'asteroid', 'moon', 'star', 'particle'):
+            self.kind.addItem('Test particle' if kind == 'particle' else kind.title(), kind)
+        self.mass = QLineEdit()
+        self.radius = QLineEdit()
+        self.kind.currentIndexChanged.connect(self._update_kind)
+        form.addRow('Display Name', self.name)
+        form.addRow('Unique ID', self.body_id)
+        form.addRow('Kind', self.kind)
+        form.addRow('Mass (solar masses)', self.mass)
+        form.addRow('Radius (AU)', self.radius)
+        form.addRow(QLabel('Starting position and velocity are relative to the catalog star.'))
+        self.vectors = {}
+        for key, label in (('r', 'Position (AU)'), ('v', 'Velocity (AU/Julian year)')):
+            fields = QHBoxLayout()
+            self.vectors[key] = []
+            for axis in 'XYZ'[:dimensions]:
+                field = QLineEdit('0')
+                field.setAccessibleName(f'{label} {axis}')
+                fields.addWidget(QLabel(axis))
+                fields.addWidget(field)
+                self.vectors[key].append(field)
+            form.addRow(label, fields)
+        self.status = QLabel()
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
+        self.status.setWordWrap(True)
+        form.addRow(self.status)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def _update_kind(self):
+        particle = self.kind.currentData() == 'particle'
+        self.mass.setEnabled(not particle)
+        self.radius.setPlaceholderText('Optional' if particle else '')
+
+    def accept(self):
+        def number(field, label):
+            try:
+                return float(field.text())
+            except ValueError:
+                raise ValueError(f'Enter a number for {label}. Scientific notation is allowed.') from None
+
+        try:
+            kind = self.kind.currentData()
+            definition = {
+                'id': self.body_id.text().strip(), 'name': self.name.text().strip(), 'kind': kind,
+                'mass': 0 if kind == 'particle' else number(self.mass, 'mass'),
+                'radius': (None if kind == 'particle' and not self.radius.text().strip()
+                           else number(self.radius, 'radius')),
+                **{key: [number(field, f'{label} {axis}') for axis, field in zip('XYZ', self.vectors[key])]
+                   for key, label in (('r', 'position'), ('v', 'velocity'))},
+            }
+            self._validate(definition)
+        except (ValueError, OverflowError) as exc:
+            self.status.setText(str(exc))
+            return
+        self.definition = definition
+        super().accept()
 
 
 class _ConditionDialog(QDialog):
