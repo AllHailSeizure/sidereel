@@ -1046,3 +1046,40 @@ def test_qt_body_color_picker_is_render_only_and_resets(tmp_path, monkeypatch):
     finally:
         window.close()
         app.processEvents()
+
+
+@pytest.mark.parametrize('sandbox', [False, True])
+def test_short_player_clock_uses_seconds_and_resets_for_long_file(tmp_path, sandbox):
+    from PyQt6.QtWidgets import QApplication
+    from sidereel.playback.player_window import PlayerShell
+    from sidereel.reels import DAYS_PER_YEAR, REEL_PLAYBACK_SCHEMA
+
+    app = QApplication.instance() or QApplication([])
+    duration = 10 / (DAYS_PER_YEAR * 86400)
+    run = _run(0, end=duration)
+    document = (dict(schema=REEL_PLAYBACK_SCHEMA, requested_years=duration,
+                     worlds=[dict(name='Short reel', runs=[run], physics={})]) if sandbox else _playback(run))
+    short = tmp_path / 'seconds.sidereel'
+    short.write_text(json.dumps(document))
+    long = tmp_path / 'years.sidereel'
+    long.write_text(json.dumps(_playback(_run(0))))
+    window = PlayerShell(short)
+    window.timer.stop()
+    try:
+        assert window.shared_time.text() == '0 / 10 s'
+        assert window.within_speed.suffix() == ' s/s'
+        assert window.within_speed.value() == 2
+        window.state_slider.setValue(2)
+        assert window.shared_time.text() == '5 / 10 s'
+        window.within_speed.setValue(1.5)
+        window.player.play()
+        window.player.advance(2)
+        window._redraw()
+        assert window.shared_time.text() == '8 / 10 s'
+        assert window.open_playback(long)
+        assert window.shared_time.text() == '0.00 / 1.00 yr'
+        assert window.within_speed.suffix() == ' yr/s'
+        assert window.player.years_per_second == 1
+    finally:
+        window.close()
+        app.processEvents()

@@ -48,6 +48,9 @@ Panels share a recorded clock and a run slider; no integration occurs.
 """
 
 
+SECONDS_PER_YEAR = DAYS_PER_YEAR * 86400
+
+
 HEADER_ICON_STYLE = (
     'QPushButton { background: transparent; border: none; padding: 0px; }'
     'QPushButton:hover { background: transparent; border: none; }'
@@ -605,11 +608,18 @@ class PlayerShell(QMainWindow):
         self._inspection_run = None
         self.setWindowTitle(f'Sidereel — {Path(path).name}')
         if player.sandbox:
-            self._within_scale = DAYS_PER_YEAR
+            duration = float(player.playback['requested_years'])
+        else:
+            runs = [run for world in player.recorded_worlds for run in world['runs']]
+            duration = max(run['time_end'] for run in runs) - min(run['time_start'] for run in runs)
+        short_clock = 0 < duration * SECONDS_PER_YEAR < 3600
+        if short_clock or player.sandbox:
+            self._within_scale = SECONDS_PER_YEAR if short_clock else DAYS_PER_YEAR
+            unit = 's' if self._within_scale == SECONDS_PER_YEAR else 'days'
             self.within_speed.setDecimals(6)
             self.within_speed.setRange(0.000001, 1e9)
-            self.within_speed.setSuffix(' days/s')
-            self.within_speed.setValue(float(player.playback['requested_years']) * DAYS_PER_YEAR / 5)
+            self.within_speed.setSuffix(f' {unit}/s')
+            self.within_speed.setValue(duration * self._within_scale / 5)
         elif self._within_scale != 1:
             self._within_scale = 1.0
             self.within_speed.setDecimals(2)
@@ -675,9 +685,10 @@ class PlayerShell(QMainWindow):
         self._refresh_inspection()
         self.canvas.draw_idle()
         self.ancestry_controls.setVisible(self.world_mode == 'full')
-        if self.player.sandbox:
-            time, end = (value * DAYS_PER_YEAR for value in (self.player.time, self.player.interval()[1]))
-            self.shared_time.setText(f'{time:.4g} / {end:.4g} days')
+        if self._within_scale != 1:
+            time, end = (value * self._within_scale for value in (self.player.time, self.player.interval()[1]))
+            unit = 's' if self._within_scale == SECONDS_PER_YEAR else 'days'
+            self.shared_time.setText(f'{time:.4g} / {end:.4g} {unit}')
         else:
             self.shared_time.setText(f'{self.player.time:.2f} / {self.player.interval()[1]:.2f} yr')
         variable = self.player.current.get('variable') or {}
