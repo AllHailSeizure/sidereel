@@ -896,7 +896,8 @@ class PlayerShell(QMainWindow):
             world = self.worlds[index]
             preview = copy(self.player)
             preview.runs = world['runs']
-            preview.playback = dict(self.player.playback, physics=world['physics'], runs=preview.runs)
+            # The loader accepts optional world metadata and preserves any run-level physics.
+            preview.playback = dict(self.player.playback, physics=world.get('physics') or {}, runs=preview.runs)
             preview._comparison_key = None
             preview._comparison = None
             if preview.view != VIEW_OVERLAY:

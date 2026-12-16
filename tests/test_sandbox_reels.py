@@ -259,3 +259,33 @@ def test_qt_build_pin_and_save_composite(qt_app, tmp_path, monkeypatch):
 def qt_app():
     from PyQt6.QtWidgets import QApplication
     return QApplication.instance() or QApplication([])
+
+
+def test_qt_reopens_sandbox_with_optional_world_physics_omitted(qt_app, tmp_path):
+    from sidereel.playback.player_window import PlayerShell
+
+    document = _sandbox()
+    document['reels'].append(_reel('Heavier Earth', dict(kind='mass', body='earth', percent=25)))
+    playback = build_sandbox(document)
+    baseline, other = playback['worlds']
+    baseline['runs'][0]['physics'] = baseline.pop('physics')
+    stored = baseline['runs'][0]['physics']
+    assert stored
+    path = tmp_path / 'optional-world-physics.sidereel'
+    raw = json.dumps(playback)
+    path.write_text(raw)
+    assert load_playback(path)['worlds'][0]['runs'][0]['physics'] == stored
+
+    window = PlayerShell(path)
+    window.timer.stop()
+    try:
+        assert window.panel_worlds[:2] == [0, 1]
+        assert all(window.world_canvases[i][2].figure.axes for i in (0, 1))
+        window.state_slider.setValue(window.state_slider.maximum())
+        assert window.player.time == pytest.approx(document['duration_years'])
+        assert window.player.current['physics'] == stored
+        window._focus_slot(1)
+        assert window.player.current['physics'] == other['physics']
+        assert path.read_text() == raw
+    finally:
+        window.close()
