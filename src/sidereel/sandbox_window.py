@@ -16,7 +16,9 @@ from .branding import STYLE, asset_bytes
 from .data import CATALOG, PLANETS, STARS
 from .experiment_file import COLLISION_MODES, _atomic_text, _json_chunks
 from .reels import DAYS_PER_YEAR
-from .sandbox import build_sandbox, empty_sandbox, validate_sandbox_sweeps
+from .sandbox import (
+    MAX_REEL_VARIANTS, build_sandbox, empty_sandbox, sweep_variant_count, validate_sandbox_sweeps,
+)
 PHYSICS_LABELS = {
     'collision': 'Collisions',
     'tides': 'Tides',
@@ -153,6 +155,10 @@ class SandboxDialog(QDialog):
         self.conditions = QListWidget()
         self.conditions.itemDoubleClicked.connect(lambda _item: self._change_condition(edit=True))
         form.addRow('Conditions', self.conditions)
+        self.sweep_summary = QLabel()
+        self.sweep_summary.setWordWrap(True)
+        self.sweep_summary.setTextFormat(Qt.TextFormat.PlainText)
+        form.addRow('Build Count', self.sweep_summary)
         controls = QHBoxLayout()
         for text, callback in (
             ('Add Condition…', self._change_condition),
@@ -164,6 +170,7 @@ class SandboxDialog(QDialog):
             controls.addWidget(button)
         form.addRow(controls)
         self.tabs.addTab(page, 'Reels')
+        self._fill_conditions()
 
     def _add_body(self):
         key = self.catalog.currentData()
@@ -233,6 +240,41 @@ class SandboxDialog(QDialog):
     def _fill_conditions(self):
         self.conditions.clear()
         self.conditions.addItems([_condition_text(condition) for condition in self._current_conditions()])
+        self._update_sweep_summary()
+
+    def _update_sweep_summary(self):
+        counts = []
+        errors = []
+        selected = self.reels.currentIndex()
+        for index, reel in enumerate(self.document['reels']):
+            try:
+                counts.append(sweep_variant_count(reel['conditions']))
+            except ValueError as exc:
+                counts.append(None)
+                errors.append((index, reel['name'], str(exc)))
+
+        current = counts[selected]
+        if current is None:
+            local = 'Sweep count unavailable'
+        elif current == 1:
+            local = '1 run in this reel'
+        else:
+            local = f'{current:,} variants'
+        if errors:
+            total = 'total unavailable'
+        else:
+            runs = sum(counts)
+            total = f'{runs:,} total run' + ('s' if runs != 1 else '')
+        lines = [f'{local} · {total}']
+        over_limit = sum(count is not None and count > MAX_REEL_VARIANTS for count in counts)
+        if over_limit:
+            noun = 'reel exceeds' if over_limit == 1 else 'reels exceed'
+            lines.append(f'{over_limit} {noun} the {MAX_REEL_VARIANTS}-variant limit.')
+        if errors:
+            _, name, issue = next((error for error in errors if error[0] == selected), errors[0])
+            lines.append(f'{name}: {issue}')
+        self.sweep_summary.setText('\n'.join(lines))
+
 
     def _change_condition(self, *, edit=False):
         conditions = self._current_conditions()

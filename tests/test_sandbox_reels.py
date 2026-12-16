@@ -289,3 +289,52 @@ def test_qt_over_limit_sweeps_do_not_open_save_dialog(qt_app, monkeypatch):
         assert not author.status.text()
     finally:
         author.close()
+
+
+def test_qt_sandbox_counts_sweep_variants_and_all_runs(qt_app, monkeypatch):
+    from PyQt6.QtWidgets import QInputDialog, QPushButton
+    from sidereel.sandbox_window import SandboxDialog, _ConditionDialog
+
+    author = SandboxDialog()
+    def click(text):
+        next(button for button in author.findChildren(QPushButton) if button.text() == text).click()
+
+    def accept_sweep(dialog):
+        dialog.kind.setCurrentIndex(dialog.kind.findData('sweep'))
+        dialog.body.setCurrentText(values['body'])
+        dialog.start_percent.setValue(10)
+        dialog.stop_percent.setValue(values['stop'])
+        dialog.step_percent.setValue(values['step'])
+        dialog.composite.setChecked(values['composite'])
+        return 1
+
+    values = dict(body='earth', stop=100, step=10, composite=True)
+    monkeypatch.setattr(QInputDialog, 'getText', lambda *_: ('Paired sweep', True))
+    monkeypatch.setattr(_ConditionDialog, 'exec', accept_sweep)
+    try:
+        assert author.sweep_summary.text() == '1 run in this reel · 1 total run'
+        click('Add Reel…')
+        assert author.sweep_summary.text() == '1 run in this reel · 2 total runs'
+        click('Add Condition…')
+        values.update(body='sun', composite=False)
+        click('Add Condition…')
+        assert author.sweep_summary.text() == '100 variants · 101 total runs'
+        values['stop'] = 110
+        click('Edit…')
+        assert '110 variants · 111 total runs' in author.sweep_summary.text()
+        assert '100-variant limit' in author.sweep_summary.text()
+        author.reels.setCurrentIndex(0)
+        assert '111 total runs' in author.sweep_summary.text()
+        assert '100-variant limit' in author.sweep_summary.text()
+        author.reels.setCurrentIndex(1)
+        author.conditions.setCurrentRow(1)
+        values['step'] = 11
+        click('Edit…')
+        assert 'land on stop' in author.sweep_summary.text()
+        assert 'total unavailable' in author.sweep_summary.text()
+        click('Remove')
+        assert author.sweep_summary.text() == '10 variants · 11 total runs'
+        click('Remove Reel')
+        assert author.sweep_summary.text() == '1 run in this reel · 1 total run'
+    finally:
+        author.close()

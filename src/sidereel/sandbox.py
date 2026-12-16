@@ -13,6 +13,7 @@ from .reel_schedule import ReelSchedule
 from .reels import REEL_PLAYBACK_SCHEMA, validate_composites
 
 SANDBOX_SCHEMA = 'sidereel-sandbox-v1'
+MAX_REEL_VARIANTS = _MAX_RUNS
 
 
 def empty_sandbox():
@@ -112,10 +113,15 @@ def _sweep_condition_values(condition):
         _finite(condition['step'], 'Sweep step'))
 
 
-def _check_sweep_size(sweeps):
-    count = prod(map(len, sweeps))
-    if count > _MAX_RUNS:
-        raise ValueError(f'The combined sweeps produce {count} variants; the limit is {_MAX_RUNS}. '
+def sweep_variant_count(conditions):
+    """Compute a reel's Cartesian product without constructing or running variants."""
+    return prod(len(_sweep_condition_values(condition))
+                for condition in conditions if condition['kind'] == 'sweep')
+
+
+def _check_sweep_size(count):
+    if count > MAX_REEL_VARIANTS:
+        raise ValueError(f'The combined sweeps produce {count} variants; the limit is {MAX_REEL_VARIANTS}. '
                          'Narrow a range or use a wider increment.')
 
 
@@ -123,8 +129,7 @@ def validate_sandbox_sweeps(document):
     """Check authored sweep ranges before choosing where to save a recording."""
     for reel in document['reels']:
         try:
-            _check_sweep_size(_sweep_condition_values(condition)
-                              for condition in reel['conditions'] if condition['kind'] == 'sweep')
+            _check_sweep_size(sweep_variant_count(reel['conditions']))
         except ValueError as exc:
             raise ValueError(f"Reel {reel['name']!r}: {exc}") from exc
 
@@ -152,7 +157,7 @@ def _expand_reel(name, conditions, initial, base):
         else:
             raise ValueError(f'Unknown reel condition {kind!r}.')
     experiment = _decode(dict(initial, physics=physics))
-    _check_sweep_size(sweeps)
+    _check_sweep_size(prod(map(len, sweeps)))
     groups, members = {}, []
     for values in product(*sweeps):
         remaining = iter(values)
