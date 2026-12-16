@@ -1,6 +1,5 @@
 """Qt authoring for a shared sandbox setup and its reels."""
 
-from functools import partial
 import json
 from pathlib import Path
 
@@ -54,8 +53,16 @@ class _RecordingJob(QThread):
             self.built.emit(result)
 
 
-def _save_sandbox(document, path):
-    playback = build_sandbox(document)
+class _SandboxRecordingJob(_RecordingJob):
+    progress = pyqtSignal(str)
+
+    def __init__(self, document, path, parent):
+        super().__init__(lambda: _save_sandbox(document, path, self.progress.emit), parent)
+
+
+def _save_sandbox(document, path, report):
+    playback = build_sandbox(document, on_run=lambda index, total: report(f'Run {index} of {total}'))
+    report('Saving recording…')
     playback['source_name'] = path.stem
     _atomic_text(path, _json_chunks(playback))
     return str(path)
@@ -86,9 +93,9 @@ class SandboxDialog(QDialog):
         camera.setFixedSize(self._build_movie.scaledSize())
         camera.setMovie(self._build_movie)
         building.addWidget(camera, alignment=Qt.AlignmentFlag.AlignHCenter)
-        title = QLabel('Building the Reels…')
-        title.setProperty('role', 'subheading')
-        building.addWidget(title, alignment=Qt.AlignmentFlag.AlignHCenter)
+        self._build_title = QLabel('Building the Reels…')
+        self._build_title.setProperty('role', 'subheading')
+        building.addWidget(self._build_title, alignment=Qt.AlignmentFlag.AlignHCenter)
         self._pages.addWidget(self._build_page)
         self.status = QLabel()
         self.status.setWordWrap(True)
@@ -314,7 +321,9 @@ class SandboxDialog(QDialog):
         self.document['setup']['bodies']['catalog'] = self._body_ids()
         self.document['duration_years'] = self.duration.value() / DAYS_PER_YEAR
         self.document['dimensions'] = self.dimensions.currentData()
-        self._builder = _RecordingJob(partial(_save_sandbox, self.document, path), self)
+        self._build_title.setText('Building the Reels…')
+        self._builder = _SandboxRecordingJob(self.document, path, self)
+        self._builder.progress.connect(self._build_title.setText)
         self._builder.built.connect(self._built)
         self._builder.failed.connect(self._build_failed)
         self._builder.finished.connect(self._build_finished)

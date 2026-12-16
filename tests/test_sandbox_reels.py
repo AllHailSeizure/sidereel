@@ -168,7 +168,8 @@ def test_qt_build_animation_plays_and_stops_on_failure(qt_app, tmp_path, monkeyp
 
     release = Event()
 
-    def fail_build(_document):
+    def fail_build(_document, *, on_run):
+        on_run(1, 1)
         release.wait(timeout=5)
         raise ValueError('Test build failure')
 
@@ -199,6 +200,63 @@ def test_qt_build_animation_plays_and_stops_on_failure(qt_app, tmp_path, monkeyp
     assert author._pages.currentWidget() is author.tabs
     assert author.buttons.isEnabled()
     assert author.status.text() == 'Test build failure'
+
+
+def test_qt_build_shows_actual_runs_and_saving_with_composite_sweeps(qt_app, tmp_path, monkeypatch):
+    from threading import Event
+
+    from PyQt6.QtTest import QSignalSpy
+    from PyQt6.QtWidgets import QFileDialog
+    from sidereel import sandbox_window
+
+    path = tmp_path / 'sandbox.sidereel'
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', lambda *_: (str(path), ''))
+    release_save = Event()
+    atomic_text = sandbox_window._atomic_text
+
+    def pause_write(destination, chunks):
+        if not release_save.wait(timeout=5):
+            raise OSError('Test did not release the recording write')
+        atomic_text(destination, chunks)
+
+    monkeypatch.setattr(sandbox_window, '_atomic_text', pause_write)
+    author = sandbox_window.SandboxDialog()
+    author.duration.setValue(1)
+    author.document['reels'].append(_reel(
+        'Sweep', _sweep(10, 20, True), dict(_sweep(10, 20, False), body='sun')))
+    start = sandbox_window._SandboxRecordingJob.start
+    signals = {}
+
+    def start_with_spies(job):
+        signals['progress'] = QSignalSpy(job.progress)
+        signals['finished'] = QSignalSpy(job.finished)
+        start(job)
+
+    monkeypatch.setattr(sandbox_window._SandboxRecordingJob, 'start', start_with_spies)
+    author.show()
+    author._build()
+    progress, finished = signals['progress'], signals['finished']
+    try:
+        while len(progress) < 6:
+            assert progress.wait(3000)
+        qt_app.processEvents()
+        assert [row[0] for row in progress] == [
+            'Run 1 of 5', 'Run 2 of 5', 'Run 3 of 5', 'Run 4 of 5', 'Run 5 of 5',
+            'Saving recording…',
+        ]
+        assert author._build_title.text() == 'Saving recording…'
+        assert author._build_page.isVisible()
+        assert not path.exists()
+    finally:
+        release_save.set()
+        if not finished:
+            finished.wait(5000)
+        author.close()
+
+    assert author.recording_path == str(path)
+    recording = load_playback(path)
+    assert len(recording['worlds']) == 5
+    assert len(recording['composites']) == 2
 
 
 def test_qt_build_pin_and_save_composite(qt_app, tmp_path, monkeypatch):

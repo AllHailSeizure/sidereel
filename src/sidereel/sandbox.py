@@ -48,7 +48,8 @@ def _sandbox_setup(document):
     return initial, sandbox, _initial_setup(sandbox)
 
 
-def build_sandbox(document):
+def build_sandbox(document, *, on_run=None):
+    """Build every reel variant; optionally report its one-based index and total before integration."""
     initial, sandbox, base = _sandbox_setup(document)
     years = sandbox.years
     reels = document['reels']
@@ -78,7 +79,10 @@ def build_sandbox(document):
     force_verlet = not combined and any(experiment.collision for _, _, experiment, _ in definitions)
     budget = _BuildRecordingBudget(sandbox.max_recording_mib)
     worlds = []
+    total = len(definitions)
     for index, (name, setup, experiment, conditions) in enumerate(definitions):
+        if on_run is not None:
+            on_run(index + 1, total)
         experiment = replace(experiment, combined_path=combined, adaptive=adaptive, force_verlet=force_verlet)
         worlds.append(_record_reel(name, setup, experiment, conditions, index, budget))
     return {
