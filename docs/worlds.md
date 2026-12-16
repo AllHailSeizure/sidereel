@@ -215,3 +215,21 @@ column on the right has no title. Tabs cover Captures, Collisions, Close
 encounters, Escapes, Run errors and other recorded event categories. Status
 keeps the status summary, Run, Assumptions and Provenance; event links seek
 the shared playback clock.
+
+### A scheduled radius change in Sandbox
+
+In a Sandbox reel, add **Scheduled Radius Change**, select a body, and set
+the event time in days and the new radius in AU. Keep a reel without that
+condition as the matched control. JSON Sandbox files use, for example:
+
+```json
+{"kind": "resize", "body": "sun", "at_years": 0.25, "radius_au": 0.01}
+```
+
+The size changes at the specified instant, without moving the body or changing
+its mass, velocity, or spin angular momentum. Enabled tides use the new size
+when their other inputs support tidal coupling. The Inspector labels the
+change and lets you jump to it. The renderer does not animate changing body
+size. If the larger surface would overlap another massive body or engulf a
+tracer, the resize is skipped and recorded. This is a controlled step change,
+not a gradual stellar evolution or engulfment model.

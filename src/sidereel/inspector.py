@@ -77,7 +77,9 @@ def sections(run, world_name, variable=None, *, experiment=None, scan=None, reel
         status_rows.append(Row('Open scan stopped: ' + {'condition': 'watched condition reached',
                                                        'max_runs': 'maximum run count reached'}.get(reason, label(reason))))
     caption_run = dict(run, variable=variable if variable is not None else run.get('variable'))
-    events = [Row(event_line(event, world_name, caption_run, experiment, reel=reel), event_index=index)
+    events = [Row(event_line(event, world_name, caption_run, experiment, reel=reel),
+                  tooltip=(event.get('message') or '') if event.get('kind') == 'scheduled_resize_skipped' else '',
+                  event_index=index)
               for index, event in enumerate(stored_events, 1)]
     if sandbox:
         span = f'{start * DAYS_PER_YEAR:.4g}–{end * DAYS_PER_YEAR:.4g} days'
@@ -108,6 +110,10 @@ def event_line(event, scenario_name, run, experiment=None, *, reel=False):
     name = display_name(subject, names) if subject else 'No body recorded'
     if event.get('kind') == 'capture' and len(bodies) > 1 and bodies[1]:
         name = f'{name} captured by {display_name(bodies[1], names)}'
+    if event.get('kind') == 'scheduled_resize':
+        name = event.get('message') or f'{name} radius changed'
+    elif event.get('kind') == 'scheduled_resize_skipped':
+        name = f'{name} resize skipped'
     time = f"day {event['time'] * DAYS_PER_YEAR:.4g}" if reel or 'conditions' in run else format_years(event['time'])
     title = scenario_name if reel else run_label(scenario_name, run, experiment)
     return f'{name} • {time} • {title}'

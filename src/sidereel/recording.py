@@ -252,7 +252,7 @@ class Calculation:
                     if not outcome.stopped:
                         prepared.system.time = end
                     prepared = reel_schedule.apply_mass(prepared, midpoint, prepared.system.time)
-                    prepared, frames = reel_schedule.remove_bodies(prepared)
+                    prepared, frames = reel_schedule.apply_boundary(prepared)
                     outcome = replace(outcome, prepared=prepared, event_frames=outcome.event_frames + frames)
             except ValueError as exc:
                 failed = float(trial.system.dt)

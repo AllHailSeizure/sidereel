@@ -967,7 +967,7 @@ class FormationExperiment:
             if self._retain_accepted_steps:
                 self.accepted_steps.append(macro_dt)
             if reel_schedule is not None:
-                self._apply_reel_removal(macro_dt)
+                self._apply_reel_boundary(macro_dt)
             if reel_schedule is None or any(spec.kind == 'star' for spec in self.prepared.body_specs):
                 self._eject()
             if self._max_recording_bytes is not None and len(self.events) != formation_event_count:
@@ -1275,8 +1275,8 @@ class FormationExperiment:
                                           tuple(contributions), tuple(event.descendant_ids) or tuple(event.parent_ids),
                                           0., 0., location, event.message))
 
-    def _apply_reel_removal(self, dt):
-        prepared, frames = self._reel_schedule.remove_bodies(self.prepared)
+    def _apply_reel_boundary(self, dt):
+        prepared, frames = self._reel_schedule.apply_boundary(self.prepared)
         if not frames:
             return
         before, after = frames

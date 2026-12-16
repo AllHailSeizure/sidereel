@@ -259,3 +259,70 @@ def test_qt_build_pin_and_save_composite(qt_app, tmp_path, monkeypatch):
 def qt_app():
     from PyQt6.QtWidgets import QApplication
     return QApplication.instance() or QApplication([])
+
+
+@pytest.mark.parametrize('formation', [False, True])
+def test_json_scheduled_resize_records_boundary_and_keeps_orbit_without_tides(formation, tmp_path):
+    document = _sandbox()
+    if formation:
+        document['setup']['physics']['gas_dust_drag'] = True
+    at = .0017
+    document['reels'].append(_reel('Larger Sun', dict(kind='resize', body='sun', at_years=at, radius_au=.01)))
+    source = tmp_path / 'resize.json'
+    source.write_text(json.dumps(document), encoding='utf-8')
+    assert main(['--build', str(source)]) == 0
+    control, changed = (world['runs'][0] for world in load_playback(source.with_suffix('.sidereel'))['worlds'])
+    event, = [e for e in changed['events'] if e['kind'] == 'scheduled_resize']
+    assert event['time'] == at and event['bodies'] == ['sun']
+    assert event['old_radius_au'] < event['radius_au'] == .01
+    pre, post = [s for s in changed['samples'] if s['time'] == at and s['phase']]
+    assert [pre['phase'], post['phase']] == ['pre', 'post']
+    for field in ('ids', 'r', 'v', 'mass'):
+        assert post[field] == pre[field]
+    assert changed['status'] == control['status'] == 'complete'
+    assert changed['samples'][-1]['r'][1] == pytest.approx(control['samples'][-1]['r'][1], abs=1e-8)
+    assert any('radius' in row.text and '0.01 AU' in row.text
+               for row in sections(changed, 'Larger Sun', reel=True)[1].rows)
+
+
+def test_scheduled_resize_rejects_nonpositive_and_discloses_engulfment():
+    document = _sandbox()
+    condition = dict(kind='resize', body='sun', at_years=.0017, radius_au=0)
+    document['reels'].append(_reel('Larger Sun', condition))
+    with pytest.raises(ValueError, match='New radius'):
+        build_sandbox(document)
+    condition['radius_au'] = 2
+    changed = build_sandbox(document)['worlds'][1]['runs'][0]
+    assert changed['status'] == 'complete'
+    event, = [e for e in changed['events'] if e['kind'] == 'scheduled_resize_skipped']
+    assert event['time'] == .0017 and 'overlap' in event['message']
+
+
+def test_qt_can_edit_a_scheduled_radius_and_jump_to_it(qt_app, tmp_path):
+    from sidereel.playback.player_window import PlayerShell
+    from sidereel.sandbox_window import _ConditionDialog, _condition_text
+
+    at = .5 / DAYS_PER_YEAR
+    condition = dict(kind='resize', body='sun', at_years=at, radius_au=.02)
+    dialog = _ConditionDialog(None, ['sun', 'earth'], 1, condition)
+    try:
+        assert dialog.condition() == condition
+        assert '0.02 AU at day 0.5' in _condition_text(condition)
+        dialog.radius.setValue(.01)
+        document = _sandbox()
+        document['reels'].append(_reel('Larger Sun', dialog.condition()))
+    finally:
+        dialog.close()
+    source = tmp_path / 'resize-qt.json'
+    source.write_text(json.dumps(document), encoding='utf-8')
+    assert main(['--build', str(source)]) == 0
+    window = PlayerShell(source.with_suffix('.sidereel'))
+    window.timer.stop()
+    try:
+        window._focus_slot(1)
+        action, = window.event_menu.actions()
+        assert '0.01 AU' in action.text()
+        action.trigger()
+        assert window.player.time == at
+    finally:
+        window.close()

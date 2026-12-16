@@ -30,6 +30,7 @@ CONDITION_LABELS = {
     'mass': 'Adjust Mass',
     'sweep': 'Sweep Mass',
     'remove': 'Scheduled Removal',
+    'resize': 'Scheduled Radius Change',
     'mass_ramp': 'Gradual Mass Change',
     'physics': 'Physics',
 }
@@ -325,7 +326,9 @@ class _ConditionDialog(QDialog):
         self.composite.setToolTip('Group the resulting reels in sweep order.')
         self.form.addRow(self.composite)
         self.at = _number(0.000001, 1e9, days / 2, suffix=' days')
-        self.form.addRow('Remove At', self.at)
+        self.form.addRow('Event At', self.at)
+        self.radius = _number(0.000001, 1e9, .01, suffix=' AU')
+        self.form.addRow('New Radius', self.radius)
         self.start = _number(0, 1e9, 0, suffix=' days')
         self.end = _number(0.000001, 1e9, days, suffix=' days')
         self.form.addRow('Start Change At', self.start)
@@ -357,7 +360,7 @@ class _ConditionDialog(QDialog):
             for key, field, scale in (
                 ('percent', self.percent, 1), ('start', self.start_percent, 1), ('stop', self.stop_percent, 1),
                 ('step', self.step_percent, 1), ('at_years', self.at, DAYS_PER_YEAR),
-                ('start_years', self.start, DAYS_PER_YEAR), ('end_years', self.end, DAYS_PER_YEAR),
+                ('radius_au', self.radius, 1), ('start_years', self.start, DAYS_PER_YEAR), ('end_years', self.end, DAYS_PER_YEAR),
             ):
                 if key in condition:
                     field.setValue(condition[key] * scale)
@@ -370,7 +373,8 @@ class _ConditionDialog(QDialog):
             self.body: kind != 'physics', self.percent: kind in ('mass', 'mass_ramp'),
             self.start_percent: kind == 'sweep', self.stop_percent: kind == 'sweep',
             self.step_percent: kind == 'sweep', self.composite: kind == 'sweep',
-            self.at: kind == 'remove', self.start: kind == 'mass_ramp', self.end: kind == 'mass_ramp',
+            self.at: kind in ('remove', 'resize'), self.radius: kind == 'resize',
+            self.start: kind == 'mass_ramp', self.end: kind == 'mass_ramp',
             self.physics: kind == 'physics',
         }
         for field, visible in fields.items():
@@ -400,6 +404,8 @@ class _ConditionDialog(QDialog):
                         step=self.step_percent.value(), composite=self.composite.isChecked())
         if kind == 'remove':
             return dict(values, at_years=self.at.value() / DAYS_PER_YEAR)
+        if kind == 'resize':
+            return dict(values, at_years=self.at.value() / DAYS_PER_YEAR, radius_au=self.radius.value())
         values['percent'] = self.percent.value()
         if kind == 'mass_ramp':
             return dict(values, start_years=self.start.value() / DAYS_PER_YEAR, end_years=self.end.value() / DAYS_PER_YEAR)
@@ -440,6 +446,8 @@ def _condition_text(condition):
     body = condition['body']
     if kind == 'remove':
         return f'{title} · {body} at day {condition["at_years"] * DAYS_PER_YEAR:g}'
+    if kind == 'resize':
+        return f'{title} · {body} to {condition["radius_au"]:g} AU at day {condition["at_years"] * DAYS_PER_YEAR:g}'
     if kind == 'sweep':
         group = ' · Composite' if condition['composite'] else ''
         return f'{title} · {body} {condition["start"]:+g}% to {condition["stop"]:+g}%{group}'

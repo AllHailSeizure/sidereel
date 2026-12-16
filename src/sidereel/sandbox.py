@@ -119,6 +119,8 @@ def _expand_reel(name, conditions, initial, base):
             _object(condition, ('kind', 'body', 'percent'), 'Mass condition')
         elif kind == 'remove':
             _object(condition, ('kind', 'body', 'at_years'), 'Scheduled removal')
+        elif kind == 'resize':
+            _object(condition, ('kind', 'body', 'at_years', 'radius_au'), 'Scheduled resize')
         elif kind == 'mass_ramp':
             _object(condition, ('kind', 'body', 'start_years', 'end_years', 'percent'), 'Gradual mass change')
         elif kind == 'sweep':
@@ -151,12 +153,18 @@ def _expand_reel(name, conditions, initial, base):
                 condition = {'kind': 'mass', 'body': condition['body'], 'percent': value}
             if condition['kind'] == 'mass':
                 setup = _alter_mass(setup, condition)
-            elif condition['kind'] in ('remove', 'mass_ramp'):
+            elif condition['kind'] in ('remove', 'resize', 'mass_ramp'):
                 condition = _timed_condition(setup, condition, experiment.years)
             applied.append(condition)
         removed = [condition['body'] for condition in applied if condition['kind'] == 'remove']
         if len(removed) != len(set(removed)):
             raise ValueError('Schedule removal of a body once.')
+        resize_keys = [(c['body'], c['at_years']) for c in applied if c['kind'] == 'resize']
+        if len(resize_keys) != len(set(resize_keys)):
+            raise ValueError('Schedule at most one resize per body at a given time.')
+        removals = {c['body']: c['at_years'] for c in applied if c['kind'] == 'remove'}
+        if any(key in removals and at >= removals[key] for key, at in resize_keys):
+            raise ValueError('Schedule a resize before removing that body.')
         if len(removed) == len(setup.bodies):
             raise ValueError('Leave at least one body in the reel.')
         label = _sweep_label(name, labels)
@@ -183,6 +191,13 @@ def _timed_condition(setup, condition, years):
     body = next((body for body in setup.bodies if body.id == condition['body']), None)
     if body is None:
         raise ValueError(f"Unknown scheduled body {condition['body']!r}.")
+    if condition['kind'] == 'resize':
+        at = _positive(condition['at_years'], 'Resize time')
+        if at > years:
+            raise ValueError('Resize time must be within the sandbox duration.')
+        if not body.spec.radius or body.spec.radius <= 0:
+            raise ValueError('Scheduled resize needs a body with an existing positive radius.')
+        return dict(condition, at_years=at, radius_au=_positive(condition['radius_au'], 'New radius'))
     if condition['kind'] == 'remove':
         at = _positive(condition['at_years'], 'Removal time')
         if at > years:
