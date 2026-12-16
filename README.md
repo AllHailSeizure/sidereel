@@ -116,6 +116,8 @@ The preset files in the source checkout are one controlled variable each, and th
 | `experiments/capture-flyby.json` | Approach speed from 0.5 to 2 AU per Julian year, step 0.5. An example, not a menu preset. It can show a temporary flyby |
 | `experiments/asteroid-capture.json` | Matched near miss, collision, temporary binding, and 46-orbit capture. [Build and watch](docs/asteroid-capture.md). |
 
+**Scheduled intervention:** [Compare Earth with and without the Sun](docs/sun-removal.md) using `experiments/sun-removal.json`.
+
 Sun–Jupiter ring places 32 mass-zero rocks evenly around the Sun at 3.2 AU (seed 7). Rotating view keeps the Sun–Jupiter direction fixed. Hollow L4 and L5 marks are geometric guides, not rocks. Select a rock to read its separation from Jupiter and how long the drawn trail is. Matched no-Jupiter run uses the same rock starting vectors. Collision mode is none, and a halt or a shorter run is labeled as incomplete.
 
 Add body works in the starting setup and during a paused run. A click drops the body, the arrow sets its speed and direction, and confirm adds it without rewinding the clock. The circular arrow is only a two-body start around the body you pick, including a second star. Reset drops a live insertion and returns to the starting setup.

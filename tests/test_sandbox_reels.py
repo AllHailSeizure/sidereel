@@ -259,3 +259,44 @@ def test_qt_build_pin_and_save_composite(qt_app, tmp_path, monkeypatch):
 def qt_app():
     from PyQt6.QtWidgets import QApplication
     return QApplication.instance() or QApplication([])
+
+
+def test_shipped_sun_removal_reel_keeps_earths_state_at_the_event(qt_app, tmp_path):
+    from math import dist
+    from pathlib import Path
+
+    from sidereel.playback.player_window import PlayerShell
+
+    preset = Path(__file__).resolve().parents[1] / 'experiments' / 'sun-removal.json'
+    source = tmp_path / preset.name
+    source.write_bytes(preset.read_bytes())
+    assert main(['--build', str(source)]) == 0
+    path = source.with_suffix('.sidereel')
+    recording = load_playback(path)
+    control, removal = (world['runs'][0] for world in recording['worlds'])
+    for field in ('ids', 'r', 'v', 'mass'):
+        assert control['samples'][0][field] == removal['samples'][0][field]
+    assert all(run['status'] == 'complete' and run['time_end'] == .5
+               for run in (control, removal))
+    assert all(sample['ids'] == ['sun', 'earth'] for sample in control['samples'])
+    pre, post = [sample for sample in removal['samples'] if sample['time'] == .25 and sample['phase']]
+    assert (pre['phase'], post['phase']) == ('pre', 'post')
+    assert pre['ids'] == ['sun', 'earth'] and post['ids'] == ['earth']
+    assert pre['r'][1] == post['r'][0]
+    assert pre['v'][1] == post['v'][0]
+    end = removal['samples'][-1]
+    assert end['v'][0] == post['v'][0]
+    assert end['r'][0] == pytest.approx([r + .25 * v for r, v in zip(post['r'][0], post['v'][0])])
+    assert dist(control['samples'][-1]['r'][1], end['r'][0]) > 1
+
+    window = PlayerShell(path)
+    window.timer.stop()
+    try:
+        assert window.panel_worlds[:2] == [0, 1]
+        window._focus_slot(1)
+        action, = window.event_menu.actions()
+        action.trigger()
+        assert window.player.time == .25
+        assert window.player.paused
+    finally:
+        window.close()

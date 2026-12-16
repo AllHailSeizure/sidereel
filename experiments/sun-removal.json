@@ -1,0 +1,41 @@
+{
+  "schema": "sidereel-sandbox-v1",
+  "dimensions": 2,
+  "duration_years": 0.5,
+  "setup": {
+    "bodies": {
+      "catalog": [
+        "sun",
+        "earth"
+      ],
+      "new": null
+    },
+    "physics": {
+      "collision": null,
+      "tides": null,
+      "gas_dust_drag": null,
+      "relativistic_corrections": null,
+      "stellar_mass_loss": null,
+      "outside_pulls": null,
+      "body_detail": null,
+      "lasting_tides": null
+    }
+  },
+  "reels": [
+    {
+      "name": "Starting Setup",
+      "conditions": []
+    },
+    {
+      "name": "Remove Sun at 0.25 yr",
+      "conditions": [
+        {
+          "kind": "remove",
+          "body": "sun",
+          "at_years": 0.25
+        }
+      ]
+    }
+  ],
+  "composites": []
+}
