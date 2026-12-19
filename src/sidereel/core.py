@@ -196,6 +196,19 @@ class System:
             if self.detail is not None:
                 self.detail.advance(self, self.dt)
 
+    def _angular_momentum_z(self):
+        return np.sum(self.masses*(self.r[:,0]*self.v[:,1]-self.r[:,1]*self.v[:,0]))
+
+    def angular_momentum_vector(self):
+        """Orbital angular momentum about the coordinate origin, in Msun AU²/yr.
+
+        Return (Lx, Ly, Lz), with zero x and y components for planar states.
+        This excludes body spin and material outside the current body list.
+        """
+        if self.r.shape[1] == 2:
+            return np.array([0., 0., self._angular_momentum_z()])
+        return np.sum(self.masses[:, None] * np.cross(self.r, self.v), axis=0)
+
     def invariants(self):
         energy = .5*np.sum(self.masses[:,None]*self.v**2)
         for i in range(len(self.masses)):
@@ -204,8 +217,7 @@ class System:
                     energy -= G*self.masses[i]*self.masses[j]/np.linalg.norm(self.r[i]-self.r[j])
         momentum = np.sum(self.masses[:,None]*self.v, axis=0)
         # Signed z component. It is the whole angular momentum for planar motion.
-        angular = np.sum(self.masses*(self.r[:,0]*self.v[:,1]-self.r[:,1]*self.v[:,0]))
-        return energy, momentum, angular
+        return energy, momentum, self._angular_momentum_z()
 
 
 def make_system(star='sun', planets=('earth', 'jupiter'), distances=None):
